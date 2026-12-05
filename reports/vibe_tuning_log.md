@@ -3,7 +3,8 @@
 What the tuning agent (Mistral Vibe + Mistral Large 4, `bp tune`) did run after run on 2026-12-05, and how
 the validation performance of each target moved. Built from the Langfuse traces (`python3
 backend/scripts/langfuse_summary.py --date 2026-12-05`); the run-by-run detail, every experiment and every
-freeze rationale are in [`vibe_choices_langfuse.md`](vibe_choices_langfuse.md).
+freeze rationale are in [`vibe_choices_langfuse.md`](vibe_choices_langfuse.md). How the agent works, the time and tokens
+it used, and what to improve: [`docs/vibe_agent.md`](../docs/vibe_agent.md).
 
 All scores below are **mean scores on the three validation folds** (decisions 2024-09, 2025-03, 2025-09,
 6-month horizon) unless stated otherwise. Lower is better. WAPE and WQL are comparable across runs; MASE is
@@ -92,18 +93,16 @@ that the pre-screening scores did not predict validation gains.
   `fetch-series`). The discovery window has since been moved to recent and forward-looking events, and
   `fetch-series` now downloads real files; see `reports/variables.md`.
 
-## Final backtest (run once, 2026-03..2026-08, Timestral-209M)
-Configurations frozen by runs 5–7 (2015 context); the configurations of runs 8–10 have not been backtested.
+## Backtest on 2026-03..2026-08 (Timestral-209M, history from 2015)
+The window was backtested three times (run counter), all runs kept in `reports/backtests.csv`: first with the configurations of
+runs 5–7 (`bt-20261205T125156-fe72f2`), then with `--force` for the configurations of runs 8–10
+(`bt-20261205T141909-fa700b`); the third run adds the verified dated events, see below. WAPE (WQL, MASE in the CSV):
 
-| Target | Method | WAPE | WQL | MASE |
-|---|---|---:|---:|---:|
-| demand | seasonal naive | 0.0278 | 0.0278 | 0.430 |
-| demand | Timestral, history only | 0.0543 | 0.0311 | 0.839 |
-| demand | Timestral + `working_days_fr` | 0.0648 | 0.0345 | 1.001 |
-| price | seasonal naive | 0.3237 | 0.3237 | 1.259 |
-| price | Timestral (history only) | 0.2184 | 0.1418 | 0.943 |
-| volume | seasonal naive | 0.4087 | 0.4087 | 1.283 |
-| volume | Timestral (history only) | 0.2710 | 0.1770 | 0.932 |
+| Target | Seasonal naive | Timestral, history only | Runs 5–7 configuration | Runs 8–10 configuration |
+|---|---:|---:|---:|---:|
+| demand | 0.0278 | 0.0543 | 0.0648 (`working_days_fr`) | 0.0635 (`working_days_fr`, `de_biscuit_index`) |
+| price | 0.3237 | 0.2184 | 0.2184 (none) | 0.2162 (five catalogue variables) |
+| volume | 0.4087 | 0.2710 | 0.2710 (none) | 0.2710 (none) |
 
 ## Dated events: verified only, and measured (2026-12-05, after run 10)
 Two findings fixed in `feat/dated-events`:
