@@ -1,6 +1,9 @@
 """
-`bp tune --target T [--max-turns 25] [--min-gain 0.003]`: Mistral Vibe (Mistral Large 4) acts as the
-forecast tuner. It works in backend/agent_workspace/ with only the `./bp vars|experiment|history|freeze`
+`bp tune --target T [--metric wape|wql|mase] [--max-turns 25] [--min-gain G]`: Mistral Vibe (Mistral
+Large 4) acts as the forecast tuner. `--metric` is the tuning criterion (default config.tuning_metric:
+`mase` for volume, `wape` otherwise) and `--min-gain` the margin on that metric to keep a variable
+(default config.MIN_GAIN[metric]). The run is recorded in `tuning_runs` and the variables report
+(reports/variables.md) is regenerated at the end. It works in backend/agent_workspace/ with only the `./bp vars|experiment|history|freeze`
 tools (validation folds only), and must end with `./bp freeze`.
 
 The whole Vibe run is one Langfuse trace (tracing.vibe_run); each `bp experiment` it launches is its own
@@ -19,6 +22,8 @@ import os
 import re
 import stat
 from datetime import datetime, timezone
+
+import pandas as pd
 
 from .. import config, context, tracing
 
@@ -68,6 +73,16 @@ export HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_PROGRESS_BARS=1 TOKENIZERS
 exec "$BACKEND/.venv/bin/bp" "$@"
 """
 
+METRIC_HELP = {
+    "wape": "mean WAPE over the folds (sum of absolute errors / sum of actuals, pooled over all series: "
+            "the largest series dominate it)",
+    "wql": "mean weighted quantile loss over the folds (P10/P50/P90 pinball loss / sum of actuals, pooled "
+           "over all series: it scores the whole uncertainty band, the largest series dominate it)",
+    "mase": "mean MASE over the folds (each series' absolute error divided by its own seasonal-naive error, "
+            "then averaged over the series: scale-free, every series counts equally whatever its size; "
+            "below 1 beats 'same month last year')",
+}
+
 PROMPT = """You are the forecast tuner of BiscuitPilot, a raw-material procurement assistant for a manufacturer.
 Timestral, a time-series foundation model, forecasts the target `{target}`
 {horizon} {period}s ahead. Your job: decide WHICH covariates Timestral should use for `{target}`, by experiment,
@@ -75,7 +90,13 @@ then freeze that choice.
 
 Read README.md in this directory first. Your only tools are the `./bp` commands it describes
 (vars, experiment, history, freeze). Each prints one JSON line. Experiments are scored on 3 validation
-folds only; `mean_wape` is the mean WAPE over those folds (lower is better).
+folds only.
+
+Tuning criterion: `{metric}` = {metric_help}. Lower is better. Each experiment prints `score`
+(= `mean_{metric}`) and `delta_vs_baseline` on this criterion, plus mean_wape, mean_wql and mean_mase for
+context. Decide on `{metric}` only; mention the other metrics in your rationale when they disagree.
+Some variables are per series: each series gets the values that match it (its own material, origin or
+flow), as described by `./bp vars`.
 
 Protocol:
 1. `./bp vars --target {target}` to see the candidate variables, then `./bp history --target {target}`.
@@ -83,19 +104,19 @@ Protocol:
 3. Add variables one at a time (or a small group that shares one hypothesis, e.g. calendar effects).
    Every `--note` must state the hypothesis you are testing in one sentence
    (e.g. "working days should explain the monthly dips").
-4. Keep a variable only if it lowers mean validation WAPE by at least {min_gain} versus the best set
-   without it (a meaningful margin, not noise). Look at per_fold too: a gain on one fold that is lost on
-   the others is noise.
-5. Once you have a good set, try dropping each kept variable that looks doubtful; drop it if WAPE does
-   not get meaningfully worse. Prefer the smaller set when two sets are within {min_gain}.
+4. Keep a variable only if it lowers the mean validation `{metric}` by at least {min_gain} versus the best
+   set without it (a meaningful margin, not noise). Look at per_fold too: a gain on one fold that is lost
+   on the others is noise.
+5. Once you have a good set, try dropping each kept variable that looks doubtful; drop it if `{metric}`
+   does not get meaningfully worse. Prefer the smaller set when two sets are within {min_gain}.
 6. Finish with `./bp freeze --target {target} --vars <final,set> --why "<rationale>"`. The rationale must
-   list the variables KEPT (with their WAPE gain) AND the variables DROPPED or not kept (with why),
-   and the final mean WAPE vs the baseline. Freezing the empty set ("") is allowed if nothing helps.
+   list the variables KEPT (with their `{metric}` gain) AND the variables DROPPED or not kept (with why),
+   and the final `{metric}` vs the baseline. Freezing the empty set ("") is allowed if nothing helps.
 
 Budget: at most {max_turns} turns in total. To save turns, chain 2-4 experiments in one shell command
 separated by `;`. Freeze no later than turn {freeze_by}: a run that does not freeze is a failure.
 Rules: use only `./bp` in this directory; do not read files elsewhere, do not query databases, do not try
-to evaluate on the test period. End with a short summary of the frozen set and the WAPE gain."""
+to evaluate on the test period. End with a short summary of the frozen set and the `{metric}` gain."""
 
 
 def ensure_workspace() -> None:
@@ -109,9 +130,12 @@ def ensure_workspace() -> None:
         raise FileNotFoundError(f"{ws / 'README.md'} is missing (it documents the bp commands for Vibe)")
 
 
-def build_prompt(target: str, max_turns: int, min_gain: float) -> str:
+def build_prompt(target: str, max_turns: int, min_gain: float | None = None, metric: str | None = None) -> str:
+    metric = metric or config.tuning_metric(target)
+    min_gain = config.MIN_GAIN[metric] if min_gain is None else min_gain
     return PROMPT.format(target=target, max_turns=max_turns, min_gain=min_gain, freeze_by=max(3, max_turns - 2),
-                         horizon=config.HORIZON, period=config.PERIOD_NAME)
+                         horizon=config.HORIZON, period=config.PERIOD_NAME, metric=metric,
+                         metric_help=METRIC_HELP[metric])
 
 
 def audit(tool_calls: list[dict]) -> list[dict]:
@@ -132,14 +156,21 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="bp tune", description="Vibe + Mistral Large 4 tunes a target's covariates")
     p.add_argument("--target", required=True, choices=list(config.TARGETS))
     p.add_argument("--max-turns", type=int, default=25)
-    p.add_argument("--min-gain", type=float, default=0.003, help="min mean-WAPE gain to keep a variable")
+    p.add_argument("--metric", choices=list(config.TUNING_METRICS), default=None,
+                   help="tuning criterion (default: config.tuning_metric(target))")
+    p.add_argument("--min-gain", type=float, default=None,
+                   help="min gain on the tuning metric to keep a variable (default: config.MIN_GAIN[metric])")
+    p.add_argument("--no-report", action="store_true", help="do not regenerate reports/variables.md")
     p.add_argument("--quiet", action="store_true")
     args = p.parse_args(argv)
+    args.metric = args.metric or config.tuning_metric(args.target)
+    if args.min_gain is None:
+        args.min_gain = config.MIN_GAIN[args.metric]
 
     ensure_workspace()
     session_id = os.environ.get("BP_SESSION_ID") or tracing.new_session_id(f"tune-{args.target}")
     started = datetime.now(timezone.utc).replace(tzinfo=None)
-    prompt = build_prompt(args.target, args.max_turns, args.min_gain)
+    prompt = build_prompt(args.target, args.max_turns, args.min_gain, args.metric)
     ctx_meta = context.trace_metadata()       # reads the suppliers table...
     from .. import db
     db.close()                                # ...then releases the chDB directory for the `bp experiment` subprocesses
@@ -147,10 +178,10 @@ def main(argv: list[str] | None = None) -> int:
         prompt, workdir=config.AGENT_WORKSPACE, max_turns=args.max_turns, session_id=session_id,
         trace_name=f"vibe-tuner:{args.target}", tags=["tuner", args.target],
         metadata={"target": args.target, "database": config.DATABASE,
-                  "tuning_model": config.TIMESTRAL_TUNING_MODEL, "min_gain": args.min_gain,
-                  **ctx_meta},
+                  "tuning_model": config.TIMESTRAL_TUNING_MODEL, "metric": args.metric,
+                  "min_gain": args.min_gain, **ctx_meta},
         env={"BP_SESSION_ID": session_id, "BP_AGENT": "vibe", "BP_DATABASE": config.DATABASE,
-             "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1"},
+             "BP_METRIC": args.metric, "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1"},
         echo=not args.quiet,
     )
 
@@ -180,8 +211,15 @@ def main(argv: list[str] | None = None) -> int:
     fresh = bool(frozen) and str(frozen["frozen_at"])[:19] >= started.isoformat(sep=" ")[:19]
     n_exp = len([r for r in cli.runs(args.target)
                  if r["agent"] == "vibe" and r["ts"] >= started.isoformat(sep=" ")[:19]])
+    db.insert_df("tuning_runs", pd.DataFrame([{
+        "session_id": session_id, "target": args.target, "trace_id": res.get("trace_id") or "",
+        "metric": args.metric, "min_gain": float(args.min_gain), "agent_model": config.MISTRAL_MODEL,
+        "tuning_model": config.TIMESTRAL_TUNING_MODEL, "frozen_vars": list(frozen["vars"]) if fresh else [],
+        "experiments": n_exp, "returncode": int(res["returncode"]), "started_at": started,
+        "finished_at": datetime.now(timezone.utc).replace(tzinfo=None)}]))
     summary = {
         "target": args.target, "session_id": session_id, "returncode": res["returncode"],
+        "metric": args.metric, "min_gain": args.min_gain,
         "langfuse_url": res["trace_url"], "experiments_run": n_exp,
         "frozen": frozen if fresh else None, "audit_warnings": len(warnings),
         "vibe_outcome": (res.get("export") or {}).get("outcome"),
@@ -190,6 +228,9 @@ def main(argv: list[str] | None = None) -> int:
         summary["error"] = "Vibe did not freeze a config in this run"
     elif res["returncode"] != 0:      # e.g. 3 = turn limit reached right after the freeze
         summary["note"] = f"vibe exited with {res['returncode']} after freezing; the frozen config is valid"
+    if not args.no_report:
+        from .. import report
+        summary["variables_report"] = str(report.write())
     print(json.dumps(summary, ensure_ascii=False, default=str))
     print(f"Langfuse trace: {res['trace_url']}")
     return 0 if fresh else 1
