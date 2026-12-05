@@ -39,14 +39,22 @@ class Material:
     holding_cost_pct_month: float  # storage + capital cost, % of value per month
     min_order: float               # default minimum order, in material unit (synthetic)
     ref_price_eur_kg: float        # synthetic reference price, used when no import unit value exists
+    nace: str = ""                 # NACE Rev. 2 industry producing it (Eurostat production index code)
 
 
 @lru_cache(maxsize=1)
 def materials() -> tuple[Material, ...]:
     df = pd.read_csv(MASTER_DIR / "materials.csv", dtype=str, keep_default_na=False)
     return tuple(Material(r.material_id, r.name, r.unit, r.hs6, r.hs6_label, int(r.shelf_life_months),
-                          float(r.holding_cost_pct_month), float(r.min_order), float(r.ref_price_eur_kg))
+                          float(r.holding_cost_pct_month), float(r.min_order), float(r.ref_price_eur_kg),
+                          getattr(r, "nace", ""))
                  for r in df.itertuples())
+
+
+def nace_chain(code: str) -> list[str]:
+    """A NACE code and its parents by truncation, most specific first: 'C1061' -> C1061, C106, C10."""
+    code = (code or "").strip()
+    return [code[:n] for n in range(len(code), 2, -1)] if code else []
 
 
 def materials_by_id() -> dict[str, Material]:

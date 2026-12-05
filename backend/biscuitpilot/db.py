@@ -35,8 +35,10 @@ CREATE TABLE IF NOT EXISTS {DB}.channels (
 -- purchased materials (master data: biscuitpilot/master/materials.csv)
 CREATE TABLE IF NOT EXISTS {DB}.materials (
     material_id String, name String, unit String, hs6 String, hs6_label String,
-    shelf_life_months UInt16, holding_cost_pct_month Float64, min_order Float64, ref_price_eur_kg Float64
+    shelf_life_months UInt16, holding_cost_pct_month Float64, min_order Float64, ref_price_eur_kg Float64,
+    nace String DEFAULT ''
 ) ENGINE = ReplacingMergeTree ORDER BY material_id;
+ALTER TABLE {DB}.materials ADD COLUMN IF NOT EXISTS nace String DEFAULT '';
 
 -- every item: finished goods, semi-finished goods and purchased materials (see biscuitpilot/master)
 CREATE TABLE IF NOT EXISTS {DB}.items (
@@ -105,10 +107,19 @@ CREATE TABLE IF NOT EXISTS {DB}.forecast_experiments (
     wql Float64 DEFAULT nan, mase Float64 DEFAULT nan
 ) ENGINE = MergeTree ORDER BY (target, ts);
 
+-- metric = the tuning criterion the config was chosen on ('wape' | 'wql' | 'mase')
 CREATE TABLE IF NOT EXISTS {DB}.frozen_configs (
     target String, vars Array(String), rationale String, run_id String,
-    langfuse_trace_id String, frozen_at DateTime64(3, 'UTC')
+    langfuse_trace_id String, frozen_at DateTime64(3, 'UTC'), metric String DEFAULT ''
 ) ENGINE = ReplacingMergeTree(frozen_at) ORDER BY target;
+ALTER TABLE {DB}.frozen_configs ADD COLUMN IF NOT EXISTS metric String DEFAULT '';
+
+-- one row per `bp tune` run (the Vibe trace), read by the variables report
+CREATE TABLE IF NOT EXISTS {DB}.tuning_runs (
+    session_id String, target LowCardinality(String), trace_id String, metric String, min_gain Float64,
+    agent_model String, tuning_model String, frozen_vars Array(String), experiments UInt32,
+    returncode Int32, started_at DateTime64(3, 'UTC'), finished_at DateTime64(3, 'UTC')
+) ENGINE = MergeTree ORDER BY (target, started_at);
 
 -- kind: 'live' | 'backtest', series_id follows config.TARGETS
 CREATE TABLE IF NOT EXISTS {DB}.forecasts (

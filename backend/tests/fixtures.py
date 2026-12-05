@@ -6,7 +6,9 @@ Small offline dataset following the schema exactly, built with the SAME code pat
     BP_DATABASE=bp_test_forecast uv run python tests/fixtures.py      # (re)load into $BP_DATABASE
 
 What it contains (all SYNTHETIC, monthly):
-- real_indices: FR/C1072 (seasonal, August dip, trend), FR/C107, DE/C1072, FRED/PCOCOUSDM;
+- real_indices: FR/C1072 (seasonal, August dip, trend), FR/C107, DE/C1072, FRED/PCOCOUSDM, a few
+  sector indices matched to the flows (FR/C1051, FR/C1061, DE/C105, DE/C10, a stale DE/C1061) and the
+  HS6 import totals 'COMEXT/<hs6>';
 - import flows for every material's HS6 from DE, IT and TR (TR hazelnuts collapse from 2025-09);
 - period_features (weekdays, working days) from the real calendar code;
 - company sales anchored on FR/C1072, stock snapshot, open orders (simulate.company);
@@ -35,6 +37,7 @@ FLOW_END = date(2026, 8, 1)          # last published import month (as in the re
 PARTNERS = {"DE": 1.0, "IT": 0.6, "TR": 0.8}
 FROST = (date(2025, 9, 1), date(2026, 6, 1), date(2025, 4, 14))
 PORT_STRIKE = (date(2026, 4, 1), date(2026, 5, 1), date(2026, 4, 1))       # announced after the holdout
+STALE_END = date(2023, 12, 1)        # DE/C1061 stops publishing here
 
 TABLES = ["sites", "channels", "materials", "items", "bom", "suppliers", "real_indices", "supply_flows",
           "period_features", "sales", "material_stock", "open_orders", "external_signals",
@@ -55,8 +58,18 @@ def indices(rng: np.random.Generator) -> pd.DataFrame:
     series = {"FR/C1072": biscuit, "FR/C107": biscuit * 1.02 + rng.normal(0, 1.5, len(ms)),
               "DE/C1072": 100 * season * rng.lognormal(0, 0.03, len(ms)),
               "FRED/PCOCOUSDM": 2500 + np.minimum(np.maximum(t - 3.5, 0) * 6000, 7000) + rng.normal(0, 150, len(ms))}
-    return pd.concat([pd.DataFrame({"period": ms, "index_id": k, "value": np.round(v, 2), "source": "fixture"})
-                      for k, v in series.items()], ignore_index=True)
+    # sector indices matched to the flows (materials.csv `nace`): dairy C1051 / grain milling C1061 in
+    # France; Germany publishes only the dairy parent C105 and a grain-mill C1061 that stops in 2023 (the
+    # forecaster must fall back to DE/C10); nothing for TR/IT (masked).
+    series.update({"FR/C1051": 100 * rng.lognormal(0, 0.03, len(ms)),
+                   "FR/C1061": 100 * season * rng.lognormal(0, 0.03, len(ms)),
+                   "DE/C105": 100 * rng.lognormal(0, 0.03, len(ms)),
+                   "DE/C10": 100 * season * rng.lognormal(0, 0.02, len(ms))})
+    out = pd.concat([pd.DataFrame({"period": ms, "index_id": k, "value": np.round(v, 2), "source": "fixture"})
+                     for k, v in series.items()], ignore_index=True)
+    stale = [p for p in ms if p <= STALE_END]
+    return pd.concat([out, pd.DataFrame({"period": stale, "index_id": "DE/C1061", "value": 100.0,
+                                         "source": "fixture"})], ignore_index=True)
 
 
 def flows(rng: np.random.Generator) -> pd.DataFrame:
@@ -91,7 +104,9 @@ def signals() -> pd.DataFrame:
 def build(seed: int = config.SEED) -> dict[str, pd.DataFrame]:
     rng = np.random.default_rng(seed)
     ri = indices(rng)
-    sup, sel = publicdata.select_suppliers(flows(rng))
+    raw = flows(rng)
+    ri = pd.concat([ri, publicdata.hs6_totals(raw)], ignore_index=True)
+    sup, sel = publicdata.select_suppliers(raw)
     tables = {**publicdata.dimension_frames(), "suppliers": sup, "real_indices": ri,
               "supply_flows": publicdata.complete_flows(sel, FLOW_END),
               "period_features": publicdata.calendar_features(START, config.add_periods(config.LIVE_DECISION, 18)),

@@ -14,6 +14,10 @@ Leakage rules (the backtest is only honest if these hold):
 - calendar features in `period_features` are 'known' over the context and the horizon;
 - `external_signals` rows are usable only if `announced_on <= d`; they become known-future covariates
   (start_period..end_period = value, else 0) scoped by `scope`;
+- per-series ('matched') past covariates give each supplier series the index of ITS material sector /
+  origin country / HS6 code (config.Variable.index_id template, e.g. '{country}/{nace}') or its own flow's
+  unit value; same SQL cutoffs as above (Eurostat lag 1, Comext lag 2). A series without any published
+  value keeps an all-NaN row, which Timestral masks as unobserved;
 - actuals over [d, d + H) are returned separately (for scoring) and never fed to the model.
 
 Targets (series_id convention: config.TARGETS):
@@ -25,6 +29,7 @@ Targets (series_id convention: config.TARGETS):
 from __future__ import annotations
 
 import re
+import warnings
 from datetime import date
 
 import numpy as np
@@ -134,7 +139,20 @@ def _features_present() -> set[str]:
     out = set(df["feature"].astype(str)) if not df.empty else set()
     idx = db.query_df("SELECT DISTINCT index_id FROM {db}.real_indices")
     ids = set(idx["index_id"].astype(str)) if not idx.empty else set()
-    return out | {v.name for v in config.BASE_VARIABLES if v.index_id and v.index_id in ids}
+    out |= {v.name for v in config.BASE_VARIABLES if v.index_id and not v.per_series and v.index_id in ids}
+    per_series = [v for v in config.BASE_VARIABLES if v.per_series]
+    if per_series:
+        sups = [s for s in refdata.suppliers() if s.source == "comext"]
+        mats = refdata.materials_by_id()
+        for v in per_series:
+            if v.source == "supply_flows":
+                n = db.query_df(f"SELECT count() AS n FROM {{db}}.supply_flows WHERE isFinite({v.index_id})")
+                ok = not n.empty and int(n.iloc[0]["n"]) > 0
+            else:
+                ok = any(i in ids for s in sups for i in _series_index_ids(v.index_id, s, mats))
+            if ok:
+                out.add(v.name)
+    return out
 
 
 def available_variables(target: str, decision) -> list[dict]:
@@ -186,6 +204,84 @@ def _index_values(index_id: str, index: pd.DatetimeIndex, decision: date) -> np.
     return s.reindex(index).to_numpy(dtype=float)
 
 
+def _series_index_ids(template: str, sup, mats: dict) -> list[str]:
+    """Candidate index ids of a per-series template for one supplier, most specific first.
+
+    Placeholders: {country} (origin ISO2), {hs6} and {nace} of the supplier's material. {nace} expands to
+    the material's NACE code then its parents (refdata.nace_chain): C1061 -> C106 -> C10."""
+    m = mats.get(sup.material_id) if sup is not None else None
+    if m is None:
+        return []
+    fields = {"country": sup.country, "hs6": m.hs6}
+    if "{hs6}" in template and not m.hs6:
+        return []
+    if "{nace}" in template:
+        return [template.format(nace=code, **fields) for code in refdata.nace_chain(m.nace)]
+    return [template.format(**fields)]
+
+
+MIN_COVERAGE = 0.8      # a candidate index must cover >= 80 % of the context ...
+MAX_STALE = 3           # ... and have a value in its last 3 periods, else the next (parent) code is used
+
+
+def _usable(v: np.ndarray) -> bool:
+    """`v` = the candidate over the periods published at the decision."""
+    ok = np.isfinite(v)
+    return bool(ok.any()) and ok.mean() >= MIN_COVERAGE and bool(ok[-MAX_STALE:].any())
+
+
+def _per_series_matrix(var: config.Variable, series_ids: list[str], index: pd.DatetimeIndex,
+                       decision: date) -> tuple[np.ndarray, list[str | None]]:
+    """(B, len(index)) values of a per-series 'past' variable (NaN where nothing is published at
+    `decision`) and, per series, the source actually used (None = nothing usable: masked row)."""
+    out = np.full((len(series_ids), len(index)), np.nan)
+    used: list[str | None] = [None] * len(series_ids)
+    sups = refdata.suppliers_by_id()
+    if var.source == "supply_flows":           # the series' own flow (Comext), e.g. its unit value
+        cut = config.add_periods(decision, -config.PUBLICATION_LAG["comext"])
+        df = db.query_df(
+            f"SELECT period, supplier_id, {var.index_id} AS value FROM {{db}}.supply_flows "
+            "WHERE period < {cut:Date} AND has(splitByChar(',', {ids:String}), toString(supplier_id))",
+            {"cut": cut, "ids": ",".join(series_ids)})
+        if df.empty:
+            return out, used
+        df["period"] = _to_ts(df["period"])
+        wide = df.pivot_table(index="period", columns="supplier_id", values="value", aggfunc="mean")
+        out = wide.reindex(index=index, columns=series_ids).to_numpy(dtype=float).T
+        used = [f"supply_flows.{var.index_id}" if np.isfinite(r).any() else None for r in out]
+        return out, used
+    mats = refdata.materials_by_id()
+    cands = [_series_index_ids(var.index_id, sups.get(sid), mats) for sid in series_ids]
+    wanted = sorted({i for c in cands for i in c})
+    if not wanted:
+        return out, used
+    cut = config.add_periods(decision, -config.index_lag(wanted[0]))
+    df = db.query_df(
+        "SELECT period, index_id, value FROM {db}.real_indices FINAL "
+        "WHERE has(splitByChar(',', {ids:String}), toString(index_id)) AND period < {cut:Date}",
+        {"ids": ",".join(wanted), "cut": cut})
+    if df.empty:
+        return out, used
+    df["period"] = _to_ts(df["period"])
+    wide = df.pivot_table(index="period", columns="index_id", values="value", aggfunc="mean").reindex(index=index)
+    published = np.asarray(index < pd.Timestamp(cut))
+    for b, cand in enumerate(cands):
+        for idx_id in cand:
+            if idx_id in wide.columns and _usable((v := wide[idx_id].to_numpy(dtype=float))[published]):
+                out[b], used[b] = v, idx_id
+                break
+    return out, used
+
+
+def matched_sources(var_name: str, target: str, decision, series_ids: list[str] | None = None) -> dict:
+    """series_id -> source series used by a per-series variable at `decision` (None = masked)."""
+    var = config.BASE_VARIABLES_BY_NAME[var_name]
+    d = as_date(decision)
+    ids = series_ids or series_ids_for(target)
+    hist = history_index(config.add_periods(d, -config.target_lag(target)))
+    return dict(zip(ids, _per_series_matrix(var, ids, hist, d)[1]))
+
+
 def _signal_matrix(var: str, target: str, series_ids: list[str], index: pd.DatetimeIndex,
                    decision: date) -> np.ndarray:
     sig = announced_signals(decision)
@@ -208,14 +304,23 @@ def _fill(x: np.ndarray) -> np.ndarray:
     return df.ffill().bfill().fillna(0.0).to_numpy(dtype=float).T
 
 
+def _fill_keep_missing_rows(x: np.ndarray) -> np.ndarray:
+    """Like `_fill`, but a row without any value stays all-NaN (masked by Timestral)."""
+    out = np.array(_fill(x), dtype=float)
+    out[~np.isfinite(x).any(axis=1)] = np.nan
+    return out
+
+
 def _standardize(x: np.ndarray, n_hist: int) -> np.ndarray:
     """Z-score each row on its history part; binary indicators are left untouched."""
     vals = np.unique(x[np.isfinite(x)])
     if len(vals) <= 2 and set(vals.tolist()) <= {0.0, 1.0}:
         return x
     h = x[:, :n_hist]
-    mu = np.nanmean(h, axis=1, keepdims=True)
-    sd = np.nanstd(h, axis=1, keepdims=True)
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)       # all-NaN rows (masked series)
+        mu = np.nanmean(h, axis=1, keepdims=True)
+        sd = np.nanstd(h, axis=1, keepdims=True)
     sd = np.where(~np.isfinite(sd) | (sd < 1e-9), 1.0, sd)
     return (x - np.nan_to_num(mu)) / sd
 
@@ -257,15 +362,20 @@ def build_inputs(target: str, variables: list[str], decision, horizon: int = con
     for name in dict.fromkeys(variables):                                    # dedupe, keep order
         meta = registry[name]
         base = config.BASE_VARIABLES_BY_NAME.get(name)
+        per_series = base is not None and base.per_series
         if meta["source"] == "external_signals":
             x = _signal_matrix(name, target, ids, full, d)
+        elif per_series:
+            if meta["kind"] != "past":
+                raise ValueError(f"per-series variable {name} must be 'past'")
+            x = _per_series_matrix(base, ids, hist, d)[0]
         elif meta["source"] == "real_indices":
             x = np.tile(_index_values(base.index_id, hist, d), (B, 1))
         else:
             cutoff = cut if meta["kind"] == "past" else (fut[-1] + pd.Timedelta(days=1)).date()
             x = np.tile(_period_feature(name, hist if meta["kind"] == "past" else full, cutoff), (B, 1))
         if meta["kind"] == "past":
-            x = _standardize(_fill(x[:, :T]), T)
+            x = _standardize((_fill_keep_missing_rows if per_series else _fill)(x[:, :T]), T)
             assert x.shape == (B, T)
             past.append(x)
             past_names.append(name)

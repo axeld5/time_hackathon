@@ -4,6 +4,10 @@ the master data into the active database.
 
 - Production indices, Eurostat `sts_inpr_m` (2021 = 100, unadjusted) for config.PRODUCTION_SERIES
   -> `real_indices` (index_id '<geo>/<nace_r2>', e.g. 'FR/C1072' = French rusks and biscuits).
+- Sector indices matched to the flows: for France and every supplier country, the production index of
+  each material's NACE sector (master/materials.csv `nace`) and its parent codes (fallback when the
+  specific code is not published) -> `real_indices` '<ISO2>/<nace>' (only what Eurostat publishes).
+- Total French imports per HS6 code, all origins, tonnes -> `real_indices` 'COMEXT/<hs6>'.
 - French imports by HS6 product and partner country, tonnes and euros, Eurostat Comext `DS-045409`,
   for the HS6 code of every purchased material (master/materials.csv) -> `supply_flows`.
   Unit value = euros / kg, used as the supplier price (NaN when the monthly flow is under
@@ -123,6 +127,46 @@ def production_indices(refresh: bool = False, offline: bool = False) -> pd.DataF
     out = pd.DataFrame({"period": pd.to_datetime(csv["ts"]).dt.date, "index_id": csv["series_id"],
                         "value": csv["value"].astype(float), "source": "eurostat:sts_inpr_m (real_data CSV)"})
     return out[out["period"] >= config.DATA_START].reset_index(drop=True)
+
+
+def sector_indices(countries: list[str], refresh: bool = False, offline: bool = False) -> pd.DataFrame:
+    """Production indices of the materials' NACE sectors (and parent codes) for France + `countries`.
+
+    Long frame period, index_id ('<ISO2>/<nace>'), value, source. Pairs Eurostat does not publish are
+    simply absent (the per-flow covariate is then masked for that series)."""
+    cols = ["period", "index_id", "value", "source"]
+    naces = sorted({c for m in refdata.materials() for c in refdata.nace_chain(m.nace)})
+    isos = sorted({"FR", *countries})
+    if offline or not naces:
+        if naces:
+            NOTES.append("sector indices per origin country need the Eurostat API (not in the CSV snapshot)")
+        return pd.DataFrame(columns=cols)
+    to_iso = {v: k for k, v in config.EUROSTAT_GEO.items()}
+    geos = [config.EUROSTAT_GEO.get(i, i) for i in isos]
+    params = [("geo", g) for g in geos] + [("nace_r2", n) for n in naces] + [
+        ("unit", "I21"), ("s_adj", "NSA"), ("sinceTimePeriod", _since()), ("format", "JSON"), ("lang", "EN")]
+    try:
+        key = hashlib.sha1(repr(params).encode()).hexdigest()[:8]
+        text = _get(EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_sectors_{_since()}_{key}.json", refresh)
+        df = jsonstat_frame(json.loads(text))
+    except Exception as e:  # noqa: BLE001
+        NOTES.append(f"Eurostat sector indices unavailable ({type(e).__name__}: {e}); matched covariates absent")
+        return pd.DataFrame(columns=cols)
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    iso = df["geo"].map(lambda g: to_iso.get(g, g))
+    out = pd.DataFrame({"period": df["time"].map(_month), "index_id": iso + "/" + df["nace_r2"],
+                        "value": df["value"], "source": "eurostat:sts_inpr_m"})
+    return out.sort_values(["index_id", "period"]).reset_index(drop=True)
+
+
+def hs6_totals(flows: pd.DataFrame) -> pd.DataFrame:
+    """Total French imports per HS6 code and month, all origin countries (tonnes): 'COMEXT/<hs6>'."""
+    if flows.empty:
+        return pd.DataFrame(columns=["period", "index_id", "value", "source"])
+    tot = flows.groupby(["hs6", "period"], as_index=False)["qty_t"].sum()
+    return pd.DataFrame({"period": tot["period"], "index_id": "COMEXT/" + tot["hs6"].astype(str),
+                         "value": tot["qty_t"].astype(float), "source": "comext:DS-045409 (all partners)"})
 
 
 # --------------------------------------------------------------------------- trade flows
@@ -334,9 +378,11 @@ def build(refresh: bool = False, offline: bool = False) -> dict:
     raw = raw[raw["period"] <= cutoff] if cutoff else raw
     suppliers, sel = select_suppliers(raw)
     flows = complete_flows(sel, cutoff)
+    sectors = sector_indices(sorted(set(suppliers["country"])), refresh, offline)
+    sectors = sectors[~sectors["index_id"].isin(set(prod["index_id"]))]      # already loaded
     cal_end = config.add_periods(config.LIVE_DECISION, config.HORIZON + 12)
     return {**dimension_frames(), "suppliers": suppliers, "supply_flows": flows,
-            "real_indices": pd.concat([prod, fred], ignore_index=True),
+            "real_indices": pd.concat([prod, fred, sectors, hs6_totals(raw)], ignore_index=True),
             "period_features": calendar_features(config.DATA_START, cal_end),
             "_comext_cutoff": cutoff}
 
@@ -379,8 +425,15 @@ def summary(tables: dict, database: str) -> str:
         rng = f"  {min(df['period'])} -> {max(df['period'])}" if "period" in df and len(df) else ""
         lines.append(f"  {t:<16} {len(df):>7} rows{rng}")
     ri = tables["real_indices"]
-    for idx, g in ri.groupby("index_id"):
+    per_flow = ri["index_id"].str.startswith("COMEXT/") | ~ri["index_id"].isin(
+        set(config.PRODUCTION_SERIES) | {f"FRED/{x}" for x in config.FRED_SERIES})
+    for idx, g in ri[~per_flow].groupby("index_id"):
         lines.append(f"  index {idx:<18} last {max(g['period'])}")
+    sec = ri[per_flow & ~ri["index_id"].str.startswith("COMEXT/")]
+    hs = ri[ri["index_id"].str.startswith("COMEXT/")]
+    lines.append(f"  sector indices (country x NACE): {sec['index_id'].nunique()} series for "
+                 f"{sec['index_id'].str.split('/').str[0].nunique()} countries; "
+                 f"HS6 import totals: {hs['index_id'].nunique()} series")
     sup = tables["suppliers"]
     lines.append(f"  suppliers: {len(sup)} for {sup['material_id'].nunique()} materials "
                  f"(imports published through {tables['_comext_cutoff']})")

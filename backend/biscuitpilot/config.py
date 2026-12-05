@@ -116,7 +116,11 @@ PUBLICATION_LAG = {"company": 0, "eurostat": 1, "fred": 1, "comext": 2}
 
 
 def index_lag(index_id: str) -> int:
-    return PUBLICATION_LAG["fred" if index_id.startswith("FRED/") else "eurostat"]
+    if index_id.startswith("FRED/"):
+        return PUBLICATION_LAG["fred"]
+    if index_id.startswith("COMEXT/"):
+        return PUBLICATION_LAG["comext"]
+    return PUBLICATION_LAG["eurostat"]
 
 
 # --------------------------------------------------------------------------- business
@@ -155,6 +159,11 @@ DISCLAIMER = ("Supply and national production data: Eurostat (public). Company s
 PRODUCTION_SERIES = ["FR/C1072", "FR/C107", "FR/C1082", "FR/C10", "FR/C104", "FR/C105", "FR/C106",
                      "DE/C1072"]
 FRED_SERIES = ["PCOCOUSDM", "PSUGAISAUSDM", "PWHEAMTUSDM", "PPOILUSDM"]   # stored as 'FRED/<id>'
+# Per-flow sector indices: `bp load-eurostat` also fetches, for France and every supplier country, the
+# production index of each material's NACE sector (master/materials.csv `nace`) and of its parent codes
+# (fallback when the specific code is not published). Stored as '<ISO2>/<nace>'.
+EUROSTAT_GEO = {"GB": "UK", "GR": "EL"}  # ISO2 -> Eurostat geo code where they differ
+# Total French imports of each material's HS6 code from all origins (tonnes), stored as 'COMEXT/<hs6>'.
 
 # Suppliers = origin countries of the French imports of each material's HS6 code (supplier_id
 # '<material_id>__<ISO2>'): per material, the top countries by tonnes over the tuning window.
@@ -185,7 +194,14 @@ class Variable:
     targets: tuple     # targets it may help
     source: str        # where it lives: period_features | real_indices
     description: str = ""
-    index_id: str = ""  # real_indices.index_id when source == 'real_indices'
+    index_id: str = ""  # real_indices.index_id when source == 'real_indices'; a template such as
+    # 'FR/{nace}' or '{country}/{nace}' makes the variable PER SERIES: each supplier series gets the index
+    # of its own material ({nace}, {hs6}) / origin country ({country}); see features._series_index_ids.
+    # For source == 'supply_flows' it is the column read for the series' own flow.
+
+    @property
+    def per_series(self) -> bool:
+        return "{" in self.index_id or self.source == "supply_flows"
 
 
 # Base variables visible to the agents from the start. Signals discovered later by the H agent are
@@ -217,8 +233,42 @@ BASE_VARIABLES = [
              "FRED/PWHEAMTUSDM"),
     Variable("palm_oil_price", "past", ("price",), "real_indices", "Global palm oil price, USD/t (FRED PPOILUSDM)",
              "FRED/PPOILUSDM"),
+    # Per-series (matched) covariates: each import flow gets the series of ITS material / origin country.
+    Variable("matched_sector_fr", "past", ("price", "volume"), "real_indices",
+             "Per flow: Eurostat production index in France of the flow's own material sector (NACE code "
+             "from the materials master data, e.g. dairy for milk powder, grain milling for flour) - "
+             "French demand-side activity for that material", "FR/{nace}"),
+    Variable("matched_sector_origin", "past", ("price", "volume"), "real_indices",
+             "Per flow: Eurostat production index of the flow's material sector in the flow's ORIGIN country "
+             "(supply-side activity where the goods come from); missing (masked) when Eurostat does not "
+             "cover that country", "{country}/{nace}"),
+    Variable("hs6_total_imports", "past", ("price", "volume"), "real_indices",
+             "Per flow: total French imports of the flow's product (HS6 code) from all origin countries, "
+             "tonnes (market size and substitution between origins; Comext)", "COMEXT/{hs6}"),
+    Variable("own_unit_price", "past", ("volume",), "supply_flows",
+             "Per flow: the flow's own import unit value, EUR/kg (price signal for the volume of that same "
+             "flow; Comext)", "unit_price"),
 ]
 BASE_VARIABLES_BY_NAME = {v.name: v for v in BASE_VARIABLES}
+
+# Tuning criterion (`bp experiment` / `bp tune --metric`): the validation metric Vibe minimises.
+# - wape: pooled |error| / pooled actuals -> dominated by the largest series. Right for single-series
+#   targets (demand) and when the big flows are what matters.
+# - mase: each series' error scaled by its own seasonal-naive error, then averaged -> scale-free, every
+#   series counts equally. Used for `volume` (71 import flows of very different sizes): a covariate that
+#   helps small strategic flows (e.g. a minor ingredient) would barely move the pooled WAPE.
+# - wql: weighted quantile loss over P10/P50/P90 (pooled, like WAPE, but scores the whole band).
+TUNING_METRICS = ("wape", "wql", "mase")
+DEFAULT_TUNING_METRIC = "wape"
+TUNING_METRIC_BY_TARGET = {"volume": "mase"}
+# Minimum gain on the tuning metric to keep a variable. WAPE/WQL are ratios around 0.05-0.3 here
+# (0.003 ~ 1-5 % relative); MASE is ~1 (0.01 ~ 1 % relative).
+MIN_GAIN = {"wape": 0.003, "wql": 0.003, "mase": 0.01}
+
+
+def tuning_metric(target: str) -> str:
+    return TUNING_METRIC_BY_TARGET.get(target, DEFAULT_TUNING_METRIC)
+
 
 # --------------------------------------------------------------------------- prescription
 SERVICE_QUANTILE = 0.9             # plan against P90 demand

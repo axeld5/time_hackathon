@@ -10,6 +10,9 @@
   French import flows (Eurostat Comext), shelf life (months), holding cost (% of value per month), a
   default minimum order and a reference price (EUR/kg) used only when no import unit value exists.
   Shelf life, holding cost, minimum order and reference price are **synthetic**.
+  `nace` is the NACE Rev. 2 industry (Eurostat production index `sts_inpr_m`) that best describes the
+  supply side of the material; it feeds the per-flow covariates `matched_sector_fr` / `matched_sector_origin`
+  (see the mapping below).
 - `countries.csv`: ISO2 code, English name and approximate centroid of the origin countries (for the map
   and the synthetic lead time). A partner missing from this file is skipped by the loader (it says so).
 
@@ -50,3 +53,26 @@ shell -> wheat_flour 325/600, filling -> hazelnuts 52/400, etc.
 `malt_extract` has no clean HS6 code, hence no public import flow: it gets one synthetic domestic
 supplier and its reference price. `cane_sugar` and `sugar` share HS6 170199 (refined sugar; the code
 does not separate cane from beet), so they share the same import flows.
+
+## Material -> NACE sector (`materials.csv`, column `nace`)
+
+The most specific NACE code that describes who produces the material. When Eurostat does not publish
+that code for a country (confidentiality, small industries), the forecaster falls back to its parent
+code by truncation (`C1061` -> `C106` -> `C10`) at forecast time, using only data published by the decision.
+
+| material(s) | nace | industry |
+|---|---|---|
+| wheat_flour, wheat_bran | C1061 | grain mill products (flour; bran is a milling by-product) |
+| wheat_starch | C1062 | starches and starch products |
+| malted_barley_flour, malt_extract | C1106 | malt (HS 110710 is malt) |
+| cane_sugar, sugar | C1081 | sugar |
+| fat_reduced_cocoa | C1082 | cocoa, chocolate and sugar confectionery |
+| palm_oil, palm_kernel_oil, soy_lecithin | C1041 | oils and fats (lecithin is a by-product of oil refining) |
+| milk_powder, skimmed_milk_powder, lactose | C1051 | dairies and cheese making (lactose comes from whey) |
+| hazelnuts | C1039 | other processing and preserving of fruit and vegetables (shelling of nuts) |
+| honey | C1089 | other food products n.e.c. |
+| raising_agents | C2013 | other inorganic basic chemicals (sodium bicarbonate) |
+| vanillin | C2014 | other organic basic chemicals |
+| salt | B0893 | extraction of salt |
+
+These are judgement calls on public classifications, not company data.
