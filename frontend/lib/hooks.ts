@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { api } from "./api";
+import type { LiveSignal } from "./events";
 import type { Job, ProposalStatusFilter } from "./types";
 
 const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
@@ -16,6 +17,31 @@ export const useProposals = (status: ProposalStatusFilter) =>
   useSWR(["proposals", status], () => api.getProposals(status), opts);
 export const useBacktest = () => useSWR("backtest", () => api.getBacktest(), opts);
 export const useExperiments = () => useSWR("experiments", () => api.getExperiments(), opts);
+
+/**
+ * Applied external events across materials, most recently announced first. An applied event raises the
+ * material's risk to at least medium (backend api/views.py), so only at-risk materials are fetched.
+ */
+export function useLiveSignals() {
+  const { data: materials, error: mErr } = useMaterials();
+  const ids = (materials ?? []).filter((m) => m.risk !== "low").map((m) => m.material_id);
+  const names = new Map((materials ?? []).map((m) => [m.material_id, m.name]));
+  const res = useSWR(materials ? ["live-signals", ...ids] : null, async () => {
+    const details = await Promise.all(ids.map((id) => api.getMaterial(id)));
+    const seen = new Set<string>();
+    const out: LiveSignal[] = [];
+    details.forEach((d, i) => {
+      for (const e of d.events ?? []) {
+        const key = `${ids[i]}|${e.signal_id}`;
+        if (e.status !== "applied" || seen.has(key)) continue;
+        seen.add(key);
+        out.push({ ...e, material_id: ids[i], material_name: names.get(ids[i]) ?? d.material.name });
+      }
+    });
+    return out.sort((a, b) => b.announced_on.localeCompare(a.announced_on));
+  }, opts);
+  return { data: res.data, error: mErr ?? res.error, mutate: res.mutate };
+}
 
 /** material_id -> display name, from GET /api/materials (falls back to the id). */
 export function useMaterialNames(): (id: string) => string {

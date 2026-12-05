@@ -6,6 +6,7 @@ import { api, executedOrders } from "@/lib/api";
 import { fmtEur, fmtEur2, fmtPeriod, fmtQty, unitLabel } from "@/lib/format";
 import { useRefreshAll } from "@/lib/hooks";
 import type { Proposal } from "@/lib/types";
+import { EventAdjustedBadge, ProposalEvents } from "./events";
 import { Button, ReasonBadge, StatusBadge, TraceLink } from "./ui";
 
 type Mode = "idle" | "modify" | "reject";
@@ -86,6 +87,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
           <div className="mt-1 flex flex-wrap gap-1.5">
             <ReasonBadge code={p.reason_code} />
             <StatusBadge status={p.status} />
+            {p.event_adjusted && <EventAdjustedBadge />}
           </div>
         </div>
         <div className="text-right">
@@ -120,6 +122,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
       <div className="mt-3 rounded-lg bg-caramel-50 p-3 text-sm">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-caramel-700">Explanation (Mistral Large 4)</p>
         <p className="text-ink">{p.explanation}</p>
+        {p.event_adjusted && <ProposalEvents events={p.events ?? []} />}
         <div className="mt-2">
           <TraceLink href={p.langfuse_url} />
         </div>

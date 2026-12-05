@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BandMiniChart } from "@/components/charts/SupplyCharts";
 import { MaterialFlowChart } from "@/components/charts/SupplyCharts";
 import { SERIES } from "@/components/charts/common";
+import { MaterialEvents } from "@/components/events";
 import { KpiTile } from "@/components/KpiTile";
 import { ProposalList } from "@/components/ProposalList";
 import { Card, ErrorState, Loading, PageHeader, RiskBadge } from "@/components/ui";
@@ -102,6 +103,17 @@ export function MaterialView({ materialId }: { materialId: string }) {
             ) : (
               <p className="text-sm text-muted">No supplier forecast for this material.</p>
             )}
+          </Card>
+
+          <Card
+            id="events"
+            title="External events"
+            subtitle="Found on the web by the H agent. An applied event adjusts the inputs of the live plan as a scenario (availability or price of the suppliers it hits); the Timestral forecasts above are unchanged."
+          >
+            <MaterialEvents
+              events={data.events ?? []}
+              supplierName={(id) => data.suppliers.find((s) => s.supplier_id === id)?.name ?? id}
+            />
           </Card>
 
           <Card id="proposals" title="Purchase proposals">

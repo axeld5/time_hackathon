@@ -113,6 +113,45 @@ export interface SupplierForecast {
   fill_rate: QuantilePoint[];
 }
 
+// ---------------------------------------------------------------- external events (prescribe/events.py)
+/** supply: availability × (1 − magnitude); price: price × (1 + magnitude); none: shown, not applied. */
+export type EventEffect = "supply" | "price" | "none";
+/** Why a signal applies to the live plan or not. */
+export type EventStatus =
+  | "applied"
+  | "not_verified"
+  | "announced_after_decision"
+  | "outside_horizon"
+  | "no_effect"
+  | "no_supplier";
+
+/** An external event (found by the H agent) applied to the inputs of a proposal's material. */
+export interface ProposalEvent {
+  /** Signal name, snake_case, e.g. `georgian_hazelnut_crop_damage`. */
+  name: string;
+  source_url: string;
+  /** ISO `YYYY-MM-DD`. */
+  announced_on: string;
+  effect: EventEffect | string;
+  /** m: availability × (1 − m) or price × (1 + m). */
+  magnitude: number;
+  supplier_ids: string[];
+}
+
+/** Every external signal scoped to a material, its suppliers or "all", with why it applies or not. */
+export interface MaterialEvent extends ProposalEvent {
+  signal_id: string;
+  start_period: string;
+  end_period: string;
+  description: string;
+  verification_status: "verified" | "unverified" | string;
+  status: EventStatus | string;
+  /** Horizon months covered by the event. */
+  months: string[];
+  /** Multiplier applied to availability (supply) or price. */
+  factor: number;
+}
+
 export interface Proposal {
   proposal_id: string;
   material_id: string;
@@ -130,6 +169,9 @@ export interface Proposal {
   status: ProposalStatus;
   qty_override: number | null;
   langfuse_url: string;
+  /** A supplier of the material had its inputs adjusted by an external event (optional: older APIs omit it). */
+  event_adjusted?: boolean;
+  events?: ProposalEvent[];
 }
 
 // ---------------------------------------------------------------- GET /api/materials/{id}
@@ -140,6 +182,8 @@ export interface MaterialDetail {
   monthly?: MaterialPeriod[];
   suppliers: SupplierForecast[];
   proposals: Proposal[];
+  /** External events for this material, any status (optional: older APIs omit it). */
+  events?: MaterialEvent[];
 }
 
 // ---------------------------------------------------------------- GET /api/suppliers

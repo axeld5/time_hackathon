@@ -30,6 +30,7 @@ import type {
   VariableInfo,
 } from "../types";
 import { buildBacktest } from "./backtest";
+import { eventRiskMessages, materialEvents, proposalEvents } from "./events";
 import { FOLDS, buildExperiments, trace } from "./experiments";
 import { HORIZON, buildDemand, buildSupplierSeries, materialNeeds, priceAt, totalDemand } from "./forecasts";
 import { addMonths, clone, round, sleep } from "./util";
@@ -82,7 +83,16 @@ const INVENTORY_SPEC: Record<string, InventorySpec> = {
   wheat_flour: { stockMonths: 0.9, orders: [[0, 0.5, "wheat_flour__DE"]] },
   sugar: { stockMonths: 1.8 },
   cane_sugar: { stockMonths: 1.2, orders: [[0, 0.6, "cane_sugar__DE"]] },
-  palm_oil: { stockMonths: 1.0, orders: [[0, 0.4, "palm_oil__NL"]] },
+  palm_oil: {
+    stockMonths: 1.0,
+    orders: [[0, 0.4, "palm_oil__NL"]],
+    message: "One month of cover only, and both import flows lose availability from January when Indonesia's B50 mandate diverts palm oil to biodiesel.",
+  },
+  honey: {
+    stockMonths: 1.4,
+    orders: [[1, 0.8, "honey__UA"]],
+    message: "The open January order comes from the Ukrainian flow, whose deliveries are disrupted until March.",
+  },
   skimmed_milk_powder: { stockMonths: 1.3 },
 };
 
@@ -92,11 +102,14 @@ function buildInventory(materialId: string): Inventory {
     orders: SUPPLIERS.some((s) => s.material_id === materialId) ? [[1, 0.8, `${SUPPLIERS.find((s) => s.material_id === materialId)!.supplier_id}`]] : [],
   };
   const need = avgNeed(materialId);
+  // As in the backend: applied external events are cited in the risk message and raise the risk to at least medium.
+  const events = eventRiskMessages(materialId).map((m) => `${m[0].toUpperCase()}${m.slice(1)}.`);
+  const risk = spec.risk ?? "low";
   return {
     stock: roundQty(need * spec.stockMonths),
     onOrder: (spec.orders ?? []).map(([i, months, supplier_id]) => ({ period: HORIZON[i], qty: roundQty(need * months), supplier_id })),
-    risk: spec.risk ?? "low",
-    riskMessage: spec.message ?? "",
+    risk: events.length && risk === "low" ? "medium" : risk,
+    riskMessage: [spec.message ?? "", ...events].filter(Boolean).join(" "),
   };
 }
 
@@ -138,6 +151,9 @@ function proposal(
     status,
     qty_override: null,
     langfuse_url: trace(`mistral-explain-prop-${String(n).padStart(3, "0")}`),
+    // Every proposal of a material touched by an applied event carries the event(s) (backend tag_orders).
+    event_adjusted: proposalEvents(material_id).length > 0,
+    events: proposalEvents(material_id),
   };
 }
 
@@ -146,8 +162,8 @@ const proposals: Proposal[] = [
     "Turkish hazelnut arrivals to France ran at about 60% of forecast from Sep 2025 to Aug 2026 (8 of 12 months below the forecast range), and the Timestral fill-rate forecast for the Turkish flow stays near 60% (P50). The Turkish order due in January would deliver only part of its volume. Switching about 1.5 months of P90 need to the Italian flow, which doubled over the same period, covers January and February for a unit price about a quarter higher but a much lower stock-out risk."),
   proposal(2, "hazelnuts", "hazelnuts__IT", "2027-01-01", 1.0, "forward_buy",
     "Timestral forecasts Turkish hazelnut prices +35% (P50) by May 2027 and Italian prices +12%. Buying one more month of P90 need in January (shelf life 9 months) avoids most of the expected increase for a small storage cost."),
-  proposal(3, "hazelnuts", "hazelnuts__GE", "2026-12-01", 0.5, "safety_stock",
-    "A third origin (Georgia, about 40 days lead time, P50 fill rate ~84%) spreads the risk away from the Black Sea frost zone. Half a month of safety stock protects the Easter peak (March 2027) if Italian deliveries are partial."),
+  proposal(3, "hazelnuts", "hazelnuts__IT", "2026-12-01", 0.5, "safety_stock",
+    "The half month of safety stock for the Easter peak (March 2027) was planned on the Georgian flow (P50 fill rate ~84%). The H agent found a report of crop damage in Georgia announced on 29 Oct 2026: in the event scenario the Georgian availability drops to ×0.70 (fill rate ~59%), below the 70% reliability threshold, so the safety stock moves to the Italian flow despite a higher unit price."),
   proposal(4, "fat_reduced_cocoa", "fat_reduced_cocoa__NL", "2026-12-01", 2.0, "forward_buy",
     "The cocoa index stays bullish: the Dutch flow's P50 price rises about 16% over the 6-month horizon. A forward buy of about 2 months of need (shelf life 24 months) costs less in storage than the expected increase. The Netherlands ships about 60% of French fat-reduced cocoa imports."),
   proposal(5, "fat_reduced_cocoa", "fat_reduced_cocoa__DE", "2027-01-01", 0.5, "safety_stock",
@@ -164,6 +180,8 @@ const proposals: Proposal[] = [
     "Standard replenishment of cane sugar for January shell production.", "approved"),
   proposal(11, "hazelnuts", "hazelnuts__TR", "2026-12-01", 1.0, "replenish",
     "Replenishment from the usual origin (lowest price), despite a forecast fill rate of about 60%.", "rejected"),
+  proposal(12, "honey", "honey__ES", "2026-12-01", 1.0, "supplier_switch",
+    "The H agent found a report of Ukrainian honey export disruption (Black Sea and Danube ports) announced on 18 Nov 2026. In the event scenario the Ukrainian flow's availability drops to ×0.70 until March, so the open January order may arrive short. One month of P90 need is ordered from the Spanish flow (about 9 days lead time) to cover the shortfall."),
 ];
 
 const executed = new Map<string, string>();
@@ -393,6 +411,7 @@ export const mockApi: ApiClient = {
         ...supplierSeries[s.supplier_id],
       })),
       proposals: proposals.filter((p) => p.material_id === materialId),
+      events: materialEvents(materialId),
     };
     return clone(detail);
   },
