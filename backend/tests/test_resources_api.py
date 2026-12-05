@@ -176,10 +176,50 @@ def plan_id(client):
 
 def test_plans(client, plan_id):
     plan = client.get(f"{C}/plans/{plan_id}").json()
-    assert plan["proposal_count"] > 0 and plan["horizon_months"] >= 1
+    assert plan["company_id"] == "biscuiterie_demo" and plan["site_id"] == config.MAIN_SITE
+    assert plan["proposal_count"] > 0 and plan["horizon_months"] == config.HORIZON
+    assert plan["decision_period"] == config.LIVE_DECISION.isoformat()
+    for run_id in plan["forecast_run_ids"]:  # the plan links to the exact runs it used
+        assert client.get(f"{C}/forecast-runs/{run_id}").status_code == 200
     assert client.get(f"{C}/plans/nope").status_code == 404
-    assert plan_id in {p["plan_id"] for p in _all(client, f"{C}/plans", product_id=plan["product_ids"][0])}
+    assert plan_id in {p["plan_id"] for p in _all(client, f"{C}/plans", product_id="hazelnuts")}
     assert _all(client, f"{C}/plans", product_id="unobtainium") == []
+
+
+def test_plan_requirements_follow_the_recipe(client, plan_id):
+    reqs = _all(client, f"{C}/plans/{plan_id}/requirements", limit=200)
+    by = {(r["output_product_id"], r["product_id"], r["period"]): r for r in reqs}
+    period = reqs[0]["period"]
+    top = by[(config.PRODUCT_ID, "shell", period)]
+    shell_flour = by[("shell", "wheat_flour", period)]
+    assert top["unit"] == "t" and shell_flour["unit"] == "kg"
+    # wheat flour per t of shell (541.67 kg) x shell tonnes
+    assert shell_flour["qty_p50"] == pytest.approx(top["qty_p50"] * 541.6666667, rel=1e-6)
+    assert all(r["qty_p90"] >= r["qty_p50"] for r in reqs)
+    only = _all(client, f"{C}/plans/{plan_id}/requirements", product_id="filling")
+    assert only and {r["output_product_id"] for r in only} == {"filling"}
+    assert client.get(f"{C}/plans/nope/requirements").status_code == 404
+
+
+def test_plan_inventory_projections(client, plan_id):
+    proj = _all(client, f"{C}/plans/{plan_id}/inventory-projections", product_id="hazelnuts")
+    assert len(proj) == config.HORIZON and all(p["product_id"] == "hazelnuts" for p in proj)
+    assert all(p["projected_qty"] >= 0 and p["unit"] == "kg" for p in proj)
+    assert sum(p["planned_qty"] for p in proj) > 0
+
+
+def test_plan_risks(client, plan_id):
+    risks = _all(client, f"{C}/plans/{plan_id}/risks")
+    levels = [r["level"] for r in risks]
+    assert levels == sorted(levels, key=["high", "medium", "low"].index)
+    # fixture shock: hazelnuts__TR forecast at ~45 % of its normal volume
+    tr = [r for r in risks if r["supplier_id"] == "hazelnuts__TR" and r["kind"] == "supplier_availability"]
+    assert tr and tr[0]["level"] == "high"
+    assert {r["supplier_id"] for r in _all(client, f"{C}/plans/{plan_id}/risks", supplier_id="hazelnuts__TR")} == {
+        "hazelnuts__TR"
+    }
+    assert all(r["level"] == "high" for r in _all(client, f"{C}/plans/{plan_id}/risks", level="high"))
+    assert client.get(f"{C}/plans/{plan_id}/risks", params={"level": "extreme"}).status_code == 422
 
 
 def test_proposals_require_plan(client, plan_id):
@@ -240,8 +280,11 @@ def test_rejected_proposal_gets_no_order(client, plan_id):
     r = client.post(f"{C}/proposals/{pid}/decisions", json={"decision": "rejected", "decided_by": "carol"})
     assert r.status_code == 201
     assert client.post(f"{C}/purchase-orders", json={"proposal_id": pid}).status_code == 409
+    r = client.post(f"{C}/proposals/{pid}/decisions", json={"decision": "approved", "decided_by": "dave"})
+    assert r.status_code == 201
     hist = client.get(f"{C}/proposals/{pid}/decisions").json()["items"]
-    assert hist[-1]["decision"] == "rejected"
+    assert [d["decision"] for d in hist] == ["rejected", "approved"]  # full history, oldest first
+    assert client.get(f"{C}/proposals/{pid}").json()["current_decision"] == hist[-1]
 
 
 def test_health(client):

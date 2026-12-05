@@ -225,6 +225,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{company_id}/plans/{plan_id}/inventory-projections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Projections */
+        get: operations["get_plan_projections_api_companies__company_id__plans__plan_id__inventory_projections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/plans/{plan_id}/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan Requirements
+         * @description `product_id` selects the output product (finished good or intermediate) whose requirements are read.
+         */
+        get: operations["get_plan_requirements_api_companies__company_id__plans__plan_id__requirements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/plans/{plan_id}/risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Risks */
+        get: operations["get_plan_risks_api_companies__company_id__plans__plan_id__risks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{company_id}/products": {
         parameters: {
             query?: never;
@@ -1445,6 +1499,58 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /** InventoryProjection */
+        InventoryProjection: {
+            /**
+             * Cover Months
+             * @description projected stock / mean need of the next months; null without need
+             */
+            cover_months: number | null;
+            /**
+             * Incoming Qty
+             * @description open orders and executed purchase orders arriving in the period
+             */
+            incoming_qty: number;
+            /** Need P50 */
+            need_p50: number;
+            /** Need P90 */
+            need_p90: number;
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+            /**
+             * Planned Qty
+             * @description receipts the plan schedules (proposed now or re-planned later)
+             */
+            planned_qty: number;
+            /** Product Id */
+            product_id: string;
+            /**
+             * Projected Qty
+             * @description end-of-period stock, floored at 0
+             */
+            projected_qty: number;
+            /** Safety Stock */
+            safety_stock: number;
+            /**
+             * Shortfall Qty
+             * @description need the stock cannot cover in the period
+             */
+            shortfall_qty: number;
+            /** Unit */
+            unit: string;
+        };
+        /** InventoryProjectionCollection */
+        InventoryProjectionCollection: {
+            /** Items */
+            items: components["schemas"]["InventoryProjection"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Plan Id */
+            plan_id: string;
+        };
         /** Job */
         Job: {
             /** Job Id */
@@ -1662,15 +1768,10 @@ export interface components {
              */
             purchase_budget_eur: number;
         };
-        /** PlanCollection */
-        PlanCollection: {
-            /** Items */
-            items: components["schemas"]["PlanSummary"][];
-            /** Next Cursor */
-            next_cursor: string | null;
-        };
-        /** PlanSummary */
-        PlanSummary: {
+        /** Plan */
+        Plan: {
+            /** Company Id */
+            company_id: string;
             /**
              * Created At
              * @description ISO timestamp (UTC)
@@ -1679,18 +1780,26 @@ export interface components {
             /**
              * Decision Period
              * Format: date
-             * @description first order period of the plan
              */
             decision_period: string;
             /** Expected Cost Eur */
             expected_cost_eur: number;
+            /**
+             * Forecast Run Ids
+             * @description forecast runs the plan used (GET .../forecast-runs/{run_id})
+             */
+            forecast_run_ids: string[];
             /** Horizon Months */
             horizon_months: number;
-            /** Pending Count */
-            pending_count: number;
+            /**
+             * Inventory As Of
+             * Format: date
+             * @description inventory snapshot the plan started from
+             */
+            inventory_as_of: string;
             /**
              * Plan Id
-             * @description the prescription run that published the proposals
+             * @description the `bp propose` run that published the plan
              */
             plan_id: string;
             /**
@@ -1698,15 +1807,81 @@ export interface components {
              * @description finished product planned
              */
             product_id: string;
-            /**
-             * Product Ids
-             * @description materials with a proposal in the plan
-             */
-            product_ids: string[];
             /** Proposal Count */
             proposal_count: number;
             /** Site Id */
             site_id: string;
+        };
+        /** PlanCollection */
+        PlanCollection: {
+            /** Items */
+            items: components["schemas"]["Plan"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** PlanRequirement */
+        PlanRequirement: {
+            /**
+             * Output Product Id
+             * @description finished good or intermediate causing the requirement
+             */
+            output_product_id: string;
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+            /**
+             * Product Id
+             * @description required input
+             */
+            product_id: string;
+            /** Qty P50 */
+            qty_p50: number;
+            /** Qty P90 */
+            qty_p90: number;
+            /** Unit */
+            unit: string;
+        };
+        /** PlanRequirementCollection */
+        PlanRequirementCollection: {
+            /** Items */
+            items: components["schemas"]["PlanRequirement"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Plan Id */
+            plan_id: string;
+        };
+        /** PlanRisk */
+        PlanRisk: {
+            kind: components["schemas"]["RiskKind"];
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "low" | "medium" | "high";
+            /** Message */
+            message: string;
+            /** Period */
+            period: string | null;
+            /** Product Id */
+            product_id: string;
+            /** Risk Id */
+            risk_id: string;
+            /**
+             * Supplier Id
+             * @description null for a material-wide risk
+             */
+            supplier_id: string | null;
+        };
+        /** PlanRiskCollection */
+        PlanRiskCollection: {
+            /** Items */
+            items: components["schemas"]["PlanRisk"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Plan Id */
+            plan_id: string;
         };
         /** Product */
         Product: {
@@ -1991,6 +2166,11 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * RiskKind
+         * @enum {string}
+         */
+        RiskKind: "shortage" | "unmet_need" | "no_reliable_supplier" | "supplier_availability" | "price_increase" | "late_delivery" | "event";
         /** Site */
         Site: {
             /** City */
@@ -2578,7 +2758,117 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlanSummary"];
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_projections_api_companies__company_id__plans__plan_id__inventory_projections_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                plan_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryProjectionCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_requirements_api_companies__company_id__plans__plan_id__requirements_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                plan_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRequirementCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_risks_api_companies__company_id__plans__plan_id__risks_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                supplier_id?: string | null;
+                level?: ("low" | "medium" | "high") | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                plan_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRiskCollection"];
                 };
             };
             /** @description Validation Error */

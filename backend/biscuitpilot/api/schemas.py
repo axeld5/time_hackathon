@@ -20,6 +20,8 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ..prescribe.publish import RiskKind
+
 RiskLevel = Literal["low", "medium", "high"]
 ProposalStatus = Literal["pending", "approved", "rejected", "modified"]
 ReasonCode = Literal["replenish", "forward_buy", "supplier_switch", "safety_stock"]
@@ -600,21 +602,73 @@ class ExperimentDetail(ExperimentSummary):
     trace_url: str | None
 
 
-class PlanSummary(Response):
-    plan_id: str = Field(description="the prescription run that published the proposals")
+class Plan(Response):
+    plan_id: str = Field(description="the `bp propose` run that published the plan")
+    company_id: str
     site_id: str
     product_id: str = Field(description="finished product planned")
     created_at: str = Field(description="ISO timestamp (UTC)")
-    decision_period: date = Field(description="first order period of the plan")
+    decision_period: date
     horizon_months: int
+    forecast_run_ids: list[str] = Field(description="forecast runs the plan used (GET .../forecast-runs/{run_id})")
+    inventory_as_of: date = Field(description="inventory snapshot the plan started from")
     proposal_count: int
-    pending_count: int
     expected_cost_eur: float
-    product_ids: list[str] = Field(description="materials with a proposal in the plan")
 
 
 class PlanCollection(Response):
-    items: list[PlanSummary]
+    items: list[Plan]
+    next_cursor: str | None
+
+
+class PlanRequirement(Response):
+    output_product_id: str = Field(description="finished good or intermediate causing the requirement")
+    product_id: str = Field(description="required input")
+    period: date
+    qty_p50: float
+    qty_p90: float
+    unit: str
+
+
+class PlanRequirementCollection(Response):
+    plan_id: str
+    items: list[PlanRequirement]
+    next_cursor: str | None
+
+
+class InventoryProjection(Response):
+    product_id: str
+    period: date
+    need_p50: float
+    need_p90: float
+    incoming_qty: float = Field(description="open orders and executed purchase orders arriving in the period")
+    planned_qty: float = Field(description="receipts the plan schedules (proposed now or re-planned later)")
+    safety_stock: float
+    projected_qty: float = Field(description="end-of-period stock, floored at 0")
+    shortfall_qty: float = Field(description="need the stock cannot cover in the period")
+    cover_months: float | None = Field(description="projected stock / mean need of the next months; null without need")
+    unit: str
+
+
+class InventoryProjectionCollection(Response):
+    plan_id: str
+    items: list[InventoryProjection]
+    next_cursor: str | None
+
+
+class PlanRisk(Response):
+    risk_id: str
+    product_id: str
+    supplier_id: str | None = Field(description="null for a material-wide risk")
+    kind: RiskKind
+    level: RiskLevel
+    period: date | None
+    message: str
+
+
+class PlanRiskCollection(Response):
+    plan_id: str
+    items: list[PlanRisk]
     next_cursor: str | None
 
 

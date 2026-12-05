@@ -4,9 +4,12 @@ Company-scoped resource routes of docs/API_CONTRACT.md, under /api/companies/{co
 GETs read persisted rows (or simple deterministic transformations of them); the two POSTs record a human
 decision and write a sandbox purchase order through `prescribe.approvals`, the only write path.
 
-Scoping: the company is resolved from the `companies` table (404 otherwise). Sites and suppliers carry a
-`company_id`. The catalogue, forecasts, evaluations and plans have no company column yet: they belong to
-the single company the database was seeded for, and are served for any existing company.
+Scoping: the company is resolved from the `companies` table (404 otherwise). Sites, suppliers and plans carry
+a `company_id`. The catalogue, forecasts, evaluations and proposals have no company column yet: they belong
+to the single company the database was seeded for, and are served for any existing company.
+
+Plans and their requirements / inventory projections / risks are written by `bp propose`
+(prescribe/publish.py); decisions come from the `decisions` history table (migration 0006).
 
 Pagination: `limit` (default 50, max 200) and an opaque `cursor` = the offset plus a digest of the filters,
 so a cursor replayed with other filters is refused (422).
@@ -711,29 +714,36 @@ def get_experiment(company_id: Company, experiment_id: str):
 
 
 # --------------------------------------------------------------------------- plans
-def _plans() -> list[dict]:
-    df = approvals.proposals_df(all_runs=True)
-    if df.empty:
-        return []
-    out = []
-    for run_id, g in df.groupby("run_id"):
-        first, last = min(g["order_period"]), max(g["delivery_period"])
-        out.append(
+LEVEL_ORDER = {"high": 0, "medium": 1, "low": 2}
+
+
+def _plans(plan_id: str | None = None) -> list[dict]:
+    df = _df(
+        "SELECT * FROM {db}.plans FINAL"
+        + (" WHERE plan_id = {p:String}" if plan_id else "")
+        + " ORDER BY created_at DESC, plan_id DESC",
+        {"p": plan_id},
+    )
+    keys = ("plan_id", "company_id", "site_id", "product_id", "horizon_months", "proposal_count", "expected_cost_eur")
+    return clean(
+        [
             {
-                "plan_id": run_id,
-                "site_id": config.MAIN_SITE,
-                "product_id": config.PRODUCT_ID,
-                "created_at": utc_iso(g["created_at"].max()),
-                "decision_period": first,
-                "horizon_months": (last.year - first.year) * 12 + last.month - first.month + 1,
-                "proposal_count": len(g),
-                "pending_count": int((g["status"] == "pending").sum()),
-                "expected_cost_eur": float(g["expected_cost"].sum()),
-                "product_ids": sorted(set(g["material_id"])),
+                **{k: r[k] for k in keys},
+                "created_at": utc_iso(r["created_at"]),
+                "decision_period": pd.Timestamp(r["decision_period"]).date(),
+                "inventory_as_of": pd.Timestamp(r["inventory_as_of"]).date(),
+                "forecast_run_ids": list(r["forecast_run_ids"]),
             }
-        )
-    out.sort(key=lambda p: (p["created_at"], p["plan_id"]), reverse=True)
-    return clean(out)
+            for r in df.to_dict("records")
+        ]
+    )
+
+
+def _plan_or_404(plan_id: str) -> dict:
+    rows = _plans(plan_id)
+    if not rows:
+        raise HTTPException(404, f"unknown plan: {plan_id}")
+    return rows[0]
 
 
 @router.get("/{company_id}/plans", response_model=s.PlanCollection)
@@ -744,32 +754,93 @@ def list_plans(
     limit: Limit = DEFAULT_LIMIT,
     cursor: str | None = None,
 ):
-    rows = [
-        p
-        for p in _plans()
-        if (site_id is None or p["site_id"] == site_id)
-        and (product_id is None or product_id == p["product_id"] or product_id in p["product_ids"])
-    ]
+    rows = [p for p in _plans() if p["company_id"] == company_id and (site_id is None or p["site_id"] == site_id)]
+    if product_id:
+        req = _df(
+            "SELECT DISTINCT plan_id FROM {db}.plan_requirements WHERE product_id = {p:String} OR output_product_id = {p:String}",
+            {"p": product_id},
+        )
+        hit = set(req["plan_id"])
+        rows = [p for p in rows if p["product_id"] == product_id or p["plan_id"] in hit]
     return page(rows, limit, cursor, site_id=site_id, product_id=product_id)
 
 
-@router.get("/{company_id}/plans/{plan_id}", response_model=s.PlanSummary)
+@router.get("/{company_id}/plans/{plan_id}", response_model=s.Plan)
 def get_plan(company_id: Company, plan_id: str):
-    p = next((p for p in _plans() if p["plan_id"] == plan_id), None)
-    if p is None:
-        raise HTTPException(404, f"unknown plan: {plan_id}")
-    return p
+    return _plan_or_404(plan_id)
+
+
+def _plan_rows(table: str, plan_id: str, filters: dict[str, str | None], order: str) -> list[dict]:
+    where = ["plan_id = {plan_id:String}"] + [f"{col} = {{{col}:String}}" for col, v in filters.items() if v]
+    df = _df(
+        f"SELECT * FROM {{db}}.{table} WHERE {' AND '.join(where)} ORDER BY {order}", {"plan_id": plan_id, **filters}
+    )
+    for col in ("period",):
+        if col in df:
+            df[col] = [None if pd.isna(v) else pd.Timestamp(v).date() for v in df[col]]
+    return clean([{k: v for k, v in r.items() if k != "plan_id"} for r in df.to_dict("records")])
+
+
+@router.get("/{company_id}/plans/{plan_id}/requirements", response_model=s.PlanRequirementCollection)
+def get_plan_requirements(
+    company_id: Company,
+    plan_id: str,
+    product_id: str | None = None,
+    limit: Limit = DEFAULT_LIMIT,
+    cursor: str | None = None,
+):
+    """`product_id` selects the output product (finished good or intermediate) whose requirements are read."""
+    _plan_or_404(plan_id)
+    rows = _plan_rows(
+        "plan_requirements", plan_id, {"output_product_id": product_id}, "output_product_id, product_id, period"
+    )
+    return {"plan_id": plan_id, **page(rows, limit, cursor, plan_id=plan_id, product_id=product_id)}
+
+
+@router.get("/{company_id}/plans/{plan_id}/inventory-projections", response_model=s.InventoryProjectionCollection)
+def get_plan_projections(
+    company_id: Company,
+    plan_id: str,
+    product_id: str | None = None,
+    limit: Limit = DEFAULT_LIMIT,
+    cursor: str | None = None,
+):
+    _plan_or_404(plan_id)
+    rows = _plan_rows("plan_inventory_projections", plan_id, {"product_id": product_id}, "product_id, period")
+    return {"plan_id": plan_id, **page(rows, limit, cursor, plan_id=plan_id, product_id=product_id)}
+
+
+@router.get("/{company_id}/plans/{plan_id}/risks", response_model=s.PlanRiskCollection)
+def get_plan_risks(
+    company_id: Company,
+    plan_id: str,
+    product_id: str | None = None,
+    supplier_id: str | None = None,
+    level: s.RiskLevel | None = None,
+    limit: Limit = DEFAULT_LIMIT,
+    cursor: str | None = None,
+):
+    _plan_or_404(plan_id)
+    rows = _plan_rows(
+        "plan_risks",
+        plan_id,
+        {"product_id": product_id, "supplier_id": supplier_id, "level": level},
+        "product_id, risk_id",
+    )
+    for r in rows:
+        r["supplier_id"] = r["supplier_id"] or None
+    rows.sort(key=lambda r: (LEVEL_ORDER[r["level"]], r["product_id"], r["risk_id"]))
+    return {
+        "plan_id": plan_id,
+        **page(rows, limit, cursor, plan_id=plan_id, product_id=product_id, supplier_id=supplier_id, level=level),
+    }
 
 
 # --------------------------------------------------------------------------- proposals and decisions
-def _decision_id(proposal_id: str, decided_at) -> str:
-    return "D-" + hashlib.sha1(f"{proposal_id}|{utc_iso(decided_at)}".encode()).hexdigest()[:16]
-
-
 def _decision(r: dict) -> dict:
     qty = r.get("qty_override")
     return {
-        "decision_id": _decision_id(r["proposal_id"], r["decided_at"]),
+        "decision_id": r["decision_id"],
         "proposal_id": r["proposal_id"],
         "decision": s.DecisionKind(r["status"]),
         "quantity": None if qty is None or pd.isna(qty) else float(qty),
@@ -829,8 +900,8 @@ def get_proposal(company_id: Company, proposal_id: str):
 
 def _decisions(proposal_id: str) -> list[dict]:
     df = _df(
-        "SELECT proposal_id, status, qty_override, decided_by, comment, decided_at FROM {db}.approvals "
-        "WHERE proposal_id = {p:String} ORDER BY decided_at",
+        "SELECT decision_id, proposal_id, status, qty_override, decided_by, comment, decided_at FROM {db}.decisions "
+        "WHERE proposal_id = {p:String} ORDER BY decided_at, decision_id",
         {"p": proposal_id},
     )
     return [_decision(r) for r in df.to_dict("records")]

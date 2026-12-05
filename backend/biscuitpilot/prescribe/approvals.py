@@ -3,7 +3,8 @@ Human-in-the-loop gate. Nothing reaches the `purchase_orders` outbox without a h
 
 - decide(proposal_id, status, decided_by, comment="", qty_override=None)
       status approved | rejected | modified (modified requires qty_override > 0).
-      Appends a row to `approvals` (latest decision wins). Refused once the proposal is executed.
+      Appends a row to `decisions` (full history, latest decision wins). Refused once the proposal is executed.
+      The legacy `approvals` table (migrated into `decisions` by 0006) is no longer written.
 - execute(proposal_id)
       Raises NotApprovedError unless the latest decision is approved/modified. Writes ONE
       `purchase_orders` row (status 'outbox', qty = qty_override if modified). Idempotent: the PO id
@@ -20,6 +21,7 @@ CLI:  bp approve <proposal_id> --status approved|rejected|modified --by NAME [--
 from __future__ import annotations
 
 import argparse
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -50,13 +52,13 @@ SELECT p.proposal_id AS proposal_id, p.run_id AS run_id, p.material_id AS materi
        p.langfuse_trace_id AS langfuse_trace_id, p.created_at AS created_at,
        p.events AS events, p.event_adjusted AS event_adjusted,
        a.a_status AS decision, a.a_qty AS qty_override, a.a_by AS decided_by,
-       a.a_comment AS comment, a.a_at AS decided_at, po.po_id AS po_id
+       a.a_comment AS comment, a.a_at AS decided_at, a.a_id AS decision_id, po.po_id AS po_id
 FROM {db}.procurement_proposals AS p FINAL
 LEFT JOIN (
     SELECT proposal_id, argMax(status, decided_at) AS a_status, argMax(qty_override, decided_at) AS a_qty,
            argMax(decided_by, decided_at) AS a_by, argMax(comment, decided_at) AS a_comment,
-           max(decided_at) AS a_at
-    FROM {db}.approvals GROUP BY proposal_id
+           max(decided_at) AS a_at, argMax(decision_id, decided_at) AS a_id
+    FROM {db}.decisions GROUP BY proposal_id
 ) AS a ON a.proposal_id = p.proposal_id
 LEFT JOIN (
     SELECT proposal_id, any(po_id) AS po_id FROM {db}.purchase_orders FINAL GROUP BY proposal_id
@@ -221,10 +223,11 @@ def decide(
         if now <= last:
             now = (last + timedelta(milliseconds=1)).to_pydatetime()
     db.insert_df(
-        "approvals",
+        "decisions",
         pd.DataFrame(
             [
                 {
+                    "decision_id": "D-" + uuid.uuid4().hex,
                     "proposal_id": proposal_id,
                     "status": status,
                     "qty_override": qty_override,

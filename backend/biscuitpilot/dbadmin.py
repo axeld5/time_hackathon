@@ -63,6 +63,11 @@ PUSH_POLICY: dict[str, str] = {
     "forecasts": "append",
     "backtests": "append",
     "procurement_proposals": "append",
+    # published plans (bp propose) and their persisted results
+    "plans": "append",
+    "plan_requirements": "append",
+    "plan_inventory_projections": "append",
+    "plan_risks": "append",
     "external_signals": "append",
     # candidate covariates (rebuilt by bp load-eurostat), screening runs, H web-agent audit trail
     "catalogue": "replace",
@@ -71,6 +76,7 @@ PUSH_POLICY: dict[str, str] = {
     "fetched_series": "append",
     # written in prod only
     "approvals": "skip",
+    "decisions": "skip",
     "purchase_orders": "skip",
 }
 
@@ -81,6 +87,10 @@ APPEND_KEYS: dict[str, tuple[str, ...]] = {
     "forecasts": ("run_id", "kind", "target", "series_id", "decision_period", "period", "method"),
     "backtests": ("run_id", "target", "method", "decision_period"),
     "procurement_proposals": ("proposal_id",),
+    "plans": ("plan_id",),
+    "plan_requirements": ("plan_id", "output_product_id", "product_id", "period"),
+    "plan_inventory_projections": ("plan_id", "product_id", "period"),
+    "plan_risks": ("plan_id", "risk_id"),
     "external_signals": ("signal_id",),
     "screening": ("run_id", "target", "scope", "name"),
     "agent_calls": ("call_id",),

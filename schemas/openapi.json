@@ -2018,6 +2018,117 @@
         "title": "InventoryLine",
         "type": "object"
       },
+      "InventoryProjection": {
+        "additionalProperties": false,
+        "properties": {
+          "cover_months": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "projected stock / mean need of the next months; null without need",
+            "title": "Cover Months"
+          },
+          "incoming_qty": {
+            "description": "open orders and executed purchase orders arriving in the period",
+            "title": "Incoming Qty",
+            "type": "number"
+          },
+          "need_p50": {
+            "title": "Need P50",
+            "type": "number"
+          },
+          "need_p90": {
+            "title": "Need P90",
+            "type": "number"
+          },
+          "period": {
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          },
+          "planned_qty": {
+            "description": "receipts the plan schedules (proposed now or re-planned later)",
+            "title": "Planned Qty",
+            "type": "number"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "projected_qty": {
+            "description": "end-of-period stock, floored at 0",
+            "title": "Projected Qty",
+            "type": "number"
+          },
+          "safety_stock": {
+            "title": "Safety Stock",
+            "type": "number"
+          },
+          "shortfall_qty": {
+            "description": "need the stock cannot cover in the period",
+            "title": "Shortfall Qty",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "period",
+          "need_p50",
+          "need_p90",
+          "incoming_qty",
+          "planned_qty",
+          "safety_stock",
+          "projected_qty",
+          "shortfall_qty",
+          "cover_months",
+          "unit"
+        ],
+        "title": "InventoryProjection",
+        "type": "object"
+      },
+      "InventoryProjectionCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryProjection"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "items",
+          "next_cursor"
+        ],
+        "title": "InventoryProjectionCollection",
+        "type": "object"
+      },
       "Job": {
         "additionalProperties": false,
         "properties": {
@@ -2480,12 +2591,86 @@
         "title": "OverviewKpis",
         "type": "object"
       },
+      "Plan": {
+        "additionalProperties": false,
+        "properties": {
+          "company_id": {
+            "title": "Company Id",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "ISO timestamp (UTC)",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision_period": {
+            "format": "date",
+            "title": "Decision Period",
+            "type": "string"
+          },
+          "expected_cost_eur": {
+            "title": "Expected Cost Eur",
+            "type": "number"
+          },
+          "forecast_run_ids": {
+            "description": "forecast runs the plan used (GET .../forecast-runs/{run_id})",
+            "items": {
+              "type": "string"
+            },
+            "title": "Forecast Run Ids",
+            "type": "array"
+          },
+          "horizon_months": {
+            "title": "Horizon Months",
+            "type": "integer"
+          },
+          "inventory_as_of": {
+            "description": "inventory snapshot the plan started from",
+            "format": "date",
+            "title": "Inventory As Of",
+            "type": "string"
+          },
+          "plan_id": {
+            "description": "the `bp propose` run that published the plan",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "product_id": {
+            "description": "finished product planned",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "proposal_count": {
+            "title": "Proposal Count",
+            "type": "integer"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "company_id",
+          "site_id",
+          "product_id",
+          "created_at",
+          "decision_period",
+          "horizon_months",
+          "forecast_run_ids",
+          "inventory_as_of",
+          "proposal_count",
+          "expected_cost_eur"
+        ],
+        "title": "Plan",
+        "type": "object"
+      },
       "PlanCollection": {
         "additionalProperties": false,
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/PlanSummary"
+              "$ref": "#/components/schemas/Plan"
             },
             "title": "Items",
             "type": "array"
@@ -2509,72 +2694,178 @@
         "title": "PlanCollection",
         "type": "object"
       },
-      "PlanSummary": {
+      "PlanRequirement": {
         "additionalProperties": false,
         "properties": {
-          "created_at": {
-            "description": "ISO timestamp (UTC)",
-            "title": "Created At",
+          "output_product_id": {
+            "description": "finished good or intermediate causing the requirement",
+            "title": "Output Product Id",
             "type": "string"
           },
-          "decision_period": {
-            "description": "first order period of the plan",
+          "period": {
             "format": "date",
-            "title": "Decision Period",
-            "type": "string"
-          },
-          "expected_cost_eur": {
-            "title": "Expected Cost Eur",
-            "type": "number"
-          },
-          "horizon_months": {
-            "title": "Horizon Months",
-            "type": "integer"
-          },
-          "pending_count": {
-            "title": "Pending Count",
-            "type": "integer"
-          },
-          "plan_id": {
-            "description": "the prescription run that published the proposals",
-            "title": "Plan Id",
+            "title": "Period",
             "type": "string"
           },
           "product_id": {
-            "description": "finished product planned",
+            "description": "required input",
             "title": "Product Id",
             "type": "string"
           },
-          "product_ids": {
-            "description": "materials with a proposal in the plan",
+          "qty_p50": {
+            "title": "Qty P50",
+            "type": "number"
+          },
+          "qty_p90": {
+            "title": "Qty P90",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "output_product_id",
+          "product_id",
+          "period",
+          "qty_p50",
+          "qty_p90",
+          "unit"
+        ],
+        "title": "PlanRequirement",
+        "type": "object"
+      },
+      "PlanRequirementCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/PlanRequirement"
             },
-            "title": "Product Ids",
+            "title": "Items",
             "type": "array"
           },
-          "proposal_count": {
-            "title": "Proposal Count",
-            "type": "integer"
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
           },
-          "site_id": {
-            "title": "Site Id",
+          "plan_id": {
+            "title": "Plan Id",
             "type": "string"
           }
         },
         "required": [
           "plan_id",
-          "site_id",
-          "product_id",
-          "created_at",
-          "decision_period",
-          "horizon_months",
-          "proposal_count",
-          "pending_count",
-          "expected_cost_eur",
-          "product_ids"
+          "items",
+          "next_cursor"
         ],
-        "title": "PlanSummary",
+        "title": "PlanRequirementCollection",
+        "type": "object"
+      },
+      "PlanRisk": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RiskKind"
+          },
+          "level": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "risk_id": {
+            "title": "Risk Id",
+            "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for a material-wide risk",
+            "title": "Supplier Id"
+          }
+        },
+        "required": [
+          "risk_id",
+          "product_id",
+          "supplier_id",
+          "kind",
+          "level",
+          "period",
+          "message"
+        ],
+        "title": "PlanRisk",
+        "type": "object"
+      },
+      "PlanRiskCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanRisk"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "items",
+          "next_cursor"
+        ],
+        "title": "PlanRiskCollection",
         "type": "object"
       },
       "Product": {
@@ -3282,6 +3573,19 @@
         ],
         "title": "Risk",
         "type": "object"
+      },
+      "RiskKind": {
+        "enum": [
+          "shortage",
+          "unmet_need",
+          "no_reliable_supplier",
+          "supplier_availability",
+          "price_increase",
+          "late_delivery",
+          "event"
+        ],
+        "title": "RiskKind",
+        "type": "string"
       },
       "Site": {
         "additionalProperties": false,
@@ -4643,7 +4947,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PlanSummary"
+                  "$ref": "#/components/schemas/Plan"
                 }
               }
             },
@@ -4661,6 +4965,320 @@
           }
         },
         "summary": "Get Plan"
+      }
+    },
+    "/api/companies/{company_id}/plans/{plan_id}/inventory-projections": {
+      "get": {
+        "operationId": "get_plan_projections_api_companies__company_id__plans__plan_id__inventory_projections_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryProjectionCollection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Plan Projections"
+      }
+    },
+    "/api/companies/{company_id}/plans/{plan_id}/requirements": {
+      "get": {
+        "description": "`product_id` selects the output product (finished good or intermediate) whose requirements are read.",
+        "operationId": "get_plan_requirements_api_companies__company_id__plans__plan_id__requirements_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRequirementCollection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Plan Requirements"
+      }
+    },
+    "/api/companies/{company_id}/plans/{plan_id}/risks": {
+      "get": {
+        "operationId": "get_plan_risks_api_companies__company_id__plans__plan_id__risks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanRiskCollection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Plan Risks"
       }
     },
     "/api/companies/{company_id}/products": {

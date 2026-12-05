@@ -539,7 +539,20 @@ def build_plan(decision: date, budget_per_period: float | None = None, events: b
     from . import events as events_mod
 
     events_mod.tag_orders(orders, by_sup, applied)
-    return {"periods": periods, "plans": plans, "orders": orders, "stock": stock, "incoming": inc, "events": applied}
+    run_ids = set(demand["run_id"])
+    for target in ("price", "volume"):
+        run_ids |= set(data.latest_forecasts(target, decision)["run_id"])
+    return {
+        "periods": periods,
+        "plans": plans,
+        "orders": orders,
+        "stock": stock,
+        "incoming": inc,
+        "events": applied,
+        "demand": demand,
+        "forecast_run_ids": sorted(run_ids),
+        "inventory_as_of": config.HISTORY_END,  # data.current_stock() default snapshot
+    }
 
 
 def _proposal_id(run_id: str, o: dict, i: int) -> str:
@@ -556,7 +569,8 @@ def propose(
     write: bool = True,
     events: bool = True,
 ) -> pd.DataFrame:
-    """Plan, explain (Mistral Large 4, traced in Langfuse), write `procurement_proposals` rows."""
+    """Plan, explain (Mistral Large 4, traced in Langfuse), write `procurement_proposals` rows and publish the
+    plan (publish.py: requirements, inventory projections, risks). plan_id = run_id."""
     decision = decision or config.LIVE_DECISION
     run_id = run_id or tracing.new_session_id("propose")
     plan = build_plan(decision, budget_per_period, events=events)
@@ -590,8 +604,11 @@ def propose(
         ],
         columns=PROPOSAL_COLUMNS,
     )
-    if write and len(df):
+    if write:
+        from . import publish
+
         db.insert_df("procurement_proposals", df)
+        publish.write(run_id, decision, plan, df, now)
     return df
 
 
