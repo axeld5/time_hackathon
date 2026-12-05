@@ -7,8 +7,8 @@ The whole Vibe run is one Langfuse trace (tracing.vibe_run); each `bp experiment
 trace in the same Langfuse session (BP_SESSION_ID). After the run, Vibe's tool calls are audited for any
 attempt to reach the simulator, the raw data snapshots or the holdout backtest.
 
-chDB locks its data directory per process: this parent process does NOT open the database until Vibe
-has exited, so that the `bp experiment` subprocesses can.
+chDB locks its data directory per process: this parent process closes the database before starting Vibe
+and does not reopen it until Vibe has exited, so that the `bp experiment` subprocesses can.
 """
 
 from __future__ import annotations
@@ -140,13 +140,15 @@ def main(argv: list[str] | None = None) -> int:
     session_id = os.environ.get("BP_SESSION_ID") or tracing.new_session_id(f"tune-{args.target}")
     started = datetime.now(timezone.utc).replace(tzinfo=None)
     prompt = build_prompt(args.target, args.max_turns, args.min_gain)
-    # NB: no database access before/while Vibe runs (chDB data dir lock is per process).
+    ctx_meta = context.trace_metadata()       # reads the suppliers table...
+    from .. import db
+    db.close()                                # ...then releases the chDB directory for the `bp experiment` subprocesses
     res = tracing.vibe_run(
         prompt, workdir=config.AGENT_WORKSPACE, max_turns=args.max_turns, session_id=session_id,
         trace_name=f"vibe-tuner:{args.target}", tags=["tuner", args.target],
         metadata={"target": args.target, "database": config.DATABASE,
                   "tuning_model": config.TIMESTRAL_TUNING_MODEL, "min_gain": args.min_gain,
-                  **context.trace_metadata()},
+                  **ctx_meta},
         env={"BP_SESSION_ID": session_id, "BP_AGENT": "vibe", "BP_DATABASE": config.DATABASE,
              "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1"},
         echo=not args.quiet,
