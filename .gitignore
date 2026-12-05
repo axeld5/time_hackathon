@@ -1,6 +1,10 @@
+# secrets: never commit any .env, in any folder
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
+!**/.env.example
 .venv/
 __pycache__/
 *.pyc

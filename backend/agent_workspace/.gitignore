@@ -2,3 +2,6 @@
 !.gitignore
 !README.md
 !bp
+# secrets: listed after the ! rules so nothing can re-include them
+.env
+.env.*
