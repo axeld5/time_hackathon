@@ -23,14 +23,13 @@ sys.path.insert(0, str(BACKEND / "tests"))
 import pytest  # noqa: E402
 
 PRESCRIBE_MODULES = {"test_needs_procurement", "test_approvals_api"}
-SIMULATE_MODULES = {"test_simulate"}
+DATA_MODULES = {"test_data"}
 
 
 def _use_database(name: str) -> None:
     from biscuitpilot import config
 
     config.DATABASE = name
-    config.TRUTH_DATABASE = f"{name}_truth"
     os.environ["BP_DATABASE"] = name      # subprocesses (bp experiment, …) follow the same database
 
 
@@ -38,8 +37,8 @@ def _database_for(module_name: str) -> str:
     short = module_name.rsplit(".", 1)[-1]
     if short in PRESCRIBE_MODULES:
         return "bp_test_api"
-    if short in SIMULATE_MODULES:
-        return os.environ.get("BP_TEST_DATA_DATABASE", "bp_test_data")
+    if short in DATA_MODULES:
+        return "bp_test_data"
     return "bp_test_forecast"
 
 

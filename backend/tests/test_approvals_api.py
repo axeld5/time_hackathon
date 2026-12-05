@@ -8,14 +8,14 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from biscuitpilot import approvals, config, db
+from biscuitpilot import approvals, config, db, refdata
 from biscuitpilot.api import jobs
 from biscuitpilot.api.main import app
 
-PROPOSAL_KEYS = {"proposal_id", "material_id", "material_name", "unit", "supplier_id", "supplier_name", "order_week",
-                 "delivery_week", "qty", "expected_unit_price", "expected_cost", "reason_code", "explanation",
+PROPOSAL_KEYS = {"proposal_id", "material_id", "material_name", "unit", "supplier_id", "supplier_name",
+                 "order_period", "delivery_period", "qty", "expected_unit_price", "expected_cost", "reason_code", "explanation",
                  "status", "qty_override", "langfuse_url"}
-SERIES_KEYS = {"week", "p10", "p50", "p90", "actual"}
+SERIES_KEYS = {"period", "p10", "p50", "p90", "actual"}
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +42,7 @@ def test_execute_without_approval_raises(fixture_db):
 
 def test_reject_then_execute_raises_and_no_po(fixture_db):
     pid = _pid(fixture_db, 1)
-    p = approvals.decide(pid, "rejected", "alice", "trop cher")
+    p = approvals.decide(pid, "rejected", "alice", "too expensive")
     assert p["status"] == "rejected"
     with pytest.raises(approvals.NotApprovedError):
         approvals.execute(pid)
@@ -61,7 +61,7 @@ def test_modify_requires_qty(fixture_db):
 def test_modify_uses_qty_override_and_execute_is_idempotent(fixture_db):
     pid = _pid(fixture_db, 2)
     approvals.decide(pid, "approved", "alice")
-    p = approvals.decide(pid, "modified", "bob", "lot réduit", qty_override=1234)
+    p = approvals.decide(pid, "modified", "bob", "smaller lot", qty_override=1234)
     assert p["status"] == "modified" and p["qty_override"] == 1234
     r1 = approvals.execute(pid)
     r2 = approvals.execute(pid)
@@ -92,16 +92,18 @@ def test_overview_shape(client):
     r = client.get("/api/overview")
     assert r.status_code == 200
     j = r.json()
-    assert set(j) == {"as_of", "decision_week", "horizon_weeks", "site", "product", "kpis", "risks", "demand_total",
-                      "disclaimer"}
-    assert j["decision_week"] == config.LIVE_DECISION.isoformat() and j["horizon_weeks"] == 26
-    assert set(j["kpis"]) == {"demand_next_horizon_kg", "demand_vs_last_year_pct", "purchase_budget_eur",
+    assert set(j) == {"as_of", "decision_period", "horizon_months", "site", "product", "kpis", "risks",
+                      "demand_total", "disclaimer"}
+    assert j["decision_period"] == config.LIVE_DECISION.isoformat() and j["horizon_months"] == 6
+    assert set(j["kpis"]) == {"demand_next_horizon_t", "demand_vs_last_year_pct", "purchase_budget_eur",
                               "proposals_pending", "materials_at_risk"}
-    assert len(j["demand_total"]) == 26
+    assert len(j["demand_total"]) == 6
     assert set(j["demand_total"][0]) == SERIES_KEYS | {"last_year"}
     assert j["demand_total"][0]["last_year"] > 0
-    assert any(r["material_id"] == "noisettes" and r["level"] == "high" for r in j["risks"])
-    assert set(j["site"]) == {"site_id", "name", "city", "lat", "lon"}
+    assert 1000 < j["kpis"]["demand_next_horizon_t"] < 10000                 # tonnes, not kg
+    assert any(r["material_id"] == "hazelnuts" and r["level"] in ("medium", "high") for r in j["risks"])
+    assert set(j["site"]) == {"site_id", "name", "city", "country", "lat", "lon"}
+    assert j["disclaimer"] == config.DISCLAIMER and j["product"]["product_id"] == "choc_hazelnut_biscuit"
 
 
 def test_demand_shape(client):
@@ -113,33 +115,42 @@ def test_demand_shape(client):
 
 def test_materials_shape(client):
     j = client.get("/api/materials").json()
-    assert len(j) == len(config.MATERIALS)
+    assert len(j) == len(refdata.materials())
     assert set(j[0]) == {"material_id", "name", "unit", "need_horizon_p50", "need_horizon_p90", "stock", "on_order",
-                         "cover_weeks", "risk", "pending_proposals"}
+                         "cover_months", "risk", "pending_proposals"}
     assert all(m["risk"] in ("low", "medium", "high") for m in j)
     assert any(m["risk"] == "low" for m in j)        # pending proposals count as incoming in the projection
+    assert {m["material_id"] for m in j} >= {"wheat_flour", "hazelnuts", "vanillin", "malt_extract"}
 
 
-def test_material_detail_shape(client):
-    r = client.get("/api/materials/noisettes")
+def test_material_detail_shape(client, fixture_db):
+    r = client.get("/api/materials/hazelnuts")
     assert r.status_code == 200
     j = r.json()
-    assert set(j) == {"material", "weekly", "suppliers", "proposals"}
-    assert set(j["weekly"][0]) == {"week", "need_p50", "need_p90", "projected_stock", "incoming"}
-    s = j["suppliers"][0]
-    assert set(s) == {"supplier_id", "name", "nominal_lead_weeks", "price", "delay_days", "fill_rate"}
-    assert set(s["price"][0]) == SERIES_KEYS and len(s["fill_rate"]) == 26
-    assert j["proposals"] and PROPOSAL_KEYS <= set(j["proposals"][0])
+    assert set(j) == {"material", "monthly", "suppliers", "proposals"}
+    assert set(j["monthly"][0]) == {"period", "need_p50", "need_p90", "projected_stock", "incoming"}
+    s = next(s for s in j["suppliers"] if s["supplier_id"] == "hazelnuts__TR")
+    assert set(s) == {"supplier_id", "name", "country", "nominal_lead_days", "price", "delay_days", "fill_rate",
+                      "import_volume_t"}
+    assert s["country"] == "TR" and s["delay_days"] == []
+    assert set(s["price"][0]) == SERIES_KEYS and len(s["fill_rate"]) == 6
+    assert s["fill_rate"][0]["p50"] < 0.6
+    mid = fixture_db["material_id"].iloc[0]
+    props = client.get(f"/api/materials/{mid}").json()["proposals"]
+    assert props and PROPOSAL_KEYS <= set(props[0])
     assert client.get("/api/materials/caviar").status_code == 404
 
 
 def test_suppliers_shape(client):
     j = client.get("/api/suppliers").json()
-    assert len(j["suppliers"]) == len(config.SUPPLIERS)
-    assert set(j["suppliers"][0]) == {"supplier_id", "name", "material_id", "city", "lat", "lon", "nominal_lead_weeks",
-                                      "price_trend_pct", "delay_days_p50", "fill_rate_p50", "risk"}
-    tr = next(s for s in j["suppliers"] if s["supplier_id"] == "noisettes_turquie")
-    assert tr["risk"] == "high" and tr["fill_rate_p50"] < 0.5
+    assert len(j["suppliers"]) == len(refdata.suppliers())
+    assert set(j["suppliers"][0]) == {"supplier_id", "name", "material_id", "country", "city", "lat", "lon",
+                                      "nominal_lead_days", "price_trend_pct", "delay_days_p50", "fill_rate_p50", "risk"}
+    tr = next(s for s in j["suppliers"] if s["supplier_id"] == "hazelnuts__TR")
+    assert tr["risk"] == "high" and tr["fill_rate_p50"] < 0.5 and tr["country"] == "TR"
+    assert tr["delay_days_p50"] is None
+    same_country = [s for s in j["suppliers"] if s["country"] == "TR"]
+    assert len({(s["lat"], s["lon"]) for s in same_country}) == 1            # one centroid per country
 
 
 def test_proposals_shape_and_filter(client):
@@ -147,6 +158,8 @@ def test_proposals_shape_and_filter(client):
     assert allp and PROPOSAL_KEYS <= set(allp[0])
     assert all(p["po_id"] is None or p["po_id"].startswith("PO-") for p in allp)
     assert allp[0]["langfuse_url"] is None or allp[0]["langfuse_url"].startswith("https://")
+    assert allp[0]["order_period"].endswith("-01")
+    assert not any(p["supplier_id"] == "hazelnuts__TR" for p in allp)        # low availability: avoided
     pend = client.get("/api/proposals", params={"status": "pending"}).json()
     assert all(p["status"] == "pending" for p in pend) and len(pend) < len(allp)
     assert client.get("/api/proposals", params={"status": "nope"}).status_code == 422
@@ -155,13 +168,13 @@ def test_proposals_shape_and_filter(client):
 def test_backtest_shape(client):
     j = client.get("/api/backtest").json()
     t = next(t for t in j["targets"] if t["target"] == "demand")
-    assert t["decision_week"] == config.HOLDOUT_DECISION.isoformat()
+    assert t["decision_period"] == config.HOLDOUT_DECISION.isoformat()
     assert {m["method"] for m in t["methods"]} == {"seasonal_naive", "timestral_history_only", "timestral_vibe",
                                                     "timestral_enriched"}
     assert set(t["methods"][0]) == {"method", "wape", "bias", "coverage", "wql", "mase", "vars"}
-    assert set(t["series"][0]) == {"week", "actual", "seasonal_naive", "timestral_history_only", "timestral_vibe",
+    assert set(t["series"][0]) == {"period", "actual", "seasonal_naive", "timestral_history_only", "timestral_vibe",
                                    "timestral_enriched", "p10", "p90"}
-    assert t["series"][0]["actual"] > 0
+    assert t["series"][0]["actual"] > 0 and len(t["series"]) == 6
 
 
 def test_experiments_shape(client):
@@ -172,11 +185,11 @@ def test_experiments_shape(client):
     assert set(t["experiments"][0]) == {"run_id", "ts", "fold", "vars", "wape", "wql", "mase", "note",
                                        "langfuse_url"}
     st = {v["name"]: v for v in t["variables"]}
-    assert st["christmas_season"]["status"] == "kept" and st["christmas_season"]["delta_wape"] < 0
-    assert st["social_mentions"]["status"] == "dropped"
-    assert st["rain_quimper"]["status"] == "never_tried"
-    assert st["recolte_noisettes_turquie"]["status"] == "discovered"
-    assert set(st["easter"]) == {"name", "description", "status", "delta_wape", "note"}
+    assert st["weekdays"]["status"] == "kept" and st["weekdays"]["delta_wape"] < 0
+    assert st["fr_food_index"]["status"] == "dropped"
+    assert st["fr_chocolate_index"]["status"] == "never_tried"
+    assert st["hazelnut_harvest_turkey"]["status"] == "discovered"
+    assert set(st["weekdays"]) == {"name", "description", "status", "delta_wape", "note"}
 
 
 # --------------------------------------------------------------------------- API writes
@@ -186,7 +199,7 @@ def test_api_approve_modify_reject_execute(client, fixture_db):
     assert r.status_code == 409
     r = client.post(f"/api/proposals/{pid}/modify", json={"decided_by": "alice", "qty": 0})
     assert r.status_code == 422
-    r = client.post(f"/api/proposals/{pid}/reject", json={"decided_by": "alice", "comment": "non"})
+    r = client.post(f"/api/proposals/{pid}/reject", json={"decided_by": "alice", "comment": "no"})
     assert r.status_code == 200 and r.json()["status"] == "rejected"
     r = client.post(f"/api/proposals/{pid}/modify", json={"decided_by": "alice", "qty": 777, "comment": ""})
     assert r.json()["status"] == "modified" and r.json()["qty_override"] == 777
@@ -221,14 +234,14 @@ def _wait(client, job_id, timeout=120):
 
 def test_jobs_fail_clearly_when_other_branch_missing(client, monkeypatch):
     def missing(module, func):
-        raise jobs.HookUnavailable(f"module {module} indisponible — branche non intégrée ({func})")
+        raise jobs.HookUnavailable(f"module {module} unavailable ({func})")
 
     monkeypatch.setattr(jobs, "hook", missing)
-    r = client.post("/api/variables", json={"target": "demand", "name": "rain_quimper"})
+    r = client.post("/api/variables", json={"target": "demand", "name": "fr_chocolate_index"})
     j = _wait(client, r.json()["job_id"])
     assert set(j) == {"job_id", "kind", "status", "log", "result"}
     assert j["status"] == "failed" and "biscuitpilot.tuner.run" in j["result"]["error"]
-    j = _wait(client, client.post("/api/discover", json={"query": "récolte noisettes"}).json()["job_id"])
+    j = _wait(client, client.post("/api/discover", json={"query": "hazelnut harvest"}).json()["job_id"])
     assert j["status"] == "failed" and "discover" in j["result"]["error"]
     assert client.get("/api/jobs/nope").status_code == 404
     assert client.post("/api/variables", json={"target": "bogus", "name": "x"}).status_code == 422
@@ -246,8 +259,8 @@ def test_reintegrate_variable_with_hooks_and_db_release(client, monkeypatch):
         seen["api_status"] = client.get("/api/materials").status_code
         return {"wape": 0.08, "baseline_wape": 0.081}
 
-    def forecast(target, variables, decision_week, horizon=26):
-        df = db.query_df("SELECT series_id, week, p10, p50, p90 FROM {db}.forecasts WHERE kind='live' "
+    def forecast(target, variables, decision, horizon=6):
+        df = db.query_df("SELECT series_id, period, p10, p50, p90 FROM {db}.forecasts WHERE kind='live' "
                          "AND target={t:String} AND run_id='fx-live-demand'", {"t": target})
         df[["p10", "p50", "p90"]] *= 1.05
         return df
@@ -256,13 +269,13 @@ def test_reintegrate_variable_with_hooks_and_db_release(client, monkeypatch):
     fakes = {("biscuitpilot.tuner.run", "validate_variables"): validate_variables,
              ("biscuitpilot.forecast.runner", "forecast"): forecast}
     monkeypatch.setattr(jobs, "hook", lambda m, f: fakes.get((m, f)) or real_hook(m, f))
-    j = _wait(client, client.post("/api/variables", json={"target": "demand", "name": "rain_quimper"}).json()["job_id"])
+    j = _wait(client, client.post("/api/variables", json={"target": "demand", "name": "fr_chocolate_index"}).json()["job_id"])
     assert j["status"] == "done", j
     assert seen["subprocess_rc"] == 0, seen
     assert int(seen["out"]) > 0
     assert seen["api_status"] == 503
-    assert "rain_quimper" in j["result"]["vars"] and j["result"]["n_proposals"] > 0
-    assert "rain_quimper" in jobs.current_frozen_vars("demand")
+    assert "fr_chocolate_index" in j["result"]["vars"] and j["result"]["n_proposals"] > 0
+    assert "fr_chocolate_index" in jobs.current_frozen_vars("demand")
     # API works again after the job (session reopened lazily)
     assert client.get("/api/materials").status_code == 200
     props = client.get("/api/proposals").json()
