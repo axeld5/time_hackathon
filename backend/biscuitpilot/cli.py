@@ -29,6 +29,7 @@ COMMANDS = {
     "propose": ("biscuitpilot.prescribe.procurement", "Purchase proposals + Mistral explanations"),
     "approve": ("biscuitpilot.prescribe.approvals", "Approve / modify / reject / execute a proposal"),
     "serve": ("biscuitpilot.api.main", "Start the FastAPI backend"),
+    "openapi": ("biscuitpilot.api.main", "Write the API contract to schemas/openapi.json"),
 }
 
 

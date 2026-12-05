@@ -1,0 +1,13 @@
+{
+  "name": "biscuitpilot-contract",
+  "private": true,
+  "description": "Tooling for the API contract: TS types generated from openapi.json, and a check of the frontend's types against them. Lives outside frontend/ on purpose (the frontend is owned by another team).",
+  "scripts": {
+    "gen": "openapi-typescript openapi.json -o api.gen.ts",
+    "check-frontend": "tsc -p check/tsconfig.json"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.8.0",
+    "typescript": "^5.8.0"
+  }
+}

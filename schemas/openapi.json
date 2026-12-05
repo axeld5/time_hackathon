@@ -1,0 +1,2102 @@
+{
+  "components": {
+    "schemas": {
+      "Backtest": {
+        "additionalProperties": false,
+        "properties": {
+          "available_decisions": {
+            "description": "every backtested window",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Available Decisions",
+            "type": "array"
+          },
+          "decision_period": {
+            "format": "date",
+            "title": "Decision Period",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/BacktestTarget"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decision_period",
+          "available_decisions",
+          "targets"
+        ],
+        "title": "Backtest",
+        "type": "object"
+      },
+      "BacktestMethodScore": {
+        "additionalProperties": false,
+        "properties": {
+          "bias": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bias"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "share of actuals inside P10-P90",
+            "title": "Coverage"
+          },
+          "mase": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "< 1 beats the seasonal naive",
+            "title": "Mase"
+          },
+          "method": {
+            "enum": [
+              "seasonal_naive",
+              "timestral_history_only",
+              "timestral_vibe",
+              "timestral_enriched"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "vars": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Vars",
+            "type": "array"
+          },
+          "wape": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wape"
+          },
+          "wql": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "weighted quantile loss over P10/P50/P90",
+            "title": "Wql"
+          }
+        },
+        "required": [
+          "method",
+          "wape",
+          "bias",
+          "coverage",
+          "wql",
+          "mase",
+          "vars"
+        ],
+        "title": "BacktestMethodScore",
+        "type": "object"
+      },
+      "BacktestPoint": {
+        "additionalProperties": false,
+        "description": "demand: total; volume: sum over the suppliers (t); price: mean over the suppliers (EUR/kg).",
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "p10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P10"
+          },
+          "p90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90"
+          },
+          "period": {
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          },
+          "seasonal_naive": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seasonal Naive"
+          },
+          "timestral_enriched": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestral Enriched"
+          },
+          "timestral_history_only": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestral History Only"
+          },
+          "timestral_vibe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timestral Vibe"
+          }
+        },
+        "required": [
+          "period",
+          "actual",
+          "seasonal_naive",
+          "timestral_history_only",
+          "timestral_vibe",
+          "timestral_enriched",
+          "p10",
+          "p90"
+        ],
+        "title": "BacktestPoint",
+        "type": "object"
+      },
+      "BacktestTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "decision_period": {
+            "format": "date",
+            "title": "Decision Period",
+            "type": "string"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/BacktestMethodScore"
+            },
+            "title": "Methods",
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/BacktestPoint"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "target": {
+            "enum": [
+              "demand",
+              "price",
+              "volume"
+            ],
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "decision_period",
+          "methods",
+          "series"
+        ],
+        "title": "BacktestTarget",
+        "type": "object"
+      },
+      "ChannelDemand": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_id": {
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "series": {
+            "description": "tonnes",
+            "items": {
+              "$ref": "#/components/schemas/QuantilePoint"
+            },
+            "title": "Series",
+            "type": "array"
+          }
+        },
+        "required": [
+          "channel_id",
+          "name",
+          "series"
+        ],
+        "title": "ChannelDemand",
+        "type": "object"
+      },
+      "DecisionBody": {
+        "properties": {
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          },
+          "decided_by": {
+            "minLength": 1,
+            "title": "Decided By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decided_by"
+        ],
+        "title": "DecisionBody",
+        "type": "object"
+      },
+      "Demand": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelDemand"
+            },
+            "title": "Channels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "channels"
+        ],
+        "title": "Demand",
+        "type": "object"
+      },
+      "DemandTotalPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "last_year": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Year"
+          },
+          "p10": {
+            "title": "P10",
+            "type": "number"
+          },
+          "p50": {
+            "title": "P50",
+            "type": "number"
+          },
+          "p90": {
+            "title": "P90",
+            "type": "number"
+          },
+          "period": {
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "p10",
+          "p50",
+          "p90",
+          "actual",
+          "last_year"
+        ],
+        "title": "DemandTotalPoint",
+        "type": "object"
+      },
+      "DiscoverBody": {
+        "properties": {
+          "query": {
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "DiscoverBody",
+        "type": "object"
+      },
+      "ExecuteResult": {
+        "additionalProperties": false,
+        "properties": {
+          "po_id": {
+            "title": "Po Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "outbox",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "po_id",
+          "status"
+        ],
+        "title": "ExecuteResult",
+        "type": "object"
+      },
+      "Experiment": {
+        "additionalProperties": false,
+        "properties": {
+          "fold": {
+            "format": "date",
+            "title": "Fold",
+            "type": "string"
+          },
+          "langfuse_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Langfuse Url"
+          },
+          "mase": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mase"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "ts": {
+            "description": "ISO timestamp (UTC)",
+            "title": "Ts",
+            "type": "string"
+          },
+          "vars": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Vars",
+            "type": "array"
+          },
+          "wape": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wape"
+          },
+          "wql": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wql"
+          }
+        },
+        "required": [
+          "run_id",
+          "ts",
+          "fold",
+          "vars",
+          "wape",
+          "wql",
+          "mase",
+          "note",
+          "langfuse_url"
+        ],
+        "title": "Experiment",
+        "type": "object"
+      },
+      "ExperimentTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "experiments": {
+            "items": {
+              "$ref": "#/components/schemas/Experiment"
+            },
+            "title": "Experiments",
+            "type": "array"
+          },
+          "frozen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrozenConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "enum": [
+              "demand",
+              "price",
+              "volume"
+            ],
+            "title": "Target",
+            "type": "string"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/VariableInfo"
+            },
+            "title": "Variables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "target",
+          "frozen",
+          "experiments",
+          "variables"
+        ],
+        "title": "ExperimentTarget",
+        "type": "object"
+      },
+      "Experiments": {
+        "additionalProperties": false,
+        "properties": {
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentTarget"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "Experiments",
+        "type": "object"
+      },
+      "FrozenConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "frozen_at": {
+            "description": "ISO timestamp (UTC)",
+            "title": "Frozen At",
+            "type": "string"
+          },
+          "langfuse_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Langfuse Url"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          },
+          "vars": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Vars",
+            "type": "array"
+          }
+        },
+        "required": [
+          "vars",
+          "rationale",
+          "frozen_at",
+          "langfuse_url"
+        ],
+        "title": "FrozenConfig",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "title": "Database",
+            "type": "string"
+          },
+          "db_released": {
+            "description": "the DB is temporarily released for a job (read routes answer 503)",
+            "title": "Db Released",
+            "type": "boolean"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "highest applied migration; null if unknown right now",
+            "title": "Schema Version"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "storage": {
+            "enum": [
+              "local",
+              "cloud"
+            ],
+            "title": "Storage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "database",
+          "storage",
+          "db_released",
+          "schema_version"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "Job": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "log": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Log",
+            "type": "array"
+          },
+          "result": {
+            "additionalProperties": true,
+            "title": "Result",
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "kind",
+          "status",
+          "log",
+          "result"
+        ],
+        "title": "Job",
+        "type": "object"
+      },
+      "JobRef": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "JobRef",
+        "type": "object"
+      },
+      "MaterialDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "material": {
+            "$ref": "#/components/schemas/MaterialSummary"
+          },
+          "monthly": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialMonth"
+            },
+            "title": "Monthly",
+            "type": "array"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/Proposal"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
+          "suppliers": {
+            "description": "may be empty (no public import flow)",
+            "items": {
+              "$ref": "#/components/schemas/SupplierForecast"
+            },
+            "title": "Suppliers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "material",
+          "monthly",
+          "suppliers",
+          "proposals"
+        ],
+        "title": "MaterialDetail",
+        "type": "object"
+      },
+      "MaterialMonth": {
+        "additionalProperties": false,
+        "properties": {
+          "incoming": {
+            "title": "Incoming",
+            "type": "number"
+          },
+          "need_p50": {
+            "title": "Need P50",
+            "type": "number"
+          },
+          "need_p90": {
+            "title": "Need P90",
+            "type": "number"
+          },
+          "period": {
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          },
+          "projected_stock": {
+            "description": "cumulated, not floored: negative = shortfall",
+            "title": "Projected Stock",
+            "type": "number"
+          }
+        },
+        "required": [
+          "period",
+          "need_p50",
+          "need_p90",
+          "projected_stock",
+          "incoming"
+        ],
+        "title": "MaterialMonth",
+        "type": "object"
+      },
+      "MaterialSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "cover_months": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "stock on hand / mean monthly need; null without need",
+            "title": "Cover Months"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "need_horizon_p50": {
+            "title": "Need Horizon P50",
+            "type": "number"
+          },
+          "need_horizon_p90": {
+            "description": "sum of the monthly P90 needs (conservative)",
+            "title": "Need Horizon P90",
+            "type": "number"
+          },
+          "on_order": {
+            "title": "On Order",
+            "type": "number"
+          },
+          "pending_proposals": {
+            "title": "Pending Proposals",
+            "type": "integer"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "stock": {
+            "title": "Stock",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id",
+          "name",
+          "unit",
+          "need_horizon_p50",
+          "need_horizon_p90",
+          "stock",
+          "on_order",
+          "cover_months",
+          "risk",
+          "pending_proposals"
+        ],
+        "title": "MaterialSummary",
+        "type": "object"
+      },
+      "ModifyBody": {
+        "properties": {
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          },
+          "decided_by": {
+            "minLength": 1,
+            "title": "Decided By",
+            "type": "string"
+          },
+          "qty": {
+            "exclusiveMinimum": 0.0,
+            "title": "Qty",
+            "type": "number"
+          }
+        },
+        "required": [
+          "decided_by",
+          "qty"
+        ],
+        "title": "ModifyBody",
+        "type": "object"
+      },
+      "Overview": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "description": "last period of company history",
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "decision_period": {
+            "format": "date",
+            "title": "Decision Period",
+            "type": "string"
+          },
+          "demand_total": {
+            "description": "one point per forecast month, tonnes",
+            "items": {
+              "$ref": "#/components/schemas/DemandTotalPoint"
+            },
+            "title": "Demand Total",
+            "type": "array"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "horizon_months": {
+            "title": "Horizon Months",
+            "type": "integer"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/OverviewKpis"
+          },
+          "product": {
+            "$ref": "#/components/schemas/Product"
+          },
+          "risks": {
+            "items": {
+              "$ref": "#/components/schemas/Risk"
+            },
+            "title": "Risks",
+            "type": "array"
+          },
+          "site": {
+            "$ref": "#/components/schemas/Site"
+          }
+        },
+        "required": [
+          "as_of",
+          "decision_period",
+          "horizon_months",
+          "site",
+          "product",
+          "kpis",
+          "risks",
+          "demand_total",
+          "disclaimer"
+        ],
+        "title": "Overview",
+        "type": "object"
+      },
+      "OverviewKpis": {
+        "additionalProperties": false,
+        "properties": {
+          "demand_next_horizon_t": {
+            "description": "sum of the P50 demand over the horizon, tonnes",
+            "title": "Demand Next Horizon T",
+            "type": "number"
+          },
+          "demand_vs_last_year_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null without last year's sales",
+            "title": "Demand Vs Last Year Pct"
+          },
+          "materials_at_risk": {
+            "description": "materials whose risk is high or medium",
+            "title": "Materials At Risk",
+            "type": "integer"
+          },
+          "proposals_pending": {
+            "title": "Proposals Pending",
+            "type": "integer"
+          },
+          "purchase_budget_eur": {
+            "description": "cost of the proposals not rejected",
+            "title": "Purchase Budget Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "demand_next_horizon_t",
+          "demand_vs_last_year_pct",
+          "purchase_budget_eur",
+          "proposals_pending",
+          "materials_at_risk"
+        ],
+        "title": "OverviewKpis",
+        "type": "object"
+      },
+      "Product": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "name"
+        ],
+        "title": "Product",
+        "type": "object"
+      },
+      "Proposal": {
+        "additionalProperties": false,
+        "properties": {
+          "delivery_period": {
+            "format": "date",
+            "title": "Delivery Period",
+            "type": "string"
+          },
+          "expected_cost": {
+            "title": "Expected Cost",
+            "type": "number"
+          },
+          "expected_unit_price": {
+            "title": "Expected Unit Price",
+            "type": "number"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "langfuse_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Langfuse Url"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "order_period": {
+            "format": "date",
+            "title": "Order Period",
+            "type": "string"
+          },
+          "po_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "purchase order id once executed",
+            "title": "Po Id"
+          },
+          "proposal_id": {
+            "title": "Proposal Id",
+            "type": "string"
+          },
+          "qty": {
+            "title": "Qty",
+            "type": "number"
+          },
+          "qty_override": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty Override"
+          },
+          "reason_code": {
+            "enum": [
+              "replenish",
+              "forward_buy",
+              "supplier_switch",
+              "safety_stock"
+            ],
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "modified"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier_id": {
+            "title": "Supplier Id",
+            "type": "string"
+          },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id",
+          "material_id",
+          "material_name",
+          "unit",
+          "supplier_id",
+          "supplier_name",
+          "order_period",
+          "delivery_period",
+          "qty",
+          "expected_unit_price",
+          "expected_cost",
+          "reason_code",
+          "explanation",
+          "status",
+          "qty_override",
+          "langfuse_url",
+          "po_id"
+        ],
+        "title": "Proposal",
+        "type": "object"
+      },
+      "QuantilePoint": {
+        "additionalProperties": false,
+        "description": "One forecast period. `actual` is null until the period is observed.",
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "p10": {
+            "title": "P10",
+            "type": "number"
+          },
+          "p50": {
+            "title": "P50",
+            "type": "number"
+          },
+          "p90": {
+            "title": "P90",
+            "type": "number"
+          },
+          "period": {
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "p10",
+          "p50",
+          "p90",
+          "actual"
+        ],
+        "title": "QuantilePoint",
+        "type": "object"
+      },
+      "Risk": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "material_id",
+          "level",
+          "message"
+        ],
+        "title": "Risk",
+        "type": "object"
+      },
+      "Site": {
+        "additionalProperties": false,
+        "properties": {
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "site_id": {
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "name",
+          "city",
+          "country",
+          "lat",
+          "lon"
+        ],
+        "title": "Site",
+        "type": "object"
+      },
+      "SupplierForecast": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "delay_days": {
+            "description": "always empty: delays have no public data",
+            "items": {
+              "$ref": "#/components/schemas/QuantilePoint"
+            },
+            "title": "Delay Days",
+            "type": "array"
+          },
+          "fill_rate": {
+            "description": "availability = forecast imports / normal level, 0..1",
+            "items": {
+              "$ref": "#/components/schemas/QuantilePoint"
+            },
+            "title": "Fill Rate",
+            "type": "array"
+          },
+          "import_volume_t": {
+            "description": "forecast imports from that country, tonnes",
+            "items": {
+              "$ref": "#/components/schemas/QuantilePoint"
+            },
+            "title": "Import Volume T",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nominal_lead_days": {
+            "title": "Nominal Lead Days",
+            "type": "integer"
+          },
+          "price": {
+            "description": "import unit value, EUR/kg",
+            "items": {
+              "$ref": "#/components/schemas/QuantilePoint"
+            },
+            "title": "Price",
+            "type": "array"
+          },
+          "supplier_id": {
+            "description": "'<material_id>__<ISO2>', e.g. 'hazelnuts__TR'",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplier_id",
+          "name",
+          "country",
+          "nominal_lead_days",
+          "price",
+          "delay_days",
+          "fill_rate",
+          "import_volume_t"
+        ],
+        "title": "SupplierForecast",
+        "type": "object"
+      },
+      "SupplierSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "city": {
+            "description": "the country name: an import flow has no city",
+            "title": "City",
+            "type": "string"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "delay_days_p50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "always null: delays have no public data",
+            "title": "Delay Days P50"
+          },
+          "fill_rate_p50": {
+            "title": "Fill Rate P50",
+            "type": "number"
+          },
+          "lat": {
+            "description": "country centroid",
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nominal_lead_days": {
+            "title": "Nominal Lead Days",
+            "type": "integer"
+          },
+          "price_trend_pct": {
+            "title": "Price Trend Pct",
+            "type": "number"
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "supplier_id": {
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplier_id",
+          "name",
+          "material_id",
+          "country",
+          "city",
+          "lat",
+          "lon",
+          "nominal_lead_days",
+          "price_trend_pct",
+          "delay_days_p50",
+          "fill_rate_p50",
+          "risk"
+        ],
+        "title": "SupplierSummary",
+        "type": "object"
+      },
+      "Suppliers": {
+        "additionalProperties": false,
+        "properties": {
+          "site": {
+            "$ref": "#/components/schemas/Site"
+          },
+          "suppliers": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierSummary"
+            },
+            "title": "Suppliers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "site",
+          "suppliers"
+        ],
+        "title": "Suppliers",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VariableBody": {
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "name"
+        ],
+        "title": "VariableBody",
+        "type": "object"
+      },
+      "VariableInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "delta_wape": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "WAPE change when the variable is added; negative = better",
+            "title": "Delta Wape"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "kept",
+              "dropped",
+              "never_tried",
+              "discovered"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "status",
+          "delta_wape",
+          "note"
+        ],
+        "title": "VariableInfo",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Forecast, then prescribe. Supply and national production data: Eurostat (public). Company sales, stocks and supplier terms are synthetic. Use case inspired by the Biscuiterie de Quimper. Nothing is ordered without approval.",
+    "title": "BiscuitPilot API",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/backtest": {
+      "get": {
+        "operationId": "get_backtest_api_backtest_get",
+        "parameters": [
+          {
+            "description": "backtest window (first month, YYYY-MM-01); default: the frozen holdout",
+            "in": "query",
+            "name": "decision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "backtest window (first month, YYYY-MM-01); default: the frozen holdout",
+              "title": "Decision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backtest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Backtest"
+      }
+    },
+    "/api/demand": {
+      "get": {
+        "operationId": "get_demand_api_demand_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Demand"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Demand"
+      }
+    },
+    "/api/discover": {
+      "post": {
+        "operationId": "post_discover_api_discover_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoverBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRef"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Discover"
+      }
+    },
+    "/api/experiments": {
+      "get": {
+        "operationId": "get_experiments_api_experiments_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiments"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Experiments"
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_api_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job"
+      }
+    },
+    "/api/materials": {
+      "get": {
+        "operationId": "get_materials_api_materials_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MaterialSummary"
+                  },
+                  "title": "Response Get Materials Api Materials Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Materials"
+      }
+    },
+    "/api/materials/{material_id}": {
+      "get": {
+        "operationId": "get_material_api_materials__material_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "material_id",
+            "required": true,
+            "schema": {
+              "title": "Material Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaterialDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Material"
+      }
+    },
+    "/api/overview": {
+      "get": {
+        "operationId": "get_overview_api_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Overview"
+      }
+    },
+    "/api/proposals": {
+      "get": {
+        "operationId": "get_proposals_api_proposals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "pattern": "^(pending|approved|rejected|modified|all)$",
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Proposal"
+                  },
+                  "title": "Response Get Proposals Api Proposals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Proposals"
+      }
+    },
+    "/api/proposals/{proposal_id}/approve": {
+      "post": {
+        "operationId": "approve_api_proposals__proposal_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve"
+      }
+    },
+    "/api/proposals/{proposal_id}/execute": {
+      "post": {
+        "operationId": "execute_api_proposals__proposal_id__execute_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecuteResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Execute"
+      }
+    },
+    "/api/proposals/{proposal_id}/modify": {
+      "post": {
+        "operationId": "modify_api_proposals__proposal_id__modify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Modify"
+      }
+    },
+    "/api/proposals/{proposal_id}/reject": {
+      "post": {
+        "operationId": "reject_api_proposals__proposal_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proposal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reject"
+      }
+    },
+    "/api/suppliers": {
+      "get": {
+        "operationId": "get_suppliers_api_suppliers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suppliers"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Suppliers"
+      }
+    },
+    "/api/variables": {
+      "post": {
+        "operationId": "post_variable_api_variables_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariableBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRef"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Variable"
+      }
+    }
+  }
+}
