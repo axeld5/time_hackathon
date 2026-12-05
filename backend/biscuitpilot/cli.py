@@ -25,6 +25,7 @@ COMMANDS = {
     "variables-report": ("biscuitpilot.report", "Write reports/variables.md: variables studied and retained"),
     # discovery
     "discover": ("biscuitpilot.discover.events", "H agent: discover external signals"),
+    "fetch-series": ("biscuitpilot.discover.fetch", "H agent: find, download and register a public series"),
     # prescription + approvals
     "propose": ("biscuitpilot.prescribe.procurement", "Purchase proposals + Mistral explanations"),
     "approve": ("biscuitpilot.approvals", "Approve / modify / reject / execute a proposal"),

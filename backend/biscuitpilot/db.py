@@ -117,6 +117,20 @@ CREATE TABLE IF NOT EXISTS {DB}.external_signals (
     created_at DateTime64(3, 'UTC') DEFAULT now64(3)
 ) ENGINE = ReplacingMergeTree(created_at) ORDER BY (name, signal_id);
 
+-- every call of an H web-agent tool (bp discover, bp fetch-series), by Langfuse session (a `bp tune` run)
+CREATE TABLE IF NOT EXISTS {DB}.agent_calls (
+    call_id String, ts DateTime64(3, 'UTC'), session_id String, agent String, tool LowCardinality(String),
+    query String, status LowCardinality(String), result String, trace_id String
+) ENGINE = MergeTree ORDER BY (session_id, ts);
+
+-- series found and downloaded by `bp fetch-series` (H agent), registered in the catalogue as ext_<slug>
+CREATE TABLE IF NOT EXISTS {DB}.fetched_series (
+    fetch_id String, ts DateTime64(3, 'UTC'), session_id String, agent String, query String, name String,
+    index_id String, dataset_name String, publisher String, source_url String, download_url String,
+    licence String, frequency String, unit String, publication_lag UInt8, lag_stated UInt8,
+    first_period Date, last_period Date, n_points UInt32, file_path String, sha256 String, trace_id String
+) ENGINE = MergeTree ORDER BY ts;
+
 CREATE TABLE IF NOT EXISTS {DB}.forecast_experiments (
     run_id String, ts DateTime64(3, 'UTC'), target LowCardinality(String), fold Date,
     vars Array(String), wape Float64, bias Float64, coverage Float64,
@@ -162,6 +176,7 @@ ALTER TABLE {DB}.frozen_configs ADD COLUMN IF NOT EXISTS history_start Date DEFA
 ALTER TABLE {DB}.backtests ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
 ALTER TABLE {DB}.tuning_runs ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
 ALTER TABLE {DB}.tuning_runs ADD COLUMN IF NOT EXISTS rationale String DEFAULT '';
+ALTER TABLE {DB}.tuning_runs ADD COLUMN IF NOT EXISTS h_calls UInt32 DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS {DB}.procurement_proposals (
     proposal_id String, run_id String, material_id LowCardinality(String),

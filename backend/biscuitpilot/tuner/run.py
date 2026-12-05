@@ -238,17 +238,21 @@ def main(argv: list[str] | None = None) -> int:
     fresh = bool(frozen) and str(frozen["frozen_at"])[:19] >= started.isoformat(sep=" ")[:19]
     n_exp = len([r for r in cli.runs(args.target)
                  if r["agent"] == "vibe" and r["ts"] >= started.isoformat(sep=" ")[:19]])
+    h_calls = db.query_df("SELECT tool, count() AS n FROM {db}.agent_calls WHERE session_id = {s:String} "
+                          "GROUP BY tool", {"s": session_id})
+    h_calls = {r.tool: int(r.n) for r in h_calls.itertuples()} if len(h_calls) else {}
     db.insert_df("tuning_runs", pd.DataFrame([{
         "session_id": session_id, "target": args.target, "trace_id": res.get("trace_id") or "",
         "metric": args.metric, "min_gain": float(args.min_gain), "agent_model": config.MISTRAL_MODEL,
         "tuning_model": config.TIMESTRAL_TUNING_MODEL, "frozen_vars": list(frozen["vars"]) if fresh else [],
         "experiments": n_exp, "returncode": int(res["returncode"]), "started_at": started,
+        "h_calls": int(sum(h_calls.values())),
         "history_start": config.HISTORY_START, "rationale": frozen["rationale"] if fresh else "",
         "finished_at": datetime.now(timezone.utc).replace(tzinfo=None)}]))
     summary = {
         "target": args.target, "session_id": session_id, "returncode": res["returncode"],
         "metric": args.metric, "min_gain": args.min_gain,
-        "langfuse_url": res["trace_url"], "experiments_run": n_exp,
+        "langfuse_url": res["trace_url"], "experiments_run": n_exp, "h_calls": h_calls,
         "frozen": frozen if fresh else None, "audit_warnings": len(warnings),
         "vibe_outcome": (res.get("export") or {}).get("outcome"),
     }

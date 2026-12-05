@@ -507,9 +507,16 @@ def write(tables: dict, database: str, reset: bool = False) -> None:
     if reset:
         c.command(f"DROP DATABASE IF EXISTS {database}")
     db.init_schema(database)
+    kept = {}                           # series fetched by the web agent (`bp fetch-series`) survive a reload
+    if not reset:
+        kept["real_indices"] = c.query_df(f"SELECT period, index_id, value, source FROM {database}.real_indices "
+                                          "WHERE startsWith(index_id, 'EXT/')")
+        kept["catalogue"] = c.query_df(f"SELECT * FROM {database}.catalogue FINAL WHERE dataset = 'external'")
     for t in OWNED_TABLES:              # agent outputs (forecasts, experiments, proposals...) are kept
         c.command(f"TRUNCATE TABLE IF EXISTS {database}.{t}")
         db.insert_df(t, tables[t], database)
+        if t in kept and len(kept[t]):
+            db.insert_df(t, kept[t], database)
 
 
 def date_checks(tables: dict) -> list[str]:

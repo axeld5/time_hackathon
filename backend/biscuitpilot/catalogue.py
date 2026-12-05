@@ -9,6 +9,7 @@ Names (lower case, derived from the `real_indices` id, see config "candidate cat
     uv_<hs6>_<iso2>      import unit value, EUR/kg         'COMEXT_UV/<hs6>/<ISO2>'   lag comext (2)
     uv_<hs6>_all         ... all origin countries           'COMEXT_UV/<hs6>'
     fred_<id>            FRED series                       'FRED/<ID>'                lag fred (1)
+    ext_<slug>           series fetched by the web agent   'EXT/<slug>/lag<n>'        lag n (bp fetch-series)
 
 Scope. A catalogue covariate applies to every series of the target (`imp_080222_it`) or, with a suffix
 `@<material_id>` (`imp_080222_it@<material>`), only to the import flows of that material: the other series
@@ -24,7 +25,8 @@ import pandas as pd
 from . import config, refdata
 
 SCOPE_SEP = "@"
-PREFIX = {"prod": "eurostat:sts_inpr_m", "imp": "comext:DS-045409", "uv": "comext:DS-045409", "fred": "fred"}
+PREFIX = {"prod": "eurostat:sts_inpr_m", "imp": "comext:DS-045409", "uv": "comext:DS-045409", "fred": "fred",
+          "ext": "external"}
 UNITS = {"prod": "index 2021=100", "imp": "t", "uv": "EUR/kg"}
 # NACE Rev. 2 labels used when the API labels are not available (offline load from the CSV snapshot)
 NACE_LABELS = {
@@ -46,15 +48,15 @@ COLUMNS = ["name", "index_id", "dataset", "country", "code", "label", "unit", "f
 # --------------------------------------------------------------------------- names
 def kind_of(index_id: str) -> str:
     head = index_id.split("/")[0]
-    return {"FRED": "fred", "COMEXT": "imp", "COMEXT_UV": "uv"}.get(head, "prod")
+    return {"FRED": "fred", "COMEXT": "imp", "COMEXT_UV": "uv", "EXT": "ext"}.get(head, "prod")
 
 
 def name_of(index_id: str) -> str:
     """Stable covariate name of a `real_indices` id ('COMEXT/080222/IT' -> 'imp_080222_it')."""
     parts = index_id.split("/")
     k = kind_of(index_id)
-    if k == "fred":
-        return f"fred_{parts[1]}".lower()
+    if k in ("fred", "ext"):
+        return f"{k}_{parts[1]}".lower()
     if k in ("imp", "uv"):
         return f"{k}_{parts[1]}_{parts[2] if len(parts) > 2 else 'all'}".lower()
     return f"prod_{parts[0]}_{parts[1]}".lower()
@@ -128,6 +130,7 @@ def build(real_indices: pd.DataFrame, labels: dict | None = None) -> pd.DataFram
     ri = real_indices[pd.to_datetime(real_indices["period"]).dt.date >= config.DATA_START].copy()
     ri["period"] = pd.to_datetime(ri["period"]).dt.date
     ri["kind"] = ri["index_id"].map(kind_of)
+    ri = ri[ri["kind"] != "ext"]                 # fetched series are registered by `bp fetch-series` itself
     last = {k: max(g["period"]) for k, g in ri.groupby(ri["kind"].replace({"uv": "imp"}))}
     rows = []
     for idx, g in ri.groupby("index_id", sort=True):
