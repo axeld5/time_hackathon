@@ -920,7 +920,7 @@ function SupplierFile({
               key={a.supplier_id}
               type="button"
               onClick={() => onSelect(a.supplier_id)}
-              className="grid w-full grid-cols-[28px_1fr_auto_auto] items-center gap-4 border-b border-line py-3 text-left hover:bg-paper-2"
+              className="grid w-full grid-cols-[28px_1fr_auto] items-center gap-x-4 gap-y-1 border-b border-line py-3 text-left hover:bg-paper-2 sm:grid-cols-[28px_1fr_auto_auto]"
             >
               <Grade grade={a.grade} size="sm" />
               <span>
@@ -934,7 +934,7 @@ function SupplierFile({
               <span className="font-mono text-[12px] tabular">
                 {fmtEur2(a.price_eur_kg)}/kg
               </span>
-              <span className="font-mono text-[12px] tabular">
+              <span className="col-start-2 font-mono text-[12px] tabular sm:col-start-auto">
                 {Math.round(a.fill_12m * 100)}% delivered
               </span>
             </button>
@@ -1247,13 +1247,14 @@ export function DrillDrawer({
         onClick={() => onChange(null)}
         className="absolute inset-0 bg-scrim/20"
       />
-      <div className="relative h-full w-full max-w-[760px] overflow-y-auto border-l border-ink bg-paper px-10 py-8">
-        <div className="mb-8 flex items-center justify-between border-b border-line pb-3">
+      <div className="relative h-full w-full max-w-[760px] overflow-y-auto border-l border-ink bg-paper px-5 py-8 sm:px-10">
+        {/* Sticky so the drawer can be closed from anywhere in a long file; the negative top offsets the panel padding. */}
+        <div className="sticky -top-8 z-10 -mt-8 mb-8 flex items-center justify-between gap-4 border-b border-line bg-paper pb-3 pt-8">
           <Label>{title}</Label>
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="font-mono text-[12px] text-muted underline underline-offset-2 hover:text-ink"
+            className="-my-3 -mr-2 shrink-0 whitespace-nowrap px-2 py-3 font-mono text-[12px] text-muted underline underline-offset-2 hover:text-ink"
           >
             Close ✕
           </button>

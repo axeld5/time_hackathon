@@ -50,16 +50,18 @@ export function SiteHeader() {
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   return (
     <header data-topbar className="sticky top-0 z-20 border-b border-line bg-paper">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-3 px-8 sm:gap-8 sm:px-10">
+      {/* Below 1400px the links take their own row under the logo, so none is hidden. One row needs
+          about 1300px with the theme toggle in the bar. */}
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-8 px-8 sm:px-10 min-[1400px]:h-14 min-[1400px]:flex-nowrap">
         <Logo />
-        <nav aria-label="Main navigation" className="-mx-1 min-w-0 flex-1 overflow-x-auto">
-          <ul className="flex gap-6 px-1">
+        <nav aria-label="Main navigation" className="-mx-1 order-last w-full min-w-0 overflow-x-auto min-[1400px]:order-none min-[1400px]:w-auto min-[1400px]:flex-1">
+          <ul className="flex flex-wrap gap-x-6 px-1 min-[1400px]:flex-nowrap">
             {NAV.map((n) => (
               <li key={n.href}>
                 <Link
                   href={n.href}
                   aria-current={isActive(n.href) ? "page" : undefined}
-                  className={cx("block whitespace-nowrap py-1 text-[13px] transition-colors", isActive(n.href) ? "font-medium text-ink" : "text-muted hover:text-ink")}
+                  className={cx("block whitespace-nowrap py-2.5 text-[13px] transition-colors min-[1400px]:py-1", isActive(n.href) ? "font-medium text-ink" : "text-muted hover:text-ink")}
                 >
                   {n.label}
                 </Link>
@@ -67,7 +69,9 @@ export function SiteHeader() {
             ))}
           </ul>
         </nav>
-        <PlanContext />
+        <div className="ml-auto flex h-12 items-center min-[1400px]:h-14">
+          <PlanContext />
+        </div>
       </div>
     </header>
   );
