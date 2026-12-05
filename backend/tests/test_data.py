@@ -46,7 +46,8 @@ def test_calendar_features():
     assert publicdata.easter_sunday(2026) == date(2026, 4, 5)
 
 
-def test_select_suppliers_and_complete_flows():
+def test_select_suppliers_and_complete_flows(monkeypatch):
+    monkeypatch.setattr(refdata, "supplier_companies", lambda: {"hazelnuts__TR": "Fındık Test A.Ş."})
     ms = config.periods(date(2023, 1, 1), 40)
     rows = []
     for iso, q in (("TR", 1000.0), ("IT", 300.0), ("NL", 200.0), ("XX", 5000.0), ("GE", 5.0)):
@@ -59,14 +60,27 @@ def test_select_suppliers_and_complete_flows():
     hz = sup[sup["material_id"] == "hazelnuts"]
     # XX has no centroid (skipped), GE is under the minimum share
     assert list(hz["supplier_id"]) == ["hazelnuts__TR", "hazelnuts__IT", "hazelnuts__NL"]
-    tr = hz.set_index("supplier_id").loc["hazelnuts__TR"]
-    assert tr["country"] == "TR" and tr["name"] == "Hazelnuts (shelled) — Turkey (import flow)"
+    by_id = hz.set_index("supplier_id")
+    tr = by_id.loc["hazelnuts__TR"]
+    assert tr["country"] == "TR" and tr["name"] == "Fındık Test A.Ş. — Turkey (fictional company)"
+    # no company row: the flow keeps its country label
+    assert by_id.loc["hazelnuts__IT", "name"] == "Hazelnuts (shelled) — Italy (import flow)"
     assert (tr["lat"], tr["lon"]) == (refdata.countries()["TR"]["lat"], refdata.countries()["TR"]["lon"])
     assert "malt_extract__FR" in set(sup["supplier_id"])  # no HS6 -> one synthetic supplier
     full = publicdata.complete_flows(sel, ms[-1])
     t = full[full["supplier_id"] == "hazelnuts__TR"].set_index("period")
     assert len(t) == 40 and t.loc[ms[5], "qty_t"] == 0 and np.isnan(t.loc[ms[5], "unit_price"])
     assert t.loc[ms[6], "unit_price"] == pytest.approx(6.0)
+
+
+def test_supplier_companies_file_matches_master_data():
+    df = pd.read_csv(refdata.MASTER_DIR / "supplier_companies.csv", dtype=str, keep_default_na=False)
+    assert df["supplier_id"].is_unique
+    assert (df["company"] != "").all()
+    flows = {
+        refdata.supplier_id(m.material_id, iso) for m in refdata.materials() if m.hs6 for iso in refdata.countries()
+    }
+    assert set(df["supplier_id"]) <= flows  # a misspelt id would silently leave the country label
 
 
 def test_company_demand_follows_the_index():
