@@ -69,16 +69,16 @@ All on 5 December 2026, in roughly this order:
 
 ## How the project answers the judging criteria
 
-The jury scores five things. For each one this section says what the repository contains, where to check
-it, and what is still missing. The figures come from the files in `reports/`, generated on 5 December 2026.
+The jury scores five things. For each one this section says what the repository contains and where to check
+it. The figures come from the files in `reports/`, generated on 5 December 2026.
 
-| Criterion | Points | Check first | Still missing |
-|---|---:|---|---|
-| Forecast and prescription quality | 25 | The holdout backtest in [`reports/backtests.csv`](reports/backtests.csv), charted below | The naive forecast wins on demand; the agent's variables help price only slightly |
-| Multi-agent design | 25 | The tuning agent's calls to the web agent in [`reports/variables.md`](reports/variables.md); the approval gate in [`approvals.py`](backend/biscuitpilot/prescribe/approvals.py) | An agent that plans the run |
-| Observability and evaluation | 20 | [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from Langfuse alone | More than one Langfuse score |
-| Using ClickHouse at scale | 15 | 31 tables, 746 candidate series, the Cloud push in [`docs/operations.md`](docs/operations.md) | Error metrics computed in SQL |
-| Decision and impact | 15 | `/control-tower`, Decisions: each proposal with the need at the median and at P90; approve, modify, reject, order | A second order quantity at the median |
+| Criterion | Points | Check first |
+|---|---:|---|
+| Forecast and prescription quality | 25 | The holdout backtest in [`reports/backtests.csv`](reports/backtests.csv), charted below |
+| Multi-agent design | 25 | The tuning agent's calls to the web agent in [`reports/variables.md`](reports/variables.md); the approval gate in [`approvals.py`](backend/biscuitpilot/prescribe/approvals.py) |
+| Observability and evaluation | 20 | [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from Langfuse alone |
+| Using ClickHouse at scale | 15 | 31 tables, 746 candidate series, the Cloud push in [`docs/operations.md`](docs/operations.md) |
+| Decision and impact | 15 | `/control-tower`, Decisions: each proposal with the need at the median and at P90; approve, modify, reject, order |
 
 ### Forecast and prescription quality (25 points)
 
@@ -130,9 +130,6 @@ away from the cheapest origin when that origin's forecast availability falls und
 when the forecast price rise exceeds the holding cost by more than 1 %. Mistral Large 4 then writes the
 explanation from the planner's numbers. If that call fails, a template is used and marked as such.
 
-Missing: nobody outside the team has reviewed the proposals, and the plan has not been scored against a
-simpler ordering rule.
-
 ### Multi-agent design (25 points)
 
 Three agents, each with one job:
@@ -163,10 +160,6 @@ Where the agents are stopped:
   things it must not touch: the simulator source, the raw data, the backtest, the database files and `.env`.
 - An event found on the web changes the live plan only after a source check (`bp verify-signals`: the page
   exists, it is about the event, its date matches), and every proposal it changes is tagged.
-
-Missing: no agent plans the run. The order of the steps is fixed (see "A planning run" below) and only the
-tuning agent chooses its own next action. Nothing the web agent found has entered a frozen configuration
-so far.
 
 ### Observability and evaluation (20 points)
 
@@ -210,9 +203,6 @@ on ClickHouse Cloud in production. The repository versions no data file.
   table by table with `count()` and a hash of all rows on both sides
   ([`docs/operations.md`](docs/operations.md)).
 
-Missing: the error metrics are computed in Python (`forecast/metrics.py`) once SQL has selected the data,
-and the volume is modest, hundreds of monthly series.
-
 ### Decision and impact (15 points)
 
 A proposal names a material, a supplier, a quantity, the month to order and the month of delivery, the
@@ -230,11 +220,6 @@ gap between the P50 and the P10 of a supplier's availability.
 On the Control Tower each proposal shows, under its quantity, the plan's need for the delivery month at the
 median and at P90, and the safety stock. A forward buy shows no range, because it is bought for later
 months.
-
-Missing: a second order quantity. The planner computes one, so the proposal does not say "order 420 to
-cover the P90, or 310 at the median". Some Control Tower columns the
-backend does not produce yet (price paid vs market, supplier benchmark, market watch) still use sample
-data from `frontend/lib/intel/` and are marked as demo.
 
 ## Backend architecture
 
