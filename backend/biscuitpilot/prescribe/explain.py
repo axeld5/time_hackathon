@@ -223,6 +223,58 @@ def _call_mistral(messages: list[dict]):
     )
 
 
+def split_content(content) -> tuple[str, str]:
+    """(answer text, reasoning text) of a Mistral message content: a string, or chunks where
+    Mistral Large 4 puts its reasoning in ThinkChunks before the TextChunk of the answer."""
+    if content is None:
+        return "", ""
+    if isinstance(content, str):
+        return content, ""
+    text, think = [], []
+    for c in content:
+        kind = getattr(c, "type", "text")
+        if kind == "thinking":
+            think += [t.text for t in getattr(c, "thinking", None) or [] if isinstance(getattr(t, "text", None), str)]
+        elif kind == "text" and isinstance(getattr(c, "text", None), str):
+            text.append(c.text)
+    return "".join(text), "\n".join(think).strip()
+
+
+def trace_input(messages: list[dict], facts: dict) -> list[dict]:
+    """The messages as Langfuse shows them: same system prompt, and the planner data pretty-printed in a
+    JSON code block (the model receives the same JSON, compact)."""
+    pretty = json.dumps(facts, ensure_ascii=False, default=str, indent=2)
+    return [
+        messages[0],
+        {"role": "user", "content": f"Planner data (sent to the model as compact JSON):\n\n```json\n{pretty}\n```"},
+    ]
+
+
+def render_explanations(material_id: str, orders: list[dict]) -> str:
+    """Markdown shown as the generation's output in Langfuse: one section per proposal, its key numbers,
+    then the explanation the buyer will read (Mistral's, or the template's when it failed)."""
+    m = refdata.materials_by_id()[material_id]
+    sups = refdata.suppliers_by_id()
+    lines = [f"## {m.name}: {len(orders)} proposal{'s' if len(orders) != 1 else ''}"]
+    for i, o in enumerate(orders, 1):
+        s = sups.get(o["supplier_id"])
+        head = (
+            f"### {i}. {_n(o['qty'])} {m.unit} from {s.name if s else o['supplier_id']}, "
+            f"order {_fmt_month(o['order_period'])}, delivery {_fmt_month(o['delivery_period'])}"
+        )
+        facts = [
+            f"EUR {_n(o['expected_cost'])} at EUR {o['expected_unit_price']:.3g}/{m.unit}",
+            f"reason `{o['reason_code']}`",
+        ]
+        if o.get("event_adjusted"):
+            facts.append("event-adjusted")
+        if o.get("late"):
+            facts.append("late delivery")
+        source = "" if o.get("explanation_source") == "mistral" else " _(template: no Mistral answer)_"
+        lines += ["", head, "", " · ".join(facts) + source, "", o.get("explanation", "")]
+    return "\n".join(lines)
+
+
 def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: str) -> None:
     """One traced Mistral Large 4 call for all proposals of one material (sets explanation fields)."""
     facts = material_facts(material_id, orders, plan)
@@ -247,7 +299,7 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
             as_type="generation",
             name=f"explain-{material_id}",
             model=config.MISTRAL_MODEL,
-            input=messages,
+            input=trace_input(messages, facts),
             model_parameters={"temperature": 0.2, "response_format": "json_object"},
             metadata={"proposal_ids": [o["proposal_id"] for o in orders]},
         ) as gen:
@@ -257,16 +309,17 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
                 if not os.environ.get("MISTRAL_API_KEY"):
                     raise RuntimeError("MISTRAL_API_KEY missing")
                 resp = _call_mistral(messages)
-                content = resp.choices[0].message.content
-                # Mistral Large 4 may return [ThinkChunk, TextChunk]: keep the text chunks only
-                content = (
-                    content
-                    if isinstance(content, str)
-                    else "".join(
-                        c.text
-                        for c in content
-                        if getattr(c, "type", "text") == "text" and isinstance(getattr(c, "text", None), str)
-                    )
+                # Mistral Large 4 may return [ThinkChunk, TextChunk]: the answer is in the text chunks
+                content, reasoning = split_content(resp.choices[0].message.content)
+                if reasoning:
+                    gen.start_observation(name="reasoning", output=reasoning).end()
+                u = resp.usage
+                # cached prompt tokens are part of prompt_tokens; the API reports them only on a cache hit
+                cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", None)
+                gen.update(
+                    usage_details={"input": u.prompt_tokens, "output": u.completion_tokens},
+                    cost_details=tracing.generation_cost(u.prompt_tokens, u.completion_tokens, cached),
+                    metadata={"raw_answer": content},
                 )
                 parsed = json.loads(content)
                 got = {
@@ -274,25 +327,18 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
                     for e in parsed.get("explanations", [])
                     if e.get("proposal_id") and e.get("explanation")
                 }
-                u = resp.usage
-                # cached prompt tokens are part of prompt_tokens; the API reports them only on a cache hit
-                cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", None)
-                gen.update(
-                    output=parsed,
-                    usage_details={"input": u.prompt_tokens, "output": u.completion_tokens},
-                    cost_details=tracing.generation_cost(u.prompt_tokens, u.completion_tokens, cached),
-                )
                 missing = [o["proposal_id"] for o in orders if o["proposal_id"] not in got]
                 if missing:
                     gen.update(level="WARNING", status_message=f"missing explanations: {missing}")
             except Exception as e:  # noqa: BLE001 - any API/parse failure -> template
                 gen.update(level="ERROR", status_message=f"{type(e).__name__}: {e}"[:500])
-    for o in orders:
-        o["langfuse_trace_id"] = trace_id or ""
-        if o["proposal_id"] in got:
-            o["explanation"], o["explanation_source"] = got[o["proposal_id"]], "mistral"
-        else:
-            o["explanation"], o["explanation_source"] = template_explanation(o, TEMPLATE_MARK), "template"
+            for o in orders:
+                o["langfuse_trace_id"] = trace_id or ""
+                if o["proposal_id"] in got:
+                    o["explanation"], o["explanation_source"] = got[o["proposal_id"]], "mistral"
+                else:
+                    o["explanation"], o["explanation_source"] = template_explanation(o, TEMPLATE_MARK), "template"
+            gen.update(output=render_explanations(material_id, orders))
 
 
 def explain_orders(orders: list[dict], plan: dict, run_id: str, decision: date, use_llm: bool = True) -> None:
