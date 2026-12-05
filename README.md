@@ -74,7 +74,7 @@ it, and what is still missing. The figures come from the files in `reports/`, ge
 | Multi-agent design | 25 | The tuning agent's calls to the web agent in [`reports/variables.md`](reports/variables.md); the approval gate in [`approvals.py`](backend/biscuitpilot/prescribe/approvals.py) | An agent that plans the run |
 | Observability and evaluation | 20 | [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from Langfuse alone | More than one Langfuse score |
 | Using ClickHouse at scale | 15 | 31 tables, 746 candidate series, the Cloud push in [`docs/operations.md`](docs/operations.md) | Error metrics computed in SQL |
-| Decision and impact | 15 | `/procurement`: approve, modify, reject, execute | A range on the proposal itself |
+| Decision and impact | 15 | `/control-tower`, Decisions: each proposal with the need at the median and at P90; approve, modify, reject, order | A second order quantity at the median |
 
 ### Forecast and prescription quality (25 points)
 
@@ -223,8 +223,12 @@ The uncertainty feeds the decision. Every forecast is stored with its P10, P50 a
 chart draws the band. The safety stock grows with the gap between the P90 and the P50 need, and with the
 gap between the P50 and the P10 of a supplier's availability.
 
-Missing: the proposal shows one quantity. It does not say "order 420 to cover the P90, or 310 at the
-median"; the range is in the charts and inside the safety-stock formula. Some Control Tower columns the
+On the Control Tower each proposal shows, under its quantity, the plan's need for the delivery month at the
+median and at P90, and the safety stock. A forward buy shows no range, because it is bought for later
+months.
+
+Missing: a second order quantity. The planner computes one, so the proposal does not say "order 420 to
+cover the P90, or 310 at the median". Some Control Tower columns the
 backend does not produce yet (price paid vs market, supplier benchmark, market watch) still use sample
 data from `frontend/lib/intel/` and are marked as demo.
 
