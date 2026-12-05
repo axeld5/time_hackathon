@@ -1,7 +1,7 @@
 // Mock forecasts: demand per channel, material needs and supplier behaviour over the live horizon.
 // Illustrative values only (données de démonstration).
 
-import { BOM, CHANNELS, HORIZON_WEEKS, LIVE_DECISION, PACKAGING, PRODUCTION_YIELD, SUPPLIERS } from "../reference";
+import { CHANNELS, HORIZON_WEEKS, LIVE_DECISION, SUPPLIERS, unitRequirements } from "../reference";
 import type { ChannelDemand, DemandTotalPoint, QuantilePoint } from "../types";
 import { addWeeks, mulberry32, noise, round, weekRange } from "./util";
 
@@ -101,7 +101,7 @@ export interface NeedWeek {
 }
 
 export function materialNeeds(total: DemandTotalPoint[], materialId: string): NeedWeek[] {
-  const factor = BOM[materialId] / (PACKAGING.has(materialId) ? 1 : PRODUCTION_YIELD);
+  const factor = unitRequirements()[materialId] ?? 0;
   return total.map((t) => ({ week: t.week, need_p50: round(t.p50 * factor), need_p90: round(t.p90 * factor) }));
 }
 

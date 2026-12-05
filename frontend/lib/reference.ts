@@ -48,19 +48,54 @@ export const MATERIALS: MaterialRef[] = [
 export const MATERIAL_IDS = MATERIALS.map((m) => m.material_id);
 export const MATERIALS_BY_ID = Object.fromEntries(MATERIALS.map((m) => [m.material_id, m]));
 
-/** Per kg of finished biscuit. */
-export const BOM: Record<string, number> = {
-  farine: 0.35,
-  beurre: 0.2,
-  sucre: 0.18,
-  chocolat: 0.15,
-  noisettes: 0.08,
-  oeufs: 0.04,
-  sachets: 1 / 0.15,
-  cartons: 1 / (0.15 * 24),
-};
-export const PRODUCTION_YIELD = 0.95;
-export const PACKAGING = new Set(["sachets", "cartons"]);
+/**
+ * Mock-only copy of backend/biscuitpilot/master/bom.csv: the bill of materials as a tree
+ * (output <- input, ratio = input per unit of output, losses included). The real app never
+ * computes needs in the browser: the API returns them.
+ */
+export interface BomEdge {
+  output: string;
+  input: string;
+  ratio: number;
+}
+
+export const ROOT_ITEM = "petit_choco_noisette";
+export const BOM_EDGES: BomEdge[] = [
+  { output: "petit_choco_noisette", input: "biscuit_nu", ratio: 1.0 },
+  { output: "petit_choco_noisette", input: "sachets", ratio: 6.666667 },
+  { output: "petit_choco_noisette", input: "cartons", ratio: 0.277778 },
+  { output: "biscuit_nu", input: "pate_sablee", ratio: 0.842105 },
+  { output: "biscuit_nu", input: "garniture_choco_noisette", ratio: 0.210526 },
+  { output: "pate_sablee", input: "farine", ratio: 0.44 },
+  { output: "pate_sablee", input: "beurre", ratio: 0.25 },
+  { output: "pate_sablee", input: "sucre", ratio: 0.17 },
+  { output: "pate_sablee", input: "oeufs", ratio: 0.05 },
+  { output: "garniture_choco_noisette", input: "chocolat", ratio: 0.6 },
+  { output: "garniture_choco_noisette", input: "noisettes", ratio: 0.4 },
+];
+
+/** Back-propagate 1 unit of `root` through the tree (topological order) -> leaf quantity per unit. */
+export function unitRequirements(root: string = ROOT_ITEM, edges: BomEdge[] = BOM_EDGES): Record<string, number> {
+  const children = new Map<string, BomEdge[]>();
+  const indeg = new Map<string, number>();
+  for (const e of edges) {
+    children.set(e.output, [...(children.get(e.output) ?? []), e]);
+    indeg.set(e.input, (indeg.get(e.input) ?? 0) + 1);
+    if (!indeg.has(e.output)) indeg.set(e.output, 0);
+  }
+  const queue = [...indeg].filter(([, d]) => d === 0).map(([n]) => n);
+  const req: Record<string, number> = { [root]: 1 };
+  while (queue.length) {
+    const node = queue.shift() as string;
+    for (const e of children.get(node) ?? []) {
+      req[e.input] = (req[e.input] ?? 0) + (req[node] ?? 0) * e.ratio;
+      const d = (indeg.get(e.input) ?? 1) - 1;
+      indeg.set(e.input, d);
+      if (d === 0) queue.push(e.input);
+    }
+  }
+  return Object.fromEntries(Object.entries(req).filter(([k]) => !children.has(k)));
+}
 
 export interface SupplierRef {
   supplier_id: string;
