@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ExperimentTimeline } from "@/components/charts/EvalCharts";
 import { Button, Card, ErrorState, Loading, Note, PageHeader, Tabs, TraceLink, cx } from "@/components/ui";
 import { api } from "@/lib/api";
+import { groupRuns, leadingVariable, parseRationale, splitNote, type RationaleKind } from "@/lib/experiments";
 import { fmtDateTime, fmtPoints, fmtRatioPct } from "@/lib/format";
 import { useExperiments, useJob, useRefreshAll } from "@/lib/hooks";
 import { TARGET_DESCRIPTION, TARGET_LABEL, VARIABLE_STATUS_LABEL } from "@/lib/reference";
@@ -110,11 +111,62 @@ function VariableChip({ v, onRetune, busy }: { v: VariableInfo; onRetune: (v: Va
   );
 }
 
+const SECTION_LABEL: Record<RationaleKind, string> = { kept: "Kept", dropped: "Dropped", final: "Result", note: "Note" };
+const SECTION_STYLE: Record<RationaleKind, string> = {
+  kept: "bg-navy-50 text-navy-800",
+  dropped: "bg-bg text-muted",
+  final: "bg-good-bg text-good-ink",
+  note: "bg-caramel-50 text-caramel-700",
+};
+
+function RationaleItem({ text }: { text: string }) {
+  const lead = leadingVariable(text);
+  if (!lead) return <>{text}</>;
+  return (
+    <>
+      <code className="font-mono text-xs font-medium text-ink">{lead.name}</code> {lead.rest.replace(/^[:,—–-]\s*/, "")}
+    </>
+  );
+}
+
+/** The tuner's freeze rationale, split into its Kept / Dropped / Result / Note sections. */
+function Rationale({ text }: { text: string }) {
+  const sections = parseRationale(text);
+  return (
+    <div className="space-y-3">
+      {sections.map((sec, i) => (
+        <section key={i} className="space-y-1">
+          {sec.kind && (
+            <h4 className={cx("inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide", SECTION_STYLE[sec.kind])}>
+              {SECTION_LABEL[sec.kind]}
+            </h4>
+          )}
+          {sec.items.length > 1 ? (
+            <ul className="list-disc space-y-1 pl-5 text-ink marker:text-muted">
+              {sec.items.map((it, j) => (
+                <li key={j}>
+                  <RationaleItem text={it} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-ink">
+              <RationaleItem text={sec.items[0] ?? ""} />
+            </p>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
 function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const label = TARGET_LABEL[t.target as Target] ?? t.target;
-  const best = t.experiments.reduce<number | null>((b, e) => (b == null || e.wape < b ? e.wape : b), null);
+  const runs = groupRuns(t.experiments);
+  const folds = Math.max(0, ...runs.map((r) => r.folds));
+  const best = runs.reduce<number | null>((b, e) => (Number.isFinite(e.wape) && (b == null || e.wape < b) ? e.wape : b), null);
 
   async function retune(v: VariableInfo) {
     setBusy(v.name);
@@ -147,7 +199,7 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
                   <li className="text-muted">history only</li>
                 )}
               </ul>
-              <p className="text-ink">{t.frozen.rationale}</p>
+              <Rationale text={t.frozen.rationale} />
               <p className="text-xs text-muted">Frozen on {fmtDateTime(t.frozen.frozen_at)} by Mistral Vibe (Mistral Large 4).</p>
             </div>
           ) : (
@@ -157,9 +209,9 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
         <Card
           className="lg:col-span-3"
           title="Validation WAPE per run"
-          subtitle={`${t.experiments.length} runs${best != null ? ` · best: ${fmtRatioPct(best)}` : ""} · caramel dot = frozen configuration`}
+          subtitle={`${runs.length} runs${folds > 1 ? `, mean over ${folds} validation folds` : ""}${best != null ? ` · best: ${fmtRatioPct(best)}` : ""} · large dot = frozen configuration`}
         >
-          <ExperimentTimeline experiments={t.experiments} frozenVars={t.frozen?.vars} />
+          <ExperimentTimeline experiments={runs} frozenVars={t.frozen?.vars} />
         </Card>
       </div>
 
@@ -194,15 +246,17 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
 
       <Card title="Run log">
         <ol className="divide-y divide-line">
-          {[...t.experiments].reverse().map((e) => {
-            const idx = t.experiments.indexOf(e) + 1;
+          {[...runs].reverse().map((e) => {
+            const idx = runs.indexOf(e) + 1;
+            const note = splitNote(e.note);
             return (
               <li key={e.run_id} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[3rem_9rem_5rem_1fr_auto] sm:items-baseline sm:gap-3">
                 <span className="tabular font-medium text-muted">#{idx}</span>
                 <span className="tabular text-xs text-muted">{fmtDateTime(e.ts)}</span>
                 <span className="tabular font-semibold text-ink">{fmtRatioPct(e.wape)}</span>
                 <span className="min-w-0">
-                  <span className="text-ink">{e.note}</span>
+                  {note.label && <span className="mr-1.5 rounded bg-bg px-1 py-px text-[11px] font-medium uppercase tracking-wide text-muted">{note.label}</span>}
+                  <span className="text-ink">{note.text}</span>
                   <span className="mt-0.5 block break-words font-mono text-xs text-muted">{e.vars.length ? e.vars.join(" + ") : "history only"}</span>
                 </span>
                 <TraceLink href={e.langfuse_url} label="Trace" />
