@@ -40,12 +40,12 @@ from .folds import as_date
 
 TARGET_SQL = {
     "demand": "SELECT period, channel_id AS series_id, sum(qty_t) AS y FROM {db}.sales "
-              "WHERE period >= {start:Date} AND period < {end:Date} GROUP BY period, channel_id",
+    "WHERE period >= {start:Date} AND period < {end:Date} GROUP BY period, channel_id",
     "price": "SELECT period, supplier_id AS series_id, avg(unit_price) AS y FROM {db}.supply_flows "
-             "WHERE period >= {start:Date} AND period < {end:Date} AND isFinite(unit_price) "
-             "GROUP BY period, supplier_id",
+    "WHERE period >= {start:Date} AND period < {end:Date} AND isFinite(unit_price) "
+    "GROUP BY period, supplier_id",
     "volume": "SELECT period, supplier_id AS series_id, sum(qty_t) AS y FROM {db}.supply_flows "
-              "WHERE period >= {start:Date} AND period < {end:Date} GROUP BY period, supplier_id",
+    "WHERE period >= {start:Date} AND period < {end:Date} GROUP BY period, supplier_id",
 }
 SERIES_SQL = {
     "demand": "SELECT DISTINCT channel_id AS series_id FROM {db}.sales",
@@ -125,7 +125,8 @@ def announced_signals(decision) -> pd.DataFrame:
         "SELECT signal_id, name, kind, start_period, end_period, value, scope, announced_on, source_url, "
         "discovered_by, description FROM {db}.external_signals FINAL "
         "WHERE announced_on <= {d:Date} ORDER BY name, start_period",
-        {"d": as_date(decision)})
+        {"d": as_date(decision)},
+    )
     if df.empty:
         return df
     for c in ("start_period", "end_period", "announced_on"):
@@ -160,8 +161,11 @@ def available_variables(target: str, decision) -> list[dict]:
     _check_target(target)
     d = as_date(decision)
     present = _features_present()
-    out = [{"name": v.name, "kind": v.kind, "source": v.source, "description": v.description}
-           for v in config.BASE_VARIABLES if target in v.targets and v.name in present]
+    out = [
+        {"name": v.name, "kind": v.kind, "source": v.source, "description": v.description}
+        for v in config.BASE_VARIABLES
+        if target in v.targets and v.name in present
+    ]
     taken = {v["name"] for v in out} | set(config.BASE_VARIABLES_BY_NAME)
     sig = announced_signals(d)
     if not sig.empty:
@@ -171,12 +175,16 @@ def available_variables(target: str, decision) -> list[dict]:
                 continue
             first = rows.iloc[-1]
             scopes = sorted(set(rows["scope"].astype(str)))
-            out.append({
-                "name": var, "kind": "known", "source": "external_signals",
-                "description": f"{first['description']} (external signal, {len(rows)} occurrence(s), "
-                               f"scope={','.join(scopes)}, announced from {rows['announced_on'].min().date()}, "
-                               f"source: {first['discovered_by'] or 'n/a'})",
-            })
+            out.append(
+                {
+                    "name": var,
+                    "kind": "known",
+                    "source": "external_signals",
+                    "description": f"{first['description']} (external signal, {len(rows)} occurrence(s), "
+                    f"scope={','.join(scopes)}, announced from {rows['announced_on'].min().date()}, "
+                    f"source: {first['discovered_by'] or 'n/a'})",
+                }
+            )
             taken.add(var)
     return out
 
@@ -185,7 +193,8 @@ def available_variables(target: str, decision) -> list[dict]:
 def _period_feature(name: str, index: pd.DatetimeIndex, cutoff: date) -> np.ndarray:
     df = db.query_df(
         "SELECT period, value FROM {db}.period_features FINAL WHERE feature = {f:String} AND period < {cut:Date}",
-        {"f": name, "cut": cutoff})
+        {"f": name, "cut": cutoff},
+    )
     if df.empty:
         return np.full(len(index), np.nan)
     s = pd.Series(df["value"].astype(float).values, index=_to_ts(df["period"])).groupby(level=0).mean()
@@ -197,7 +206,8 @@ def _index_values(index_id: str, index: pd.DatetimeIndex, decision: date) -> np.
     cut = config.add_periods(decision, -config.index_lag(index_id))
     df = db.query_df(
         "SELECT period, value FROM {db}.real_indices FINAL WHERE index_id = {i:String} AND period < {cut:Date}",
-        {"i": index_id, "cut": cut})
+        {"i": index_id, "cut": cut},
+    )
     if df.empty:
         return np.full(len(index), np.nan)
     s = pd.Series(df["value"].astype(float).values, index=_to_ts(df["period"])).groupby(level=0).mean()
@@ -220,8 +230,8 @@ def _series_index_ids(template: str, sup, mats: dict) -> list[str]:
     return [template.format(**fields)]
 
 
-MIN_COVERAGE = 0.8      # a candidate index must cover >= 80 % of the context ...
-MAX_STALE = 3           # ... and have a value in its last 3 periods, else the next (parent) code is used
+MIN_COVERAGE = 0.8  # a candidate index must cover >= 80 % of the context ...
+MAX_STALE = 3  # ... and have a value in its last 3 periods, else the next (parent) code is used
 
 
 def _usable(v: np.ndarray) -> bool:
@@ -230,19 +240,21 @@ def _usable(v: np.ndarray) -> bool:
     return bool(ok.any()) and ok.mean() >= MIN_COVERAGE and bool(ok[-MAX_STALE:].any())
 
 
-def _per_series_matrix(var: config.Variable, series_ids: list[str], index: pd.DatetimeIndex,
-                       decision: date) -> tuple[np.ndarray, list[str | None]]:
+def _per_series_matrix(
+    var: config.Variable, series_ids: list[str], index: pd.DatetimeIndex, decision: date
+) -> tuple[np.ndarray, list[str | None]]:
     """(B, len(index)) values of a per-series 'past' variable (NaN where nothing is published at
     `decision`) and, per series, the source actually used (None = nothing usable: masked row)."""
     out = np.full((len(series_ids), len(index)), np.nan)
     used: list[str | None] = [None] * len(series_ids)
     sups = refdata.suppliers_by_id()
-    if var.source == "supply_flows":           # the series' own flow (Comext), e.g. its unit value
+    if var.source == "supply_flows":  # the series' own flow (Comext), e.g. its unit value
         cut = config.add_periods(decision, -config.PUBLICATION_LAG["comext"])
         df = db.query_df(
             f"SELECT period, supplier_id, {var.index_id} AS value FROM {{db}}.supply_flows "
             "WHERE period < {cut:Date} AND has(splitByChar(',', {ids:String}), toString(supplier_id))",
-            {"cut": cut, "ids": ",".join(series_ids)})
+            {"cut": cut, "ids": ",".join(series_ids)},
+        )
         if df.empty:
             return out, used
         df["period"] = _to_ts(df["period"])
@@ -259,7 +271,8 @@ def _per_series_matrix(var: config.Variable, series_ids: list[str], index: pd.Da
     df = db.query_df(
         "SELECT period, index_id, value FROM {db}.real_indices FINAL "
         "WHERE has(splitByChar(',', {ids:String}), toString(index_id)) AND period < {cut:Date}",
-        {"ids": ",".join(wanted), "cut": cut})
+        {"ids": ",".join(wanted), "cut": cut},
+    )
     if df.empty:
         return out, used
     df["period"] = _to_ts(df["period"])
@@ -282,8 +295,7 @@ def matched_sources(var_name: str, target: str, decision, series_ids: list[str] 
     return dict(zip(ids, _per_series_matrix(var, ids, hist, d)[1]))
 
 
-def _signal_matrix(var: str, target: str, series_ids: list[str], index: pd.DatetimeIndex,
-                   decision: date) -> np.ndarray:
+def _signal_matrix(var: str, target: str, series_ids: list[str], index: pd.DatetimeIndex, decision: date) -> np.ndarray:
     sig = announced_signals(decision)
     out = np.zeros((len(series_ids), len(index)))
     if sig.empty:
@@ -318,15 +330,16 @@ def _standardize(x: np.ndarray, n_hist: int) -> np.ndarray:
         return x
     h = x[:, :n_hist]
     with np.errstate(all="ignore"), warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)       # all-NaN rows (masked series)
+        warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN rows (masked series)
         mu = np.nanmean(h, axis=1, keepdims=True)
         sd = np.nanstd(h, axis=1, keepdims=True)
     sd = np.where(~np.isfinite(sd) | (sd < 1e-9), 1.0, sd)
     return (x - np.nan_to_num(mu)) / sd
 
 
-def build_inputs(target: str, variables: list[str], decision, horizon: int = config.HORIZON,
-                 series_ids: list[str] | None = None) -> dict:
+def build_inputs(
+    target: str, variables: list[str], decision, horizon: int = config.HORIZON, series_ids: list[str] | None = None
+) -> dict:
     """Timestral inputs per docs/contracts.md. Unknown variables (not available at the decision) raise."""
     _check_target(target)
     d = as_date(decision)
@@ -335,31 +348,30 @@ def build_inputs(target: str, variables: list[str], decision, horizon: int = con
     lag = config.target_lag(target)
     cut = config.add_periods(d, -lag)
     hist = history_index(cut)
-    fut = config.period_index(cut, lag + horizon)            # nowcast (lag) + forecast (horizon)
+    fut = config.period_index(cut, lag + horizon)  # nowcast (lag) + forecast (horizon)
     scored = fut[lag:]
     full = hist.append(fut)
     T, F = len(hist), len(fut)
 
     ids = series_ids or series_ids_for(target)
-    y = target_frame(target, config.HISTORY_START, cut)                    # strictly before the cut
+    y = target_frame(target, config.HISTORY_START, cut)  # strictly before the cut
     y = y.reindex(index=hist, columns=ids) if not y.empty else pd.DataFrame(np.nan, index=hist, columns=ids)
-    context = y.to_numpy(dtype=float).T[:, None, :]                         # (B,1,T)
+    context = y.to_numpy(dtype=float).T[:, None, :]  # (B,1,T)
 
     act = target_frame(target, d, config.add_periods(d, horizon))
     actuals = None
     if not act.empty:
-        a = act.reindex(index=scored, columns=ids).to_numpy(dtype=float).T   # (B,H)
+        a = act.reindex(index=scored, columns=ids).to_numpy(dtype=float).T  # (B,H)
         actuals = a if np.isfinite(a).any() else None
 
     registry = {v["name"]: v for v in available_variables(target, d)}
     unknown = [v for v in variables if v not in registry]
     if unknown:
-        raise ValueError(f"variables not available for {target} at {d}: {unknown}; "
-                         f"available: {sorted(registry)}")
+        raise ValueError(f"variables not available for {target} at {d}: {unknown}; available: {sorted(registry)}")
 
     past, known, past_names, known_names = [], [], [], []
     B = len(ids)
-    for name in dict.fromkeys(variables):                                    # dedupe, keep order
+    for name in dict.fromkeys(variables):  # dedupe, keep order
         meta = registry[name]
         base = config.BASE_VARIABLES_BY_NAME.get(name)
         per_series = base is not None and base.per_series
@@ -395,8 +407,8 @@ def build_inputs(target: str, variables: list[str], decision, horizon: int = con
         "past_names": past_names,
         "known_names": known_names,
         "history_index": hist,
-        "future_index": fut,          # lag + horizon periods given to the model
-        "scored_index": scored,       # the horizon periods from the decision on
+        "future_index": fut,  # lag + horizon periods given to the model
+        "scored_index": scored,  # the horizon periods from the decision on
         "n_nowcast": lag,
         "actuals": actuals,
     }

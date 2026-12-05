@@ -37,8 +37,12 @@ class BomError(ValueError):
 def items_frame() -> pd.DataFrame:
     """Manufactured items from items.csv + purchased materials from materials.csv."""
     made = pd.read_csv(MASTER_DIR / "items.csv", dtype=str)
-    mats = pd.DataFrame([{"item_code": m.material_id, "name": m.name, "unit": m.unit, "item_type": "material"}
-                         for m in refdata.materials()])
+    mats = pd.DataFrame(
+        [
+            {"item_code": m.material_id, "name": m.name, "unit": m.unit, "item_type": "material"}
+            for m in refdata.materials()
+        ]
+    )
     return pd.concat([made, mats], ignore_index=True)
 
 
@@ -106,8 +110,9 @@ def topological_order(edges: pd.DataFrame) -> list[str]:
 
 
 # --------------------------------------------------------------------------- explosion
-def explode(demand: dict[str, np.ndarray | float], edges: pd.DataFrame | None = None,
-            leaves_only: bool = True) -> dict[str, np.ndarray]:
+def explode(
+    demand: dict[str, np.ndarray | float], edges: pd.DataFrame | None = None, leaves_only: bool = True
+) -> dict[str, np.ndarray]:
     """Back-propagate gross requirements through the BOM.
 
     demand: {item_code: quantity or array of quantities (e.g. one per period)} for any items
@@ -120,7 +125,7 @@ def explode(demand: dict[str, np.ndarray | float], edges: pd.DataFrame | None = 
     for out, inp, r in zip(edges["output_code"], edges["input_code"], edges["ratio"]):
         inputs[out].append((inp, float(r)))
     req: dict[str, np.ndarray] = {k: np.asarray(v, dtype=float) for k, v in demand.items()}
-    for item in order:                       # parents before children
+    for item in order:  # parents before children
         if item not in req:
             continue
         for inp, ratio in inputs[item]:

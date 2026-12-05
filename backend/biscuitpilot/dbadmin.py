@@ -37,18 +37,31 @@ from . import config, db
 
 PUSH_POLICY: dict[str, str] = {
     # reference + master data
-    "sites": "replace", "channels": "replace", "materials": "replace", "items": "replace", "bom": "replace",
+    "sites": "replace",
+    "channels": "replace",
+    "materials": "replace",
+    "items": "replace",
+    "bom": "replace",
     "suppliers": "replace",
     # REAL public data
-    "real_indices": "replace", "supply_flows": "replace", "period_features": "replace",
+    "real_indices": "replace",
+    "supply_flows": "replace",
+    "period_features": "replace",
     # SYNTHETIC company layer
-    "sales": "replace", "material_stock": "replace", "open_orders": "replace",
+    "sales": "replace",
+    "material_stock": "replace",
+    "open_orders": "replace",
     # runs and their outputs
-    "forecast_experiments": "append", "tuning_runs": "append", "frozen_configs": "append",
-    "forecasts": "append", "backtests": "append", "procurement_proposals": "append",
+    "forecast_experiments": "append",
+    "tuning_runs": "append",
+    "frozen_configs": "append",
+    "forecasts": "append",
+    "backtests": "append",
+    "procurement_proposals": "append",
     "external_signals": "append",
     # written in prod only
-    "approvals": "skip", "purchase_orders": "skip",
+    "approvals": "skip",
+    "purchase_orders": "skip",
 }
 
 APPEND_KEYS: dict[str, tuple[str, ...]] = {
@@ -70,8 +83,13 @@ SCHEMA_HEADER = (
 
 # --------------------------------------------------------------------------- reading
 def _engine(c, database: str, name: str) -> str:
-    return str(c.command("SELECT engine FROM system.tables WHERE database = {db:String} AND name = {t:String}",
-                         parameters={"db": database, "t": name}) or "")
+    return str(
+        c.command(
+            "SELECT engine FROM system.tables WHERE database = {db:String} AND name = {t:String}",
+            parameters={"db": database, "t": name},
+        )
+        or ""
+    )
 
 
 def read_table(c, database: str, name: str) -> pd.DataFrame:
@@ -96,8 +114,15 @@ def _key_frame(df: pd.DataFrame, keys: tuple[str, ...]) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------- push
-def push(source=None, target=None, source_db: str | None = None, target_db: str | None = None,
-         tables: list[str] | None = None, dry_run: bool = False, log=print) -> list[dict]:
+def push(
+    source=None,
+    target=None,
+    source_db: str | None = None,
+    target_db: str | None = None,
+    tables: list[str] | None = None,
+    dry_run: bool = False,
+    log=print,
+) -> list[dict]:
     """Copy tables from `source` (default: local chDB) to `target` (default: ClickHouse Cloud).
 
     Returns one dict per table: table, policy, source_rows, written. Raises if a table has no policy.
@@ -141,8 +166,7 @@ def push(source=None, target=None, source_db: str | None = None, target_db: str 
             target.command(f"EXCHANGE TABLES {staging} AND {target_db}.{name}")
             target.command(f"DROP TABLE IF EXISTS {staging}")
         report.append({"table": name, "policy": policy, "source_rows": source_rows, "written": written})
-        log(f"  {name:<22} {policy:<8} {source_rows:>8} rows local, "
-            f"{'would write' if dry_run else 'wrote'} {written}")
+        log(f"  {name:<22} {policy:<8} {source_rows:>8} rows local, {'would write' if dry_run else 'wrote'} {written}")
     return report
 
 
@@ -202,9 +226,11 @@ def main(argv: list[str] | None = None) -> int:
         c = db.cloud_client() if a.cloud else db.local_client()
         database = a.database or config.DATABASE
         applied = db.migrate(database, c)
-        print(f"{'cloud' if a.cloud else 'local'} {database}: "
-              f"{'applied ' + ', '.join(applied) if applied else 'up to date'} "
-              f"(version {db.schema_version(database, c)})")
+        print(
+            f"{'cloud' if a.cloud else 'local'} {database}: "
+            f"{'applied ' + ', '.join(applied) if applied else 'up to date'} "
+            f"(version {db.schema_version(database, c)})"
+        )
     elif a.cmd == "status":
         database = a.database or config.DATABASE
         _status(db.local_client(), database, "local (chDB)")

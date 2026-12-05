@@ -47,10 +47,19 @@ RAW_DIR = config.DATA_DIR / "raw"
 EUROSTAT = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/sts_inpr_m"
 COMEXT = "https://ec.europa.eu/eurostat/api/comext/dissemination/statistics/1.0/data/DS-045409"
 FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={id}"
-COMEXT_COMPLETE_SHARE = 0.7   # a month is "published" once total imports reach 70 % of their recent median
+COMEXT_COMPLETE_SHARE = 0.7  # a month is "published" once total imports reach 70 % of their recent median
 
-OWNED_TABLES = ["sites", "channels", "materials", "items", "bom", "suppliers", "real_indices", "supply_flows",
-                "period_features"]
+OWNED_TABLES = [
+    "sites",
+    "channels",
+    "materials",
+    "items",
+    "bom",
+    "suppliers",
+    "real_indices",
+    "supply_flows",
+    "period_features",
+]
 NOTES: list[str] = []
 
 
@@ -60,8 +69,9 @@ def _get(url: str, params: list[tuple[str, str]] | None, path: Path, refresh: bo
     if path.exists() and not refresh:
         return path.read_text()
     try:
-        r = httpx.get(url, params=params, timeout=180, follow_redirects=True,
-                      headers={"User-Agent": "biscuitpilot-loader/0.2"})
+        r = httpx.get(
+            url, params=params, timeout=180, follow_redirects=True, headers={"User-Agent": "biscuitpilot-loader/0.2"}
+        )
         r.raise_for_status()
     except Exception as e:  # noqa: BLE001
         if path.exists():
@@ -83,7 +93,9 @@ def jsonstat_frame(d: dict) -> pd.DataFrame:
     cats = []
     for k in ids:
         index = d["dimension"][k]["category"]["index"]
-        cats.append(list(index) if isinstance(index, list) else [c for c, _ in sorted(index.items(), key=lambda x: x[1])])
+        cats.append(
+            list(index) if isinstance(index, list) else [c for c, _ in sorted(index.items(), key=lambda x: x[1])]
+        )
     values = d.get("value") or {}
     items = values.items() if isinstance(values, dict) else enumerate(values)
     rows = []
@@ -110,23 +122,38 @@ def production_indices(refresh: bool = False, offline: bool = False) -> pd.DataF
     if not offline:
         geos = sorted({s.split("/")[0] for s in wanted})
         naces = sorted({s.split("/")[1] for s in wanted})
-        params = [("geo", g) for g in geos] + [("nace_r2", n) for n in naces] + [
-            ("unit", "I21"), ("s_adj", "NSA"), ("sinceTimePeriod", _since()), ("format", "JSON"), ("lang", "EN")]
+        params = (
+            [("geo", g) for g in geos]
+            + [("nace_r2", n) for n in naces]
+            + [("unit", "I21"), ("s_adj", "NSA"), ("sinceTimePeriod", _since()), ("format", "JSON"), ("lang", "EN")]
+        )
         try:
             key = hashlib.sha1(repr(params).encode()).hexdigest()[:8]
             text = _get(EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_{_since()}_{key}.json", refresh)
             df = jsonstat_frame(json.loads(text))
             df["index_id"] = df["geo"] + "/" + df["nace_r2"]
             df = df[df["index_id"].isin(wanted)]
-            out = pd.DataFrame({"period": df["time"].map(_month), "index_id": df["index_id"],
-                                "value": df["value"], "source": "eurostat:sts_inpr_m"})
+            out = pd.DataFrame(
+                {
+                    "period": df["time"].map(_month),
+                    "index_id": df["index_id"],
+                    "value": df["value"],
+                    "source": "eurostat:sts_inpr_m",
+                }
+            )
             return out.sort_values(["index_id", "period"]).reset_index(drop=True)
         except Exception as e:  # noqa: BLE001
             NOTES.append(f"Eurostat production API unavailable ({type(e).__name__}: {e}); CSV snapshot used")
     csv = pd.read_csv(config.DATASETS_DIR / "observations_production.csv")
     csv = csv[csv["series_id"].isin(wanted)]
-    out = pd.DataFrame({"period": pd.to_datetime(csv["ts"]).dt.date, "index_id": csv["series_id"],
-                        "value": csv["value"].astype(float), "source": "eurostat:sts_inpr_m (datasets/eurostat CSV)"})
+    out = pd.DataFrame(
+        {
+            "period": pd.to_datetime(csv["ts"]).dt.date,
+            "index_id": csv["series_id"],
+            "value": csv["value"].astype(float),
+            "source": "eurostat:sts_inpr_m (datasets/eurostat CSV)",
+        }
+    )
     return out[out["period"] >= config.DATA_START].reset_index(drop=True)
 
 
@@ -144,8 +171,11 @@ def sector_indices(countries: list[str], refresh: bool = False, offline: bool = 
         return pd.DataFrame(columns=cols)
     to_iso = {v: k for k, v in config.EUROSTAT_GEO.items()}
     geos = [config.EUROSTAT_GEO.get(i, i) for i in isos]
-    params = [("geo", g) for g in geos] + [("nace_r2", n) for n in naces] + [
-        ("unit", "I21"), ("s_adj", "NSA"), ("sinceTimePeriod", _since()), ("format", "JSON"), ("lang", "EN")]
+    params = (
+        [("geo", g) for g in geos]
+        + [("nace_r2", n) for n in naces]
+        + [("unit", "I21"), ("s_adj", "NSA"), ("sinceTimePeriod", _since()), ("format", "JSON"), ("lang", "EN")]
+    )
     try:
         key = hashlib.sha1(repr(params).encode()).hexdigest()[:8]
         text = _get(EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_sectors_{_since()}_{key}.json", refresh)
@@ -156,8 +186,14 @@ def sector_indices(countries: list[str], refresh: bool = False, offline: bool = 
     if df.empty:
         return pd.DataFrame(columns=cols)
     iso = df["geo"].map(lambda g: to_iso.get(g, g))
-    out = pd.DataFrame({"period": df["time"].map(_month), "index_id": iso + "/" + df["nace_r2"],
-                        "value": df["value"], "source": "eurostat:sts_inpr_m"})
+    out = pd.DataFrame(
+        {
+            "period": df["time"].map(_month),
+            "index_id": iso + "/" + df["nace_r2"],
+            "value": df["value"],
+            "source": "eurostat:sts_inpr_m",
+        }
+    )
     return out.sort_values(["index_id", "period"]).reset_index(drop=True)
 
 
@@ -166,8 +202,14 @@ def hs6_totals(flows: pd.DataFrame) -> pd.DataFrame:
     if flows.empty:
         return pd.DataFrame(columns=["period", "index_id", "value", "source"])
     tot = flows.groupby(["hs6", "period"], as_index=False)["qty_t"].sum()
-    return pd.DataFrame({"period": tot["period"], "index_id": "COMEXT/" + tot["hs6"].astype(str),
-                         "value": tot["qty_t"].astype(float), "source": "comext:DS-045409 (all partners)"})
+    return pd.DataFrame(
+        {
+            "period": tot["period"],
+            "index_id": "COMEXT/" + tot["hs6"].astype(str),
+            "value": tot["qty_t"].astype(float),
+            "source": "comext:DS-045409 (all partners)",
+        }
+    )
 
 
 # --------------------------------------------------------------------------- trade flows
@@ -177,24 +219,41 @@ def trade_flows(hs6_codes: list[str], refresh: bool = False, offline: bool = Fal
     for hs6 in hs6_codes:
         df = None
         if not offline:
-            params = [("reporter", "FR"), ("product", hs6), ("flow", "1"), ("indicators", "QUANTITY_IN_100KG"),
-                      ("indicators", "VALUE_IN_EUROS"), ("freq", "M"), ("sinceTimePeriod", _since()),
-                      ("format", "JSON")]
+            params = [
+                ("reporter", "FR"),
+                ("product", hs6),
+                ("flow", "1"),
+                ("indicators", "QUANTITY_IN_100KG"),
+                ("indicators", "VALUE_IN_EUROS"),
+                ("freq", "M"),
+                ("sinceTimePeriod", _since()),
+                ("format", "JSON"),
+            ]
             try:
                 text = _get(COMEXT, params, RAW_DIR / "eurostat" / f"comext_FR_{hs6}_{_since()}.json", refresh)
                 raw = jsonstat_frame(json.loads(text))
-                wide = raw.pivot_table(index=["time", "partner"], columns="indicators", values="value",
-                                       aggfunc="sum").reset_index()
-                df = pd.DataFrame({"period": wide["time"].map(_month), "hs6": hs6, "partner": wide["partner"],
-                                   "qty_t": wide.get("QUANTITY_IN_100KG", np.nan) / 10.0,
-                                   "value_eur": wide.get("VALUE_IN_EUROS", np.nan)})
+                wide = raw.pivot_table(
+                    index=["time", "partner"], columns="indicators", values="value", aggfunc="sum"
+                ).reset_index()
+                df = pd.DataFrame(
+                    {
+                        "period": wide["time"].map(_month),
+                        "hs6": hs6,
+                        "partner": wide["partner"],
+                        "qty_t": wide.get("QUANTITY_IN_100KG", np.nan) / 10.0,
+                        "value_eur": wide.get("VALUE_IN_EUROS", np.nan),
+                    }
+                )
             except Exception as e:  # noqa: BLE001
                 NOTES.append(f"Comext API unavailable for {hs6} ({type(e).__name__}); CSV snapshot used")
         if df is None:
             df = _trade_from_csv(hs6)
         frames.append(df)
-    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
-        columns=["period", "hs6", "partner", "qty_t", "value_eur"])
+    out = (
+        pd.concat(frames, ignore_index=True)
+        if frames
+        else pd.DataFrame(columns=["period", "hs6", "partner", "qty_t", "value_eur"])
+    )
     out = out[out["partner"].str.fullmatch(r"[A-Z]{2}") & (out["partner"] != "FR")]
     return out.reset_index(drop=True)
 
@@ -204,8 +263,15 @@ def _trade_from_csv(hs6: str) -> pd.DataFrame:
     parts = csv["series_id"].str.split("/", expand=True)
     csv = csv[parts[1] == hs6]
     parts = parts[parts[1] == hs6]
-    return pd.DataFrame({"period": pd.to_datetime(csv["ts"]).dt.date, "hs6": hs6, "partner": parts[2],
-                         "qty_t": csv["value"].astype(float), "value_eur": np.nan})
+    return pd.DataFrame(
+        {
+            "period": pd.to_datetime(csv["ts"]).dt.date,
+            "hs6": hs6,
+            "partner": parts[2],
+            "qty_t": csv["value"].astype(float),
+            "value_eur": np.nan,
+        }
+    )
 
 
 def comext_cutoff(flows: pd.DataFrame) -> date | None:
@@ -214,8 +280,11 @@ def comext_cutoff(flows: pd.DataFrame) -> date | None:
     if flows.empty:
         return None
     tot = flows.groupby("period")["qty_t"].sum().sort_index()
-    ok = [p for i, p in enumerate(tot.index)
-          if i < 12 or tot.iloc[i] >= COMEXT_COMPLETE_SHARE * float(np.median(tot.iloc[i - 12:i]))]
+    ok = [
+        p
+        for i, p in enumerate(tot.index)
+        if i < 12 or tot.iloc[i] >= COMEXT_COMPLETE_SHARE * float(np.median(tot.iloc[i - 12 : i]))
+    ]
     return max(ok) if ok else None
 
 
@@ -299,11 +368,20 @@ def select_suppliers(flows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     win = flows[(flows["period"] >= config.REFERENCE_WINDOW_START) & (flows["period"] < config.HOLDOUT_DECISION)]
     for m in refdata.materials():
         if not m.hs6:
-            sup_rows.append({"supplier_id": refdata.supplier_id(m.material_id, "FR"),
-                             "name": f"{m.name} — France (synthetic supplier, no public flow)",
-                             "material_id": m.material_id, "country": "FR", "city": "France",
-                             "lat": config.SITES[0].lat, "lon": config.SITES[0].lon,
-                             "nominal_lead_days": 7, "min_order": m.min_order, "source": "synthetic"})
+            sup_rows.append(
+                {
+                    "supplier_id": refdata.supplier_id(m.material_id, "FR"),
+                    "name": f"{m.name} — France (synthetic supplier, no public flow)",
+                    "material_id": m.material_id,
+                    "country": "FR",
+                    "city": "France",
+                    "lat": config.SITES[0].lat,
+                    "lon": config.SITES[0].lon,
+                    "nominal_lead_days": 7,
+                    "min_order": m.min_order,
+                    "source": "synthetic",
+                }
+            )
             continue
         tot = win[win["hs6"] == m.hs6].groupby("partner")["qty_t"].sum()
         if tot.sum() <= 0:
@@ -318,30 +396,48 @@ def select_suppliers(flows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
             c = countries[iso]
             lead = synthetic_lead_days(c["lat"], c["lon"])
             sid = refdata.supplier_id(m.material_id, iso)
-            sup_rows.append({"supplier_id": sid, "name": f"{m.name} — {c['name']} (import flow)",
-                             "material_id": m.material_id, "country": iso, "city": c["name"], "lat": c["lat"],
-                             "lon": c["lon"], "nominal_lead_days": lead,
-                             "min_order": m.min_order * (2 if lead > 21 else 1), "source": "comext"})
+            sup_rows.append(
+                {
+                    "supplier_id": sid,
+                    "name": f"{m.name} — {c['name']} (import flow)",
+                    "material_id": m.material_id,
+                    "country": iso,
+                    "city": c["name"],
+                    "lat": c["lat"],
+                    "lon": c["lon"],
+                    "nominal_lead_days": lead,
+                    "min_order": m.min_order * (2 if lead > 21 else 1),
+                    "source": "comext",
+                }
+            )
             f = flows[(flows["hs6"] == m.hs6) & (flows["partner"] == iso)]
             flow_frames.append(f.assign(supplier_id=sid, material_id=m.material_id))
     sup = pd.DataFrame(sup_rows, columns=refdata.SUPPLIER_COLUMNS).astype({"nominal_lead_days": "uint16"})
-    fl = pd.concat(flow_frames, ignore_index=True) if flow_frames else pd.DataFrame(
-        columns=["period", "hs6", "partner", "qty_t", "value_eur", "supplier_id", "material_id"])
+    fl = (
+        pd.concat(flow_frames, ignore_index=True)
+        if flow_frames
+        else pd.DataFrame(columns=["period", "hs6", "partner", "qty_t", "value_eur", "supplier_id", "material_id"])
+    )
     return sup, fl
 
 
 def complete_flows(flows: pd.DataFrame, cutoff: date | None) -> pd.DataFrame:
     """One row per supplier and period up to `cutoff` (missing month = no trade = 0 t), unit price."""
     if flows.empty or cutoff is None:
-        return pd.DataFrame(columns=["period", "supplier_id", "material_id", "hs6", "partner", "qty_t",
-                                     "value_eur", "unit_price"])
+        return pd.DataFrame(
+            columns=["period", "supplier_id", "material_id", "hs6", "partner", "qty_t", "value_eur", "unit_price"]
+        )
     start = min(flows["period"])
     grid = config.periods(start, config.periods_between(start, config.add_periods(cutoff, 1)))
     out = []
     for sid, g in flows.groupby("supplier_id"):
-        g = g.groupby("period").agg(qty_t=("qty_t", "sum"), value_eur=("value_eur", "sum"),
-                                    hs6=("hs6", "first"), partner=("partner", "first"),
-                                    material_id=("material_id", "first"))
+        g = g.groupby("period").agg(
+            qty_t=("qty_t", "sum"),
+            value_eur=("value_eur", "sum"),
+            hs6=("hs6", "first"),
+            partner=("partner", "first"),
+            material_id=("material_id", "first"),
+        )
         has_value = flows.loc[flows["supplier_id"] == sid, "value_eur"].notna().any()
         g = g.reindex(grid)
         g["qty_t"] = g["qty_t"].fillna(0.0)
@@ -380,12 +476,16 @@ def build(refresh: bool = False, offline: bool = False) -> dict:
     suppliers, sel = select_suppliers(raw)
     flows = complete_flows(sel, cutoff)
     sectors = sector_indices(sorted(set(suppliers["country"])), refresh, offline)
-    sectors = sectors[~sectors["index_id"].isin(set(prod["index_id"]))]      # already loaded
+    sectors = sectors[~sectors["index_id"].isin(set(prod["index_id"]))]  # already loaded
     cal_end = config.add_periods(config.LIVE_DECISION, config.HORIZON + 12)
-    return {**dimension_frames(), "suppliers": suppliers, "supply_flows": flows,
-            "real_indices": pd.concat([prod, fred, sectors, hs6_totals(raw)], ignore_index=True),
-            "period_features": calendar_features(config.DATA_START, cal_end),
-            "_comext_cutoff": cutoff}
+    return {
+        **dimension_frames(),
+        "suppliers": suppliers,
+        "supply_flows": flows,
+        "real_indices": pd.concat([prod, fred, sectors, hs6_totals(raw)], ignore_index=True),
+        "period_features": calendar_features(config.DATA_START, cal_end),
+        "_comext_cutoff": cutoff,
+    }
 
 
 def write(tables: dict, database: str, reset: bool = False) -> None:
@@ -393,7 +493,7 @@ def write(tables: dict, database: str, reset: bool = False) -> None:
     if reset:
         c.command(f"DROP DATABASE IF EXISTS {database}")
     db.init_schema(database)
-    for t in OWNED_TABLES:              # agent outputs (forecasts, experiments, proposals...) are kept
+    for t in OWNED_TABLES:  # agent outputs (forecasts, experiments, proposals...) are kept
         c.command(f"TRUNCATE TABLE IF EXISTS {database}.{t}")
         db.insert_df(t, tables[t], database)
 
@@ -406,13 +506,17 @@ def date_checks(tables: dict) -> list[str]:
     if dem.empty:
         out.append(f"WARNING: no data for the demand anchor {config.DEMAND_INDEX_ID}")
     elif max(dem["period"]) != config.HISTORY_END:
-        out.append(f"WARNING: {config.DEMAND_INDEX_ID} ends {max(dem['period'])} but config.HISTORY_END = "
-                   f"{config.HISTORY_END}: update HISTORY_END / LIVE_DECISION in config.py")
+        out.append(
+            f"WARNING: {config.DEMAND_INDEX_ID} ends {max(dem['period'])} but config.HISTORY_END = "
+            f"{config.HISTORY_END}: update HISTORY_END / LIVE_DECISION in config.py"
+        )
     cut = tables["_comext_cutoff"]
     last_test = config.add_periods(max(config.TEST_DECISIONS), config.HORIZON - 1)
     if cut is None or cut < last_test:
-        out.append(f"WARNING: imports end {cut}, the last test window ends {last_test}: move TEST_DECISIONS "
-                   "and VALIDATION_DECISIONS back in config.py")
+        out.append(
+            f"WARNING: imports end {cut}, the last test window ends {last_test}: move TEST_DECISIONS "
+            "and VALIDATION_DECISIONS back in config.py"
+        )
     expected = config.add_periods(config.LIVE_DECISION, -1 - config.PUBLICATION_LAG["comext"])
     if cut is not None and cut != expected:
         out.append(f"note: imports end {cut}; with the Comext publication lag the live run expects {expected}")
@@ -427,17 +531,22 @@ def summary(tables: dict, database: str) -> str:
         lines.append(f"  {t:<16} {len(df):>7} rows{rng}")
     ri = tables["real_indices"]
     per_flow = ri["index_id"].str.startswith("COMEXT/") | ~ri["index_id"].isin(
-        set(config.PRODUCTION_SERIES) | {f"FRED/{x}" for x in config.FRED_SERIES})
+        set(config.PRODUCTION_SERIES) | {f"FRED/{x}" for x in config.FRED_SERIES}
+    )
     for idx, g in ri[~per_flow].groupby("index_id"):
         lines.append(f"  index {idx:<18} last {max(g['period'])}")
     sec = ri[per_flow & ~ri["index_id"].str.startswith("COMEXT/")]
     hs = ri[ri["index_id"].str.startswith("COMEXT/")]
-    lines.append(f"  sector indices (country x NACE): {sec['index_id'].nunique()} series for "
-                 f"{sec['index_id'].str.split('/').str[0].nunique()} countries; "
-                 f"HS6 import totals: {hs['index_id'].nunique()} series")
+    lines.append(
+        f"  sector indices (country x NACE): {sec['index_id'].nunique()} series for "
+        f"{sec['index_id'].str.split('/').str[0].nunique()} countries; "
+        f"HS6 import totals: {hs['index_id'].nunique()} series"
+    )
     sup = tables["suppliers"]
-    lines.append(f"  suppliers: {len(sup)} for {sup['material_id'].nunique()} materials "
-                 f"(imports published through {tables['_comext_cutoff']})")
+    lines.append(
+        f"  suppliers: {len(sup)} for {sup['material_id'].nunique()} materials "
+        f"(imports published through {tables['_comext_cutoff']})"
+    )
     lines += [f"  {x}" for x in date_checks(tables)] + [f"  note: {n}" for n in NOTES]
     return "\n".join(lines)
 
@@ -446,8 +555,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(argv or [])
     if argv and argv[0] == "load-eurostat":
         argv = argv[1:]
-    p = argparse.ArgumentParser(prog="bp load-eurostat", description="Load the real public data (Eurostat, FRED) "
-                                "and the master data")
+    p = argparse.ArgumentParser(
+        prog="bp load-eurostat", description="Load the real public data (Eurostat, FRED) and the master data"
+    )
     p.add_argument("--refresh", action="store_true", help="re-download instead of using the cache")
     p.add_argument("--offline", action="store_true", help="read the CSV snapshots in datasets/eurostat/ only")
     p.add_argument("--reset", action="store_true", help="drop and recreate the database (agent outputs too)")

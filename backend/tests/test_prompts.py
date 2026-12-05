@@ -11,7 +11,8 @@ from biscuitpilot.tuner.run import PROMPT as TUNER_PROMPT
 from biscuitpilot.tuner.run import build_prompt
 
 EXPECTED_EVENT_HINTS = re.compile(
-    r"frost|turkey|türkiye|black sea|hazelnut|harvest 2025|shortage of|strike|cocoa|ukraine|war\b", re.I)
+    r"frost|turkey|türkiye|black sea|hazelnut|harvest 2025|shortage of|strike|cocoa|ukraine|war\b", re.I
+)
 COMPANY_HINTS = re.compile(r"biscuiterie|quimper|bretagne|brittany|breton", re.I)
 FRENCH = re.compile(r"[éèàùç]|\b(les|des|une|pour|avec)\b", re.I)
 
@@ -29,7 +30,7 @@ def test_rendered_prompts_never_contain_company_name():
     assert name not in build_task("harvests")
     assert name not in build_prompt("demand", 15, 0.003)
     assert name not in context.render_profile()
-    assert name == context.trace_metadata()["ctx_company_name"]   # ...it is metadata instead
+    assert name == context.trace_metadata()["ctx_company_name"]  # ...it is metadata instead
 
 
 def test_profile_is_injected_from_config():

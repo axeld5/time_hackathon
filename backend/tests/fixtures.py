@@ -33,17 +33,35 @@ from biscuitpilot import config, db, refdata  # noqa: E402
 from biscuitpilot.ingest import eurostat as publicdata  # noqa: E402
 from biscuitpilot.simulate import company  # noqa: E402
 
-START = config.HISTORY_START      # the whole model context
-FLOW_END = date(2026, 8, 1)          # last published import month (as in the real data)
+START = config.HISTORY_START  # the whole model context
+FLOW_END = date(2026, 8, 1)  # last published import month (as in the real data)
 PARTNERS = {"DE": 1.0, "IT": 0.6, "TR": 0.8}
 FROST = (date(2025, 9, 1), date(2026, 6, 1), date(2025, 4, 14))
-PORT_STRIKE = (date(2026, 4, 1), date(2026, 5, 1), date(2026, 4, 1))       # announced after the holdout
-STALE_END = date(2023, 12, 1)        # DE/C1061 stops publishing here
+PORT_STRIKE = (date(2026, 4, 1), date(2026, 5, 1), date(2026, 4, 1))  # announced after the holdout
+STALE_END = date(2023, 12, 1)  # DE/C1061 stops publishing here
 
-TABLES = ["sites", "channels", "materials", "items", "bom", "suppliers", "real_indices", "supply_flows",
-          "period_features", "sales", "material_stock", "open_orders", "external_signals",
-          "forecast_experiments", "frozen_configs", "forecasts", "backtests", "procurement_proposals",
-          "approvals", "purchase_orders"]
+TABLES = [
+    "sites",
+    "channels",
+    "materials",
+    "items",
+    "bom",
+    "suppliers",
+    "real_indices",
+    "supply_flows",
+    "period_features",
+    "sales",
+    "material_stock",
+    "open_orders",
+    "external_signals",
+    "forecast_experiments",
+    "frozen_configs",
+    "forecasts",
+    "backtests",
+    "procurement_proposals",
+    "approvals",
+    "purchase_orders",
+]
 
 
 def _months(start: date, end: date) -> list[date]:
@@ -56,21 +74,35 @@ def indices(rng: np.random.Generator) -> pd.DataFrame:
     t = np.arange(len(ms)) / 12
     season = 1 + 0.06 * np.sin((m - 3) / 12 * 2 * np.pi) - 0.12 * (m == 8) - 0.05 * (m == 12)
     biscuit = 95 * season * (1 + 0.01 * t) * rng.lognormal(0, 0.02, len(ms))
-    series = {"FR/C1072": biscuit, "FR/C107": biscuit * 1.02 + rng.normal(0, 1.5, len(ms)),
-              "DE/C1072": 100 * season * rng.lognormal(0, 0.03, len(ms)),
-              "FRED/PCOCOUSDM": 2500 + np.minimum(np.maximum(t - 3.5, 0) * 6000, 7000) + rng.normal(0, 150, len(ms))}
+    series = {
+        "FR/C1072": biscuit,
+        "FR/C107": biscuit * 1.02 + rng.normal(0, 1.5, len(ms)),
+        "DE/C1072": 100 * season * rng.lognormal(0, 0.03, len(ms)),
+        "FRED/PCOCOUSDM": 2500 + np.minimum(np.maximum(t - 3.5, 0) * 6000, 7000) + rng.normal(0, 150, len(ms)),
+    }
     # sector indices matched to the flows (materials.csv `nace`): dairy C1051 / grain milling C1061 in
     # France; Germany publishes only the dairy parent C105 and a grain-mill C1061 that stops in 2023 (the
     # forecaster must fall back to DE/C10); nothing for TR/IT (masked).
-    series.update({"FR/C1051": 100 * rng.lognormal(0, 0.03, len(ms)),
-                   "FR/C1061": 100 * season * rng.lognormal(0, 0.03, len(ms)),
-                   "DE/C105": 100 * rng.lognormal(0, 0.03, len(ms)),
-                   "DE/C10": 100 * season * rng.lognormal(0, 0.02, len(ms))})
-    out = pd.concat([pd.DataFrame({"period": ms, "index_id": k, "value": np.round(v, 2), "source": "fixture"})
-                     for k, v in series.items()], ignore_index=True)
+    series.update(
+        {
+            "FR/C1051": 100 * rng.lognormal(0, 0.03, len(ms)),
+            "FR/C1061": 100 * season * rng.lognormal(0, 0.03, len(ms)),
+            "DE/C105": 100 * rng.lognormal(0, 0.03, len(ms)),
+            "DE/C10": 100 * season * rng.lognormal(0, 0.02, len(ms)),
+        }
+    )
+    out = pd.concat(
+        [
+            pd.DataFrame({"period": ms, "index_id": k, "value": np.round(v, 2), "source": "fixture"})
+            for k, v in series.items()
+        ],
+        ignore_index=True,
+    )
     stale = [p for p in ms if p <= STALE_END]
-    return pd.concat([out, pd.DataFrame({"period": stale, "index_id": "DE/C1061", "value": 100.0,
-                                         "source": "fixture"})], ignore_index=True)
+    return pd.concat(
+        [out, pd.DataFrame({"period": stale, "index_id": "DE/C1061", "value": 100.0, "source": "fixture"})],
+        ignore_index=True,
+    )
 
 
 def flows(rng: np.random.Generator) -> pd.DataFrame:
@@ -84,22 +116,51 @@ def flows(rng: np.random.Generator) -> pd.DataFrame:
             p = price * (1 + 0.05 * (iso == "IT")) * np.exp(np.cumsum(rng.normal(0.002, 0.01, len(ms))))
             if hs6 == "080222" and iso == "TR":
                 qty, p = qty * (1 - 0.55 * frost), p * (1 + 0.5 * frost)
-            rows.append(pd.DataFrame({"period": ms, "hs6": hs6, "partner": iso, "qty_t": qty.round(3),
-                                      "value_eur": (qty * 1000 * p).round(0)}))
+            rows.append(
+                pd.DataFrame(
+                    {
+                        "period": ms,
+                        "hs6": hs6,
+                        "partner": iso,
+                        "qty_t": qty.round(3),
+                        "value_eur": (qty * 1000 * p).round(0),
+                    }
+                )
+            )
     return pd.concat(rows, ignore_index=True)
 
 
 def signals() -> pd.DataFrame:
-    return pd.DataFrame([
-        {"signal_id": "hazelnut_frost_2025", "name": "hazelnut_frost", "kind": "supply_shock",
-         "start_period": FROST[0], "end_period": FROST[1], "value": 1.0, "scope": "hazelnuts",
-         "announced_on": FROST[2], "source_url": "https://example.org/frost", "discovered_by": "fixture",
-         "description": "Spring frost on hazelnut orchards (fixture)"},
-        {"signal_id": "port_strike_2026", "name": "port_strike", "kind": "logistics",
-         "start_period": PORT_STRIKE[0], "end_period": PORT_STRIKE[1], "value": 1.0, "scope": "all",
-         "announced_on": PORT_STRIKE[2], "source_url": "https://example.org/strike", "discovered_by": "fixture",
-         "description": "Port strike (fixture, announced after the holdout decision)"},
-    ])
+    return pd.DataFrame(
+        [
+            {
+                "signal_id": "hazelnut_frost_2025",
+                "name": "hazelnut_frost",
+                "kind": "supply_shock",
+                "start_period": FROST[0],
+                "end_period": FROST[1],
+                "value": 1.0,
+                "scope": "hazelnuts",
+                "announced_on": FROST[2],
+                "source_url": "https://example.org/frost",
+                "discovered_by": "fixture",
+                "description": "Spring frost on hazelnut orchards (fixture)",
+            },
+            {
+                "signal_id": "port_strike_2026",
+                "name": "port_strike",
+                "kind": "logistics",
+                "start_period": PORT_STRIKE[0],
+                "end_period": PORT_STRIKE[1],
+                "value": 1.0,
+                "scope": "all",
+                "announced_on": PORT_STRIKE[2],
+                "source_url": "https://example.org/strike",
+                "discovered_by": "fixture",
+                "description": "Port strike (fixture, announced after the holdout decision)",
+            },
+        ]
+    )
 
 
 def build(seed: int = config.SEED) -> dict[str, pd.DataFrame]:
@@ -108,14 +169,19 @@ def build(seed: int = config.SEED) -> dict[str, pd.DataFrame]:
     raw = flows(rng)
     ri = pd.concat([ri, publicdata.hs6_totals(raw)], ignore_index=True)
     sup, sel = publicdata.select_suppliers(raw)
-    tables = {**publicdata.dimension_frames(), "suppliers": sup, "real_indices": ri,
-              "supply_flows": publicdata.complete_flows(sel, FLOW_END),
-              "period_features": publicdata.calendar_features(START, config.add_periods(config.LIVE_DECISION, 18)),
-              "external_signals": signals()}
+    tables = {
+        **publicdata.dimension_frames(),
+        "suppliers": sup,
+        "real_indices": ri,
+        "supply_flows": publicdata.complete_flows(sel, FLOW_END),
+        "period_features": publicdata.calendar_features(START, config.add_periods(config.LIVE_DECISION, 18)),
+        "external_signals": signals(),
+    }
     fr = ri[ri["index_id"] == config.DEMAND_INDEX_ID]
     demand = company.company_demand(pd.Series(fr["value"].values, index=fr["period"].values))
-    suppliers = [refdata.Supplier(**{**r, "nominal_lead_days": int(r["nominal_lead_days"])})
-                 for r in sup.to_dict("records")]
+    suppliers = [
+        refdata.Supplier(**{**r, "nominal_lead_days": int(r["nominal_lead_days"])}) for r in sup.to_dict("records")
+    ]
     stock, orders = company.stock_and_orders(company.average_need(demand), suppliers)
     return {**tables, "sales": company.sales_frame(demand), "material_stock": stock, "open_orders": orders}
 

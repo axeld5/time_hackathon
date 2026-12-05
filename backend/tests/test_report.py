@@ -11,8 +11,20 @@ def test_report_lists_studied_and_retained_variables(loaded_db, tmp_path, capsys
     monkeypatch.delenv("BP_METRIC", raising=False)
     for vars_ in ("", "matched_sector_fr", "own_unit_price"):
         assert cli.main(["experiment", "--target", "volume", "--vars", vars_, "--note", "report test"]) == 0
-    assert cli.main(["freeze", "--target", "volume", "--vars", "matched_sector_fr",
-                     "--why", "kept: matched_sector_fr; dropped: own_unit_price"]) == 0
+    assert (
+        cli.main(
+            [
+                "freeze",
+                "--target",
+                "volume",
+                "--vars",
+                "matched_sector_fr",
+                "--why",
+                "kept: matched_sector_fr; dropped: own_unit_price",
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()
     path = report.write(tmp_path)
     md = path.read_text()
@@ -28,9 +40,9 @@ def test_report_lists_studied_and_retained_variables(loaded_db, tmp_path, capsys
     assert vol.loc["matched_sector_fr", "n_experiments"] >= 1
     assert pd.notna(vol.loc["matched_sector_fr", "best_delta_mase"])
     assert vol.loc["matched_sector_fr", "frozen_metric"] == "mase"
-    assert {"frozen_config_trace", "tuner_run_trace"} <= set(df.columns)     # empty: tracing is off in tests
+    assert {"frozen_config_trace", "tuner_run_trace"} <= set(df.columns)  # empty: tracing is off in tests
     price = df[df["target"] == "price"].set_index("name")
-    assert "hazelnut_frost" in price.index                       # discovered signal listed
+    assert "hazelnut_frost" in price.index  # discovered signal listed
     assert set(df.columns) >= {"best_delta_wape", "best_delta_wql", "best_delta_mase", "description", "source"}
 
 
@@ -39,9 +51,23 @@ def test_report_includes_backtest_windows(loaded_db, tmp_path):
 
     from biscuitpilot import db
 
-    rows = [{"run_id": f"bt-report-{d}", "target": "price", "method": m, "decision_period": d, "wape": 0.2,
-             "bias": 0.0, "coverage": 0.8, "wql": 0.15, "mase": 0.9, "vars": [], "created_at": datetime(2001, 1, 1)}
-            for d in (config.HOLDOUT_DECISION, date(2024, 3, 1)) for m in ("seasonal_naive", "timestral_vibe")]
+    rows = [
+        {
+            "run_id": f"bt-report-{d}",
+            "target": "price",
+            "method": m,
+            "decision_period": d,
+            "wape": 0.2,
+            "bias": 0.0,
+            "coverage": 0.8,
+            "wql": 0.15,
+            "mase": 0.9,
+            "vars": [],
+            "created_at": datetime(2001, 1, 1),
+        }
+        for d in (config.HOLDOUT_DECISION, date(2024, 3, 1))
+        for m in ("seasonal_naive", "timestral_vibe")
+    ]
     rows = [{**r, "history_start": config.HISTORY_START} for r in rows]
     db.insert_df("backtests", pd.DataFrame(rows))
     path = report.write(tmp_path, ["price", "demand"])
@@ -66,10 +92,26 @@ def test_previous_context_is_kept_as_previous_run(loaded_db, tmp_path, monkeypat
 
     old = date(2023, 1, 1)
     assert old != config.HISTORY_START
-    exps = [{"run_id": f"exp-old-{v}", "ts": datetime(2001, 1, 1), "target": "price", "fold": f, "vars": vs,
-             "wape": w, "bias": 0.0, "coverage": 0.8, "note": "old", "agent": "vibe", "langfuse_trace_id": "",
-             "wql": w, "mase": w * 4, "history_start": old}
-            for v, vs, w in (("base", [], 0.5), ("cocoa", ["cocoa_price"], 0.4)) for f in config.VALIDATION_DECISIONS]
+    exps = [
+        {
+            "run_id": f"exp-old-{v}",
+            "ts": datetime(2001, 1, 1),
+            "target": "price",
+            "fold": f,
+            "vars": vs,
+            "wape": w,
+            "bias": 0.0,
+            "coverage": 0.8,
+            "note": "old",
+            "agent": "vibe",
+            "langfuse_trace_id": "",
+            "wql": w,
+            "mase": w * 4,
+            "history_start": old,
+        }
+        for v, vs, w in (("base", [], 0.5), ("cocoa", ["cocoa_price"], 0.4))
+        for f in config.VALIDATION_DECISIONS
+    ]
     db.insert_df("forecast_experiments", pd.DataFrame(exps))
     assert all(r["run_id"] not in ("exp-old-base", "exp-old-cocoa") for r in cli.runs("price"))
     assert {r["run_id"] for r in cli.runs("price", old)} == {"exp-old-base", "exp-old-cocoa"}

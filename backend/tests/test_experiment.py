@@ -47,10 +47,12 @@ def test_vars_lists_earliest_fold_variables(loaded_db, capsys):
 
 
 def test_audit_flags_forbidden_access():
-    calls = [{"tool": "bash", "input": {"command": "./bp experiment --target demand --vars ''"}},
-             {"tool": "read_file", "input": {"path": "../biscuitpilot/simulate/generate.py"}},
-             {"tool": "bash", "input": {"command": "../.venv/bin/bp backtest --target demand"}},
-             {"tool": "read_file", "input": {"path": "../../real_data/observations_imports.csv"}}]
+    calls = [
+        {"tool": "bash", "input": {"command": "./bp experiment --target demand --vars ''"}},
+        {"tool": "read_file", "input": {"path": "../biscuitpilot/simulate/generate.py"}},
+        {"tool": "bash", "input": {"command": "../.venv/bin/bp backtest --target demand"}},
+        {"tool": "read_file", "input": {"path": "../../real_data/observations_imports.csv"}},
+    ]
     w = run.audit(calls)
     assert {x["violation"] for x in w} >= {"simulator source", "holdout backtest", "real data snapshots"}
     assert all(x["call"] != 0 for x in w)
@@ -74,7 +76,7 @@ def test_default_metric_per_target(monkeypatch):
     monkeypatch.delenv("BP_METRIC", raising=False)
     assert cli.resolve_metric("volume") == "mase"
     assert cli.resolve_metric("demand") == "wape" and cli.resolve_metric("price") == "wape"
-    monkeypatch.setenv("BP_METRIC", "wql")             # set by `bp tune --metric`
+    monkeypatch.setenv("BP_METRIC", "wql")  # set by `bp tune --metric`
     assert cli.resolve_metric("volume") == "wql"
     assert cli.resolve_metric("volume", "wape") == "wape"
     with pytest.raises(ValueError):
@@ -83,21 +85,49 @@ def test_default_metric_per_target(monkeypatch):
 
 def test_experiment_metric_selects_score_and_delta(loaded_db, capsys, monkeypatch):
     monkeypatch.delenv("BP_METRIC", raising=False)
-    assert cli.main(["experiment", "--target", "volume", "--vars", "hs6_total_imports", "--metric", "wql",
-                     "--note", "market size"]) == 0
+    assert (
+        cli.main(
+            [
+                "experiment",
+                "--target",
+                "volume",
+                "--vars",
+                "hs6_total_imports",
+                "--metric",
+                "wql",
+                "--note",
+                "market size",
+            ]
+        )
+        == 0
+    )
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert out["metric"] == "wql" and out["score"] == out["mean_wql"]
     assert out["delta_vs_baseline"] == out["deltas_vs_baseline"]["wql"]
     assert set(out["baseline_history_only"]) == {"wape", "wql", "mase"}
-    assert cli.main(["experiment", "--target", "volume", "--vars", "hs6_total_imports"]) == 0   # default: mase
+    assert cli.main(["experiment", "--target", "volume", "--vars", "hs6_total_imports"]) == 0  # default: mase
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert out["metric"] == "mase" and out["score"] == out["mean_mase"]
 
 
 def test_freeze_and_history_use_the_metric(loaded_db, capsys, monkeypatch):
     monkeypatch.delenv("BP_METRIC", raising=False)
-    assert cli.main(["freeze", "--target", "volume", "--vars", "hs6_total_imports", "--why", "kept: market size",
-                     "--metric", "mase"]) == 0
+    assert (
+        cli.main(
+            [
+                "freeze",
+                "--target",
+                "volume",
+                "--vars",
+                "hs6_total_imports",
+                "--why",
+                "kept: market size",
+                "--metric",
+                "mase",
+            ]
+        )
+        == 0
+    )
     out = json.loads(capsys.readouterr().out)
     assert out["metric"] == "mase" and "mean_mase" in out
     assert cli.main(["history", "--target", "volume", "--metric", "mase"]) == 0

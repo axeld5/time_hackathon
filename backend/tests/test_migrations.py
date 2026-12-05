@@ -36,7 +36,8 @@ def test_new_migration_is_applied_once(c, tmp_path):
         shutil.copy(f, tmp_path / f.name)
     db.migrate("bp_test_mig_new", c, directory=tmp_path)
     (tmp_path / "9999_extra.sql").write_text(
-        "ALTER TABLE {DB}.sites ADD COLUMN IF NOT EXISTS extra String DEFAULT '';\n")
+        "ALTER TABLE {DB}.sites ADD COLUMN IF NOT EXISTS extra String DEFAULT '';\n"
+    )
     assert db.migrate("bp_test_mig_new", c, directory=tmp_path) == ["9999_extra"]
     assert db.migrate("bp_test_mig_new", c, directory=tmp_path) == []
     assert db.schema_version("bp_test_mig_new", c) == 9999

@@ -35,7 +35,7 @@ import pandas as pd
 from . import config
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
-STORAGE = os.environ.get("BP_STORAGE", "local")   # 'local' (chDB) | 'cloud' (ClickHouse Cloud)
+STORAGE = os.environ.get("BP_STORAGE", "local")  # 'local' (chDB) | 'cloud' (ClickHouse Cloud)
 if STORAGE not in ("local", "cloud"):
     raise RuntimeError(f"BP_STORAGE must be 'local' or 'cloud', not {STORAGE!r}")
 CHDB_PATH = Path(os.environ.get("BP_CHDB_PATH", config.DATA_DIR / "chdb"))
@@ -136,7 +136,7 @@ def cloud_client():
         username=os.environ.get("CLICKHOUSE_USER", "default"),
         password=os.environ["CLICKHOUSE_PASSWORD"],
         secure=True,
-        connect_timeout=90,        # ClickHouse Cloud services idle out; waking takes ~30-60 s
+        connect_timeout=90,  # ClickHouse Cloud services idle out; waking takes ~30-60 s
         send_receive_timeout=600,
     )
 
@@ -199,17 +199,29 @@ def migrate(database: str | None = None, c=None, directory: Path | None = None) 
     done = {int(r.version): r.checksum for r in applied_migrations(db, c).itertuples()}
     changed = [m.name for m in files if m.version in done and done[m.version] != m.checksum]
     if changed:
-        raise MigrationError(f"applied migrations were edited: {', '.join(changed)}. "
-                             "Never edit an applied migration: add a new numbered file.")
+        raise MigrationError(
+            f"applied migrations were edited: {', '.join(changed)}. "
+            "Never edit an applied migration: add a new numbered file."
+        )
     applied = []
     for m in files:
         if m.version in done:
             continue
         for stmt in _statements(m.sql.replace("{DB}", db)):
             c.command(stmt)
-        c.insert_df(f"{db}.schema_migrations", pd.DataFrame([{
-            "version": m.version, "name": m.name, "checksum": m.checksum,
-            "applied_at": datetime.now(timezone.utc)}]))
+        c.insert_df(
+            f"{db}.schema_migrations",
+            pd.DataFrame(
+                [
+                    {
+                        "version": m.version,
+                        "name": m.name,
+                        "checksum": m.checksum,
+                        "applied_at": datetime.now(timezone.utc),
+                    }
+                ]
+            ),
+        )
         applied.append(m.name)
     return applied
 
@@ -236,7 +248,9 @@ def tables(database: str | None = None, c=None) -> list[str]:
     db = database or config.DATABASE
     df = (c or client()).query_df(
         "SELECT name FROM system.tables WHERE database = {db:String} AND name != 'schema_migrations' "
-        "AND NOT endsWith(name, '__staging') ORDER BY name", parameters={"db": db})
+        "AND NOT endsWith(name, '__staging') ORDER BY name",
+        parameters={"db": db},
+    )
     return [str(n) for n in df["name"]] if len(df) else []
 
 
@@ -245,7 +259,9 @@ def schema_dump(database: str | None = None, c=None) -> str:
     db = database or config.DATABASE
     df = (c or client()).query_df(
         "SELECT name, formatQuery(create_table_query) AS q FROM system.tables "
-        "WHERE database = {db:String} ORDER BY name", parameters={"db": db})
+        "WHERE database = {db:String} ORDER BY name",
+        parameters={"db": db},
+    )
     parts = []
     for q in df["q"]:
         q = str(q).replace(f"CREATE TABLE {db}.", "CREATE TABLE ")

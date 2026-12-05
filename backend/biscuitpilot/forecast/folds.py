@@ -46,10 +46,12 @@ def assert_tuning_allowed(decision, horizon: int = config.HORIZON) -> date:
     if hit:
         raise HoldoutAccessError(
             f"decision {d} + {horizon} {config.PERIOD_NAME}s overlaps the test window(s) {hit}; "
-            "tuning may only use the validation folds")
+            "tuning may only use the validation folds"
+        )
     if d not in config.VALIDATION_DECISIONS:
         raise HoldoutAccessError(
-            f"decision {d} is not a validation fold {[str(x) for x in config.VALIDATION_DECISIONS]}")
+            f"decision {d} is not a validation fold {[str(x) for x in config.VALIDATION_DECISIONS]}"
+        )
     return d
 
 
@@ -63,8 +65,10 @@ def earliest_fold() -> date:
 
 
 def fold_windows(horizon: int = config.HORIZON) -> list[dict]:
-    return [{"fold": str(d), "first_period": str(d), "last_period": str(last_forecast_period(d, horizon))}
-            for d in validation_folds(horizon)]
+    return [
+        {"fold": str(d), "first_period": str(d), "last_period": str(last_forecast_period(d, horizon))}
+        for d in validation_folds(horizon)
+    ]
 
 
 class BacktestWindowError(ValueError):
@@ -85,15 +89,20 @@ def assert_backtest_allowed(decision, horizon: int = config.HORIZON, targets=Non
     if d not in config.TEST_DECISIONS:
         hit = [str(f) for f in config.VALIDATION_DECISIONS if _overlaps(d, f, horizon)]
         if hit:
-            raise BacktestWindowError(f"window {d}..{last_forecast_period(d, horizon)} overlaps the validation "
-                                      f"fold(s) {hit} used by the tuner")
+            raise BacktestWindowError(
+                f"window {d}..{last_forecast_period(d, horizon)} overlaps the validation "
+                f"fold(s) {hit} used by the tuner"
+            )
         hit = [str(t) for t in config.TEST_DECISIONS if _overlaps(d, t, horizon)]
         if hit:
-            raise BacktestWindowError(f"window {d}..{last_forecast_period(d, horizon)} overlaps the test "
-                                      f"window(s) {hit}")
+            raise BacktestWindowError(
+                f"window {d}..{last_forecast_period(d, horizon)} overlaps the test window(s) {hit}"
+            )
     for t in targets or config.TARGETS:
         n = config.periods_between(config.HISTORY_START, config.add_periods(d, -config.target_lag(t)))
         if n < config.SEASON_LENGTH:
-            raise BacktestWindowError(f"{t}: only {n} {config.PERIOD_NAME}s of published context before {d} "
-                                      f"(need {config.SEASON_LENGTH} from {config.HISTORY_START})")
+            raise BacktestWindowError(
+                f"{t}: only {n} {config.PERIOD_NAME}s of published context before {d} "
+                f"(need {config.SEASON_LENGTH} from {config.HISTORY_START})"
+            )
     return d

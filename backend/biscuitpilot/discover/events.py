@@ -45,8 +45,12 @@ you read. Only report what you saw on the pages you opened, not from memory. 4 t
 
 def build_task(query: str | None = None, ctx: dict | None = None) -> str:
     """Prompt for the H agent = generic template + injected profile (+ the user's optional focus)."""
-    task = TASK_TEMPLATE.format(start_year=config.HISTORY_START.year, end_year=config.LIVE_DECISION.year,
-                                profile=context.render_profile(ctx), scopes=", ".join(SCOPES))
+    task = TASK_TEMPLATE.format(
+        start_year=config.HISTORY_START.year,
+        end_year=config.LIVE_DECISION.year,
+        profile=context.render_profile(ctx),
+        scopes=", ".join(SCOPES),
+    )
     return task + (f"\nFocus requested by the user: {query}" if query else "")
 
 
@@ -90,12 +94,22 @@ def to_rows(signals: list[Signal]) -> tuple[pd.DataFrame, list[str]]:
             start, end = end, start
         scope = s.scope.strip().lower()
         name = _slug(s.name)
-        rows.append({
-            "signal_id": f"h-{name}-{start.isoformat()}", "name": name, "kind": _slug(s.kind or "event"),
-            "start_period": config.period_of(start), "end_period": config.period_of(end), "value": float(s.value or 1.0),
-            "scope": scope if scope in SCOPES else "all", "announced_on": ann, "source_url": s.source_url,
-            "discovered_by": "h-agent", "description": s.description, "created_at": now,
-        })
+        rows.append(
+            {
+                "signal_id": f"h-{name}-{start.isoformat()}",
+                "name": name,
+                "kind": _slug(s.kind or "event"),
+                "start_period": config.period_of(start),
+                "end_period": config.period_of(end),
+                "value": float(s.value or 1.0),
+                "scope": scope if scope in SCOPES else "all",
+                "announced_on": ann,
+                "source_url": s.source_url,
+                "discovered_by": "h-agent",
+                "description": s.description,
+                "created_at": now,
+            }
+        )
     return pd.DataFrame(rows), skipped
 
 
@@ -114,8 +128,9 @@ def _describe(event) -> tuple[str, str] | None:
     return None
 
 
-def discover(query: str | None = None, max_time_s: float = 300, max_steps: int = 40,
-             dry_run: bool = False, echo: bool = True) -> dict:
+def discover(
+    query: str | None = None, max_time_s: float = 300, max_steps: int = 40, dry_run: bool = False, echo: bool = True
+) -> dict:
     from hai_agents import Client
 
     ctx = context.business_context()
@@ -124,14 +139,22 @@ def discover(query: str | None = None, max_time_s: float = 300, max_steps: int =
     lf = tracing.langfuse()
     sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("discover")
     with tracing.session(sid, "h-agent-discover", tags=["h-agent", AGENT, "discover"]):
-        with lf.start_as_current_observation(as_type="agent", name="h-agent discover", input=task,
-                                             metadata={"agent": AGENT, "max_time_s": max_time_s,
-                                                       **context.trace_metadata(ctx)}) as root:
+        with lf.start_as_current_observation(
+            as_type="agent",
+            name="h-agent discover",
+            input=task,
+            metadata={"agent": AGENT, "max_time_s": max_time_s, **context.trace_metadata(ctx)},
+        ) as root:
             trace_id = lf.get_current_trace_id()
-            client = Client()   # HAI_API_KEY from .env
-            session = client.start_session(agent=AGENT, messages=task, answer_schema=Signals,
-                                           max_steps=max_steps, max_time_s=min(max_time_s, 300),
-                                           idle_timeout_s=None)
+            client = Client()  # HAI_API_KEY from .env
+            session = client.start_session(
+                agent=AGENT,
+                messages=task,
+                answer_schema=Signals,
+                max_steps=max_steps,
+                max_time_s=min(max_time_s, 300),
+                idle_timeout_s=None,
+            )
             log(f"H session {session.id} started with {AGENT}")
             root.update(metadata={"h_session_id": session.id})
             steps = 0
@@ -141,8 +164,9 @@ def discover(query: str | None = None, max_time_s: float = 300, max_steps: int =
                     if line:
                         steps += 1
                         log(f"  [{line[0]}] {line[1][:160]}")
-                        root.start_observation(name=line[0], output=line[1],
-                                               level="ERROR" if line[0] == "error" else "DEFAULT").end()
+                        root.start_observation(
+                            name=line[0], output=line[1], level="ERROR" if line[0] == "error" else "DEFAULT"
+                        ).end()
                 result = session.wait_for_completion()
             finally:
                 status = str(getattr(session.status(), "status", ""))
@@ -151,19 +175,31 @@ def discover(query: str | None = None, max_time_s: float = 300, max_steps: int =
                     log(f"(H session cancelled, was {status})")
             answer = result.answer if isinstance(result.answer, Signals) else None
             if answer is None:
-                out = {"error": str(result.error_code or getattr(result, "error", "") or "no answer"),
-                       "outcome": str(result.outcome)}
+                out = {
+                    "error": str(result.error_code or getattr(result, "error", "") or "no answer"),
+                    "outcome": str(result.outcome),
+                }
                 root.update(output=out, level="ERROR")
             else:
                 df, skipped = to_rows(answer.signals)
                 if not dry_run and len(df):
                     from .. import db
+
                     db.insert_df("external_signals", df)
-                out = {"outcome": str(result.outcome), "steps": steps, "inserted": 0 if dry_run else len(df),
-                       "skipped": skipped,
-                       "signals": [{k: str(v) for k, v in r.items() if k in
-                                    ("name", "scope", "start_period", "end_period", "announced_on", "source_url")}
-                                   for r in df.to_dict("records")]}
+                out = {
+                    "outcome": str(result.outcome),
+                    "steps": steps,
+                    "inserted": 0 if dry_run else len(df),
+                    "skipped": skipped,
+                    "signals": [
+                        {
+                            k: str(v)
+                            for k, v in r.items()
+                            if k in ("name", "scope", "start_period", "end_period", "announced_on", "source_url")
+                        }
+                        for r in df.to_dict("records")
+                    ],
+                }
                 root.update(output={"answer": answer.model_dump(), **out})
     lf.flush()
     out["langfuse_url"] = tracing.trace_url(trace_id)

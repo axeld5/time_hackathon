@@ -7,15 +7,15 @@ import pytest
 from biscuitpilot import config, refdata
 from biscuitpilot.forecast import features
 
-D = date(2025, 9, 1)          # last validation fold
+D = date(2025, 9, 1)  # last validation fold
 H = config.HORIZON
 
 
 def test_available_variables(loaded_db):
     names = {v["name"] for v in features.available_variables("demand", D)}
     assert {"weekdays", "working_days_fr", "fr_bakery_index", "de_biscuit_index"} <= names
-    assert "fr_food_index" not in names                     # no data for it in the fixture
-    assert "cocoa_price" not in names                       # not a demand variable
+    assert "fr_food_index" not in names  # no data for it in the fixture
+    assert "cocoa_price" not in names  # not a demand variable
     price = {v["name"] for v in features.available_variables("price", D)}
     assert "cocoa_price" in price and "weekdays" not in price
 
@@ -34,7 +34,7 @@ def test_external_signals_filtered_by_announced_on(loaded_db):
 
 def test_build_inputs_shapes_demand(loaded_db):
     x = features.build_inputs("demand", ["weekdays", "working_days_fr", "fr_bakery_index"], D, H)
-    T = config.periods_between(config.HISTORY_START, D)                  # company data: no lag
+    T = config.periods_between(config.HISTORY_START, D)  # company data: no lag
     assert x["series_ids"] == list(config.CHANNELS)
     assert x["n_nowcast"] == 0
     assert x["context"].shape == (1, 1, T)
@@ -52,7 +52,7 @@ def test_publication_lag_for_import_targets(loaded_db):
     x = features.build_inputs("volume", ["weekdays"], D, H)
     cut = config.add_periods(D, -lag)
     T = config.periods_between(config.HISTORY_START, cut)
-    B = len(refdata.suppliers()) - 1                                     # malt_extract has no flow
+    B = len(refdata.suppliers()) - 1  # malt_extract has no flow
     assert x["context"].shape == (B, 1, T)
     assert x["history_index"][-1] == pd.Timestamp(config.add_periods(cut, -1))
     assert len(x["future_index"]) == lag + H and x["future_index"][0] == pd.Timestamp(cut)
@@ -84,7 +84,7 @@ def test_past_index_never_read_beyond_publication(loaded_db, monkeypatch):
     cuts = [p["cut"] for s, p in seen if "real_indices" in s and "cut" in p]
     assert cuts and all(c <= config.add_periods(D, -config.index_lag("FR/C107")) for c in cuts)
     raw = features._index_values("FR/C107", x["history_index"], D)
-    assert np.isnan(raw[-1]) and np.isfinite(raw[-2])      # D-1 not published yet (Eurostat lag 1)
+    assert np.isnan(raw[-1]) and np.isfinite(raw[-2])  # D-1 not published yet (Eurostat lag 1)
 
 
 def test_signal_scope_applies_to_the_right_series(loaded_db):

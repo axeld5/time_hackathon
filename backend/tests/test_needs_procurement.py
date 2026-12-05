@@ -21,10 +21,17 @@ H = len(PERIODS)
 def sup(sid, price, fill=0.97, lead_days=5, min_order=100.0, cap=None, drift=0.0, fill_p10=None):
     p = price * (1 + drift * np.arange(H) / (H - 1))
     return P.SupplierInput(
-        supplier_id=sid, name=sid, nominal_lead_days=lead_days, min_order=min_order,
-        price_p10=p * 0.97, price_p50=p, price_p90=p * 1.03,
-        fill_p10=np.full(H, fill if fill_p10 is None else fill_p10), fill_p50=np.full(H, fill),
-        capacity_period=cap)
+        supplier_id=sid,
+        name=sid,
+        nominal_lead_days=lead_days,
+        min_order=min_order,
+        price_p10=p * 0.97,
+        price_p50=p,
+        price_p90=p * 1.03,
+        fill_p10=np.full(H, fill if fill_p10 is None else fill_p10),
+        fill_p50=np.full(H, fill),
+        capacity_period=cap,
+    )
 
 
 def mat(shelf=12, hold=0.3, unit="kg"):
@@ -40,7 +47,7 @@ def plan(suppliers, need=100.0, stock=0.0, m=None, need90=None, window=H):
 # --------------------------------------------------------------------------- needs
 def test_needs_bom_and_units():
     fc = pd.DataFrame({"series_id": ["a"], "period": [P0], "p10": [900.0], "p50": [1000.0], "p90": [1100.0]})
-    n = material_needs(fc).set_index("material_id")          # 1000 t of biscuit -> kg of each material
+    n = material_needs(fc).set_index("material_id")  # 1000 t of biscuit -> kg of each material
     e = bom.edges_from_csv().set_index(["output_code", "input_code"])["ratio"]
     path = e[("choc_hazelnut_biscuit", "shell")] * e[("shell", "wheat_flour")]
     assert n.loc["wheat_flour", "need_p50"] == pytest.approx(1000 * path * 1000)
@@ -51,17 +58,24 @@ def test_needs_bom_and_units():
 
 
 def test_total_quantile_aggregation_in_quadrature():
-    fc = pd.DataFrame({"series_id": ["a", "b"], "period": [P0, P0], "p10": [70.0, 170.0],
-                       "p50": [100.0, 200.0], "p90": [130.0, 240.0]})
+    fc = pd.DataFrame(
+        {
+            "series_id": ["a", "b"],
+            "period": [P0, P0],
+            "p10": [70.0, 170.0],
+            "p50": [100.0, 200.0],
+            "p90": [130.0, 240.0],
+        }
+    )
     t = aggregate_demand(fc).iloc[0]
     assert t.p50 == 300
-    assert t.p90 == pytest.approx(300 + math.sqrt(30 ** 2 + 40 ** 2))
-    assert t.p10 == pytest.approx(300 - math.sqrt(30 ** 2 + 30 ** 2))
+    assert t.p90 == pytest.approx(300 + math.sqrt(30**2 + 40**2))
+    assert t.p10 == pytest.approx(300 - math.sqrt(30**2 + 30**2))
 
 
 # --------------------------------------------------------------------------- lead time / stock
 def test_lead_days_round_to_periods():
-    assert P.lead_periods(5) == 0          # delivered within the month
+    assert P.lead_periods(5) == 0  # delivered within the month
     assert P.lead_periods(20) == 1
     assert P.lead_periods(35) == 1
     assert P.lead_periods(50) == 2
@@ -78,7 +92,7 @@ def test_projected_stock_stays_above_safety_stock_after_frozen_zone():
     w = r["periodic"]
     reachable = w.index >= 1
     assert (w.loc[reachable, "projected_stock"] >= w.loc[reachable, "safety_stock"] - 1e-6).all()
-    assert w["safety_stock"].iloc[0] > 0                                       # demand uncertainty -> SS
+    assert w["safety_stock"].iloc[0] > 0  # demand uncertainty -> SS
     first = r["all_orders"][0]
     assert first["order_period"] >= P0
     assert first["delivery_period"] == config.add_periods(first["order_period"], 1)

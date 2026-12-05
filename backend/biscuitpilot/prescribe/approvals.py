@@ -71,8 +71,9 @@ def _norm(df: pd.DataFrame) -> pd.DataFrame:
         df[c] = pd.to_datetime(df[c]).dt.date
     df["status"] = df["decision"].fillna("").replace("", "pending")
     # object dtype on purpose: pandas 3 string columns turn None into NaN (truthy)
-    df["po_id"] = pd.Series([p if isinstance(p, str) and p else None for p in df["po_id"]], index=df.index,
-                            dtype=object)
+    df["po_id"] = pd.Series(
+        [p if isinstance(p, str) and p else None for p in df["po_id"]], index=df.index, dtype=object
+    )
     df.loc[df["status"] != "modified", "qty_override"] = None
     return df
 
@@ -94,8 +95,11 @@ def proposals_df(status: str = "all", material_id: str | None = None, all_runs: 
     if material_id:
         where.append("p.material_id = {mid:String}")
         params["mid"] = material_id
-    sql = _SELECT + (" WHERE " + " AND ".join(where) if where else "") + \
-        " ORDER BY p.order_period, p.material_id, p.supplier_id"
+    sql = (
+        _SELECT
+        + (" WHERE " + " AND ".join(where) if where else "")
+        + " ORDER BY p.order_period, p.material_id, p.supplier_id"
+    )
     df = _norm(db.query_df(sql, params))
     if len(df) and status and status != "all":
         df = df[df["status"] == status]
@@ -125,13 +129,20 @@ def to_api(row: dict) -> dict:
     m = refdata.materials_by_id().get(row["material_id"])
     s = refdata.suppliers_by_id().get(row["supplier_id"])
     return {
-        "proposal_id": row["proposal_id"], "material_id": row["material_id"],
-        "material_name": m.name if m else row["material_id"], "unit": m.unit if m else "",
-        "supplier_id": row["supplier_id"], "supplier_name": s.name if s else row["supplier_id"],
-        "order_period": row["order_period"].isoformat(), "delivery_period": row["delivery_period"].isoformat(),
-        "qty": round(float(row["qty"]), 2), "expected_unit_price": round(float(row["expected_unit_price"]), 4),
-        "expected_cost": round(float(row["expected_cost"]), 2), "reason_code": row["reason_code"],
-        "explanation": row["explanation"], "status": row["status"],
+        "proposal_id": row["proposal_id"],
+        "material_id": row["material_id"],
+        "material_name": m.name if m else row["material_id"],
+        "unit": m.unit if m else "",
+        "supplier_id": row["supplier_id"],
+        "supplier_name": s.name if s else row["supplier_id"],
+        "order_period": row["order_period"].isoformat(),
+        "delivery_period": row["delivery_period"].isoformat(),
+        "qty": round(float(row["qty"]), 2),
+        "expected_unit_price": round(float(row["expected_unit_price"]), 4),
+        "expected_cost": round(float(row["expected_cost"]), 2),
+        "reason_code": row["reason_code"],
+        "explanation": row["explanation"],
+        "status": row["status"],
         "qty_override": _num(row.get("qty_override")),
         "langfuse_url": safe_trace_url(row.get("langfuse_trace_id")),
         "po_id": row.get("po_id") or None,
@@ -149,12 +160,19 @@ def _trace_span(name: str, row: dict, input: dict, output: dict) -> None:
         lf = tracing.langfuse()
         tid = row.get("langfuse_trace_id") or None
         kw = {"trace_context": {"trace_id": tid}} if tid else {}
-        with tracing.session(row.get("run_id") or "approvals", trace_name=f"{name}-{row['proposal_id']}",
-                             tags=["approval", name, row["material_id"]]):
-            with lf.start_as_current_observation(as_type="span", name=f"{name}:{row['proposal_id']}",
-                                                 input=input, output=output,
-                                                 metadata={"material_id": row["material_id"],
-                                                           "supplier_id": row["supplier_id"]}, **kw):
+        with tracing.session(
+            row.get("run_id") or "approvals",
+            trace_name=f"{name}-{row['proposal_id']}",
+            tags=["approval", name, row["material_id"]],
+        ):
+            with lf.start_as_current_observation(
+                as_type="span",
+                name=f"{name}:{row['proposal_id']}",
+                input=input,
+                output=output,
+                metadata={"material_id": row["material_id"], "supplier_id": row["supplier_id"]},
+                **kw,
+            ):
                 pass
         lf.flush()
     except Exception as e:  # noqa: BLE001 - tracing must never block a human decision
@@ -162,7 +180,9 @@ def _trace_span(name: str, row: dict, input: dict, output: dict) -> None:
 
 
 # --------------------------------------------------------------------------- writes
-def decide(proposal_id: str, status: str, decided_by: str, comment: str = "", qty_override: float | None = None) -> dict:
+def decide(
+    proposal_id: str, status: str, decided_by: str, comment: str = "", qty_override: float | None = None
+) -> dict:
     if status not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
     if not decided_by or not str(decided_by).strip():
@@ -182,16 +202,39 @@ def decide(proposal_id: str, status: str, decided_by: str, comment: str = "", qt
         last = pd.Timestamp(last).tz_localize("UTC") if pd.Timestamp(last).tzinfo is None else pd.Timestamp(last)
         if now <= last:
             now = (last + timedelta(milliseconds=1)).to_pydatetime()
-    db.insert_df("approvals", pd.DataFrame([{
-        "proposal_id": proposal_id, "status": status, "qty_override": qty_override,
-        "decided_by": str(decided_by).strip(), "comment": comment or "", "decided_at": now,
-    }]).astype({"qty_override": "Float64"}))
-    _trace_span("decision", row,
-                input={"proposal_id": proposal_id, "decided_by": decided_by, "status": status,
-                       "qty_override": qty_override, "comment": comment,
-                       "proposal": {"material_id": row["material_id"], "supplier_id": row["supplier_id"],
-                                    "qty": float(row["qty"]), "order_period": str(row["order_period"])}},
-                output={"status": status})
+    db.insert_df(
+        "approvals",
+        pd.DataFrame(
+            [
+                {
+                    "proposal_id": proposal_id,
+                    "status": status,
+                    "qty_override": qty_override,
+                    "decided_by": str(decided_by).strip(),
+                    "comment": comment or "",
+                    "decided_at": now,
+                }
+            ]
+        ).astype({"qty_override": "Float64"}),
+    )
+    _trace_span(
+        "decision",
+        row,
+        input={
+            "proposal_id": proposal_id,
+            "decided_by": decided_by,
+            "status": status,
+            "qty_override": qty_override,
+            "comment": comment,
+            "proposal": {
+                "material_id": row["material_id"],
+                "supplier_id": row["supplier_id"],
+                "qty": float(row["qty"]),
+                "order_period": str(row["order_period"]),
+            },
+        },
+        output={"status": status},
+    )
     return get_proposal(proposal_id)
 
 
@@ -206,14 +249,28 @@ def execute(proposal_id: str) -> dict:
     if row["status"] not in ("approved", "modified"):
         raise NotApprovedError(f"proposal {proposal_id} is not approved (status: {row['status']})")
     qty = float(row["qty_override"]) if row["status"] == "modified" else float(row["qty"])
-    po = {"po_id": po_id_for(proposal_id), "proposal_id": proposal_id, "supplier_id": row["supplier_id"],
-          "material_id": row["material_id"], "qty": qty, "order_period": row["order_period"], "status": "outbox",
-          "created_at": datetime.now(timezone.utc)}
+    po = {
+        "po_id": po_id_for(proposal_id),
+        "proposal_id": proposal_id,
+        "supplier_id": row["supplier_id"],
+        "material_id": row["material_id"],
+        "qty": qty,
+        "order_period": row["order_period"],
+        "status": "outbox",
+        "created_at": datetime.now(timezone.utc),
+    }
     db.insert_df("purchase_orders", pd.DataFrame([po]))
-    _trace_span("execute", row, input={"proposal_id": proposal_id, "approved_by": row.get("decided_by"),
-                                       "decision": row["status"]},
-                output={"po_id": po["po_id"], "qty": qty, "status": "outbox",
-                        "note": "written to the outbox, nothing is sent to the supplier"})
+    _trace_span(
+        "execute",
+        row,
+        input={"proposal_id": proposal_id, "approved_by": row.get("decided_by"), "decision": row["status"]},
+        output={
+            "po_id": po["po_id"],
+            "qty": qty,
+            "status": "outbox",
+            "note": "written to the outbox, nothing is sent to the supplier",
+        },
+    )
     return {"po_id": po["po_id"], "status": "outbox", "proposal_id": proposal_id, "qty": qty, "created": True}
 
 
@@ -232,8 +289,10 @@ def _print_list(status: str, all_runs: bool) -> None:
         unit = mats[r.material_id].unit if r.material_id in mats else ""
         q = f"{r.qty:,.0f}" + (f" -> {r.qty_override:,.0f}" if r.status == "modified" else "")
         po = f"  [{r.po_id}]" if r.po_id else ""
-        print(f"{r.proposal_id}  {r.status:<9} {r.material_id:<20} {r.supplier_id:<26} {q} {unit:<4} "
-              f"order {r.order_period}  delivery {r.delivery_period}  EUR {r.expected_cost:>10,.0f}  {r.reason_code}{po}")
+        print(
+            f"{r.proposal_id}  {r.status:<9} {r.material_id:<20} {r.supplier_id:<26} {q} {unit:<4} "
+            f"order {r.order_period}  delivery {r.delivery_period}  EUR {r.expected_cost:>10,.0f}  {r.reason_code}{po}"
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -275,6 +334,8 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, ProposalNotFound, AlreadyExecutedError) as e:
         print(f"Error: {e}")
         return 1
-    print(f"{p['proposal_id']}: {p['status']} by {a.decided_by}"
-          + (f" (qty {p['qty_override']:,.0f})" if p["qty_override"] else ""))
+    print(
+        f"{p['proposal_id']}: {p['status']} by {a.decided_by}"
+        + (f" (qty {p['qty_override']:,.0f})" if p["qty_override"] else "")
+    )
     return 0

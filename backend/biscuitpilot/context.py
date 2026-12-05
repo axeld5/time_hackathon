@@ -46,14 +46,19 @@ def render_profile(ctx: dict | None = None) -> str:
     ctx = ctx or business_context()
     where = ", ".join(x for x in (ctx["site_city"], ctx["site_region"], ctx["site_country"]) if x)
     sourcing = "; ".join(f"{m}: {', '.join(c)}" for m, c in ctx["sourcing_countries"].items()) or "n/a"
-    return (f"Production site: {where}. Product: {ctx['product']}.\n"
-            f"Raw materials and sourcing countries: {sourcing}.\n"
-            f"Sales channels: {', '.join(ctx['sales_channels'])}.")
+    return (
+        f"Production site: {where}. Product: {ctx['product']}.\n"
+        f"Raw materials and sourcing countries: {sourcing}.\n"
+        f"Sales channels: {', '.join(ctx['sales_channels'])}."
+    )
 
 
 def trace_metadata(ctx: dict | None = None) -> dict[str, str]:
     """Flat string metadata for Langfuse (company name lives here, not in the prompt)."""
     ctx = ctx or business_context()
-    out = {f"ctx_{k}": (", ".join(v) if isinstance(v, list) else str(v)) for k, v in ctx.items()
-           if k != "sourcing_countries"}
-    return {k: v if len(v) <= 190 else v[:187] + "..." for k, v in out.items()}   # Langfuse caps values at 200
+    out = {
+        f"ctx_{k}": (", ".join(v) if isinstance(v, list) else str(v))
+        for k, v in ctx.items()
+        if k != "sourcing_countries"
+    }
+    return {k: v if len(v) <= 190 else v[:187] + "..." for k, v in out.items()}  # Langfuse caps values at 200

@@ -116,8 +116,11 @@ def flow_stats(as_of: date = config.HISTORY_END) -> pd.DataFrame:
     rows = {}
     for sid, g in df.groupby("supplier_id"):
         priced = g["unit_price"][g["unit_price"].notna() & (g["unit_price"] > 0)]
-        rows[sid] = {"baseline_t": float(g["qty_t"].median()), "recent_t": float(g["qty_t"].tail(6).median()),
-                     "last_price": float(priced.iloc[-1]) if len(priced) else float("nan")}
+        rows[sid] = {
+            "baseline_t": float(g["qty_t"].median()),
+            "recent_t": float(g["qty_t"].tail(6).median()),
+            "last_price": float(priced.iloc[-1]) if len(priced) else float("nan"),
+        }
     return pd.DataFrame.from_dict(rows, orient="index")
 
 
@@ -125,7 +128,9 @@ def flow_actuals(start: date, end: date) -> pd.DataFrame:
     """Observed volume (t) and unit price per supplier and period, start <= period <= end."""
     df = db.query_df(
         "SELECT supplier_id, period, qty_t, unit_price FROM {db}.supply_flows "
-        "WHERE period >= {s:Date} AND period <= {e:Date}", {"s": start, "e": end})
+        "WHERE period >= {s:Date} AND period <= {e:Date}",
+        {"s": start, "e": end},
+    )
     if not df.empty:
         df["period"] = _to_date(df["period"])
     return df

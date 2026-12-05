@@ -43,27 +43,35 @@ METHODS = ["seasonal_naive", "timestral_history_only", "timestral_vibe", "timest
 
 def seasonal_naive(inputs: dict, target: str) -> dict[str, np.ndarray]:
     """Same period last year (SEASON_LENGTH periods back), read from the published history only."""
-    cut = inputs["future_index"][0].date()          # = decision - publication lag
+    cut = inputs["future_index"][0].date()  # = decision - publication lag
     y = features.target_frame(target, config.HISTORY_START, cut)
     ids = inputs["series_ids"]
     lagged = [pd.Timestamp(config.add_periods(p, -config.SEASON_LENGTH)) for p in inputs["scored_index"]]
-    vals = (y.reindex(index=lagged, columns=ids) if not y.empty
-            else pd.DataFrame(np.nan, index=lagged, columns=ids)).to_numpy(dtype=float).T
+    vals = (
+        (y.reindex(index=lagged, columns=ids) if not y.empty else pd.DataFrame(np.nan, index=lagged, columns=ids))
+        .to_numpy(dtype=float)
+        .T
+    )
     return {"p10": vals, "p50": vals, "p90": vals}
 
 
 def enriched_variables(target: str, frozen: list[str], decision) -> list[str]:
-    extra = [v["name"] for v in features.available_variables(target, decision)
-             if v["source"] == "external_signals" and v["name"] not in frozen]
+    extra = [
+        v["name"]
+        for v in features.available_variables(target, decision)
+        if v["source"] == "external_signals" and v["name"] not in frozen
+    ]
     return list(frozen) + extra
 
 
 def window_runs(target: str, decision, history_start=None) -> int:
     """Number of backtest runs of `target` on the window starting `decision` (one context start, or all)."""
     where = "" if history_start is None else " AND history_start = {hs:Date}"
-    df = db.query_df("SELECT uniqExact(run_id) AS n FROM {db}.backtests WHERE target = {t:String} "
-                     "AND decision_period = {d:Date}" + where,
-                     {"t": target, "d": as_date(decision), "hs": history_start and as_date(history_start)})
+    df = db.query_df(
+        "SELECT uniqExact(run_id) AS n FROM {db}.backtests WHERE target = {t:String} "
+        "AND decision_period = {d:Date}" + where,
+        {"t": target, "d": as_date(decision), "hs": history_start and as_date(history_start)},
+    )
     return 0 if df.empty else int(df.iloc[0]["n"])
 
 
@@ -80,8 +88,9 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf, decision=Non
     results, frames = [], []
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     for method, vars_ in plans.items():
-        with lf.start_as_current_observation(as_type="span", name=f"{target}:{method}",
-                                             input={"vars": vars_, "decision_period": str(d)}) as span:
+        with lf.start_as_current_observation(
+            as_type="span", name=f"{target}:{method}", input={"vars": vars_, "decision_period": str(d)}
+        ) as span:
             inputs = features.build_inputs(target, vars_, d, H)
             if inputs["actuals"] is None:
                 raise RuntimeError(f"no actuals over the backtest window from {d} for {target}")
@@ -89,23 +98,57 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf, decision=Non
                 preds, used_model = seasonal_naive(inputs, target), "seasonal_naive"
             else:
                 preds, used_model = runner.predict(inputs, model), model
-            m = metrics.summarize(inputs["actuals"], preds["p10"], preds["p50"], preds["p90"],
-                                  history=metrics.context_history(inputs))
-            res = {"method": method, "wape": m["wape"], "bias": m["bias"], "coverage": m["coverage"],
-                   "wql": m["wql"], "mase": m["mase"], "vars": vars_}
+            m = metrics.summarize(
+                inputs["actuals"], preds["p10"], preds["p50"], preds["p90"], history=metrics.context_history(inputs)
+            )
+            res = {
+                "method": method,
+                "wape": m["wape"],
+                "bias": m["bias"],
+                "coverage": m["coverage"],
+                "wql": m["wql"],
+                "mase": m["mase"],
+                "vars": vars_,
+            }
             span.update(output=res)
             results.append(res)
             df = runner.to_frame(inputs, preds)
-            frames.append(runner.forecast_rows(df, run_id=run_id, kind="backtest", target=target, decision=d,
-                                               model=used_model, vars_=vars_, method=method))
+            frames.append(
+                runner.forecast_rows(
+                    df,
+                    run_id=run_id,
+                    kind="backtest",
+                    target=target,
+                    decision=d,
+                    model=used_model,
+                    vars_=vars_,
+                    method=method,
+                )
+            )
     db.insert_df("forecasts", pd.concat(frames, ignore_index=True))
-    db.insert_df("backtests", pd.DataFrame([{
-        "run_id": run_id, "target": target, "method": r["method"], "decision_period": d,
-        "wape": float(r["wape"]), "bias": float(r["bias"]), "coverage": float(r["coverage"]),
-        "wql": float(r["wql"]), "mase": float(r["mase"]),
-        "vars": list(r["vars"]), "created_at": now,
-        "langfuse_trace_id": lf.get_current_trace_id() or "",
-        "history_start": config.HISTORY_START} for r in results]))
+    db.insert_df(
+        "backtests",
+        pd.DataFrame(
+            [
+                {
+                    "run_id": run_id,
+                    "target": target,
+                    "method": r["method"],
+                    "decision_period": d,
+                    "wape": float(r["wape"]),
+                    "bias": float(r["bias"]),
+                    "coverage": float(r["coverage"]),
+                    "wql": float(r["wql"]),
+                    "mase": float(r["mase"]),
+                    "vars": list(r["vars"]),
+                    "created_at": now,
+                    "langfuse_trace_id": lf.get_current_trace_id() or "",
+                    "history_start": config.HISTORY_START,
+                }
+                for r in results
+            ]
+        ),
+    )
     return {"target": target, "decision_period": str(d), "frozen_vars": frozen, "methods": results}
 
 
@@ -116,9 +159,11 @@ def print_table(out: list[dict], decision=None) -> None:
     print(f"{'target':<8} {'method':<24} {'WAPE':>7} {'WQL':>7} {'MASE':>6} {'bias':>7} {'cov80':>6}  vars")
     for t in out:
         for r in t["methods"]:
-            print(f"{t['target']:<8} {r['method']:<24} {r['wape']:>7.3f} {r['wql']:>7.3f} {r['mase']:>6.2f} "
-                  f"{r['bias']:>+7.3f} {r['coverage']:>6.2f}  "
-                  f"{','.join(r['vars']) or '-'}")
+            print(
+                f"{t['target']:<8} {r['method']:<24} {r['wape']:>7.3f} {r['wql']:>7.3f} {r['mase']:>6.2f} "
+                f"{r['bias']:>+7.3f} {r['coverage']:>6.2f}  "
+                f"{','.join(r['vars']) or '-'}"
+            )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -128,20 +173,25 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="bp backtest", description=__doc__.split("\n\n")[0])
     p.add_argument("--target", choices=list(config.TARGETS), action="append")
     p.add_argument("--model", default=config.TIMESTRAL_FINAL_MODEL)
-    p.add_argument("--decision", default=None,
-                   help="first month of the backtest window, YYYY-MM (default: the holdout, config.HOLDOUT_DECISION)")
+    p.add_argument(
+        "--decision",
+        default=None,
+        help="first month of the backtest window, YYYY-MM (default: the holdout, config.HOLDOUT_DECISION)",
+    )
     p.add_argument("--force", action="store_true", help="re-run although this frozen config was already backtested")
     p.add_argument("--no-report", action="store_true", help="do not regenerate reports/variables.md")
     args = p.parse_args(argv)
     try:
         decision = folds.assert_backtest_allowed(
             as_date(f"{args.decision}-01" if args.decision and len(args.decision) == 7 else args.decision)
-            if args.decision else config.HOLDOUT_DECISION)
+            if args.decision
+            else config.HOLDOUT_DECISION
+        )
     except ValueError as e:
         print(json.dumps({"error": str(e)}))
         return 1
 
-    db.init_schema()                       # idempotent migrations (e.g. backtests.langfuse_trace_id)
+    db.init_schema()  # idempotent migrations (e.g. backtests.langfuse_trace_id)
     targets = args.target or list(config.TARGETS)
     cfgs = {t: runner.frozen_config(t) for t in targets}
     missing = [t for t, c in cfgs.items() if c is None]
@@ -155,31 +205,49 @@ def main(argv: list[str] | None = None) -> int:
     for t in cfgs:
         n = window_runs(t, decision, config.HISTORY_START)
         if n and not args.force:
-            print(json.dumps({"error": f"{t}: window {decision} was already backtested {n} time(s) with the context "
-                                       f"from {config.HISTORY_START}. A test window is run once; pass --force to "
-                                       "re-run (the report counts every run)."}))
+            print(
+                json.dumps(
+                    {
+                        "error": f"{t}: window {decision} was already backtested {n} time(s) with the context "
+                        f"from {config.HISTORY_START}. A test window is run once; pass --force to "
+                        "re-run (the report counts every run)."
+                    }
+                )
+            )
             return 1
 
     run_id = f"bt-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     lf = tracing.langfuse()
     out = []
     window = "final-holdout" if decision in config.TEST_DECISIONS else "extra-window"
-    with tracing.session(os.environ.get("BP_SESSION_ID") or tracing.new_session_id("backtest"), "bp-backtest",
-                         tags=["backtest", window, str(decision)], metadata={"run_id": run_id}):
-        with lf.start_as_current_observation(as_type="span", name=f"bp backtest {decision}",
-                                             input={"targets": list(cfgs), "model": args.model,
-                                                    "decision_period": str(decision), "window": window}) as root:
+    with tracing.session(
+        os.environ.get("BP_SESSION_ID") or tracing.new_session_id("backtest"),
+        "bp-backtest",
+        tags=["backtest", window, str(decision)],
+        metadata={"run_id": run_id},
+    ):
+        with lf.start_as_current_observation(
+            as_type="span",
+            name=f"bp backtest {decision}",
+            input={"targets": list(cfgs), "model": args.model, "decision_period": str(decision), "window": window},
+        ) as root:
             trace_id = lf.get_current_trace_id()
             for t, c in cfgs.items():
                 out.append(run_target(t, c, args.model, run_id, lf, decision))
             root.update(output=out)
     lf.flush()
     print_table(out, decision)
-    res = {"run_id": run_id, "decision_period": str(decision), "window": window,
-           "window_runs": {t: window_runs(t, decision) for t in cfgs}, "skipped_no_frozen_config": missing,
-           "langfuse_url": tracing.trace_url(trace_id)}
+    res = {
+        "run_id": run_id,
+        "decision_period": str(decision),
+        "window": window,
+        "window_runs": {t: window_runs(t, decision) for t in cfgs},
+        "skipped_no_frozen_config": missing,
+        "langfuse_url": tracing.trace_url(trace_id),
+    }
     if not args.no_report:
         from . import report
+
         res["variables_report"] = str(report.write())
     print(json.dumps(res))
     return 0

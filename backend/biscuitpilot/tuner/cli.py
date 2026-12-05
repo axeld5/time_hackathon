@@ -80,8 +80,9 @@ def tunable_variables(target: str) -> set[str]:
     return out
 
 
-def evaluate(target: str, variables: list[str], model: str | None = None,
-             horizon: int = config.HORIZON, lf=None) -> dict:
+def evaluate(
+    target: str, variables: list[str], model: str | None = None, horizon: int = config.HORIZON, lf=None
+) -> dict:
     """Forecast every validation fold with `variables`; per-fold and mean metrics."""
     model = model or config.TIMESTRAL_TUNING_MODEL
     unknown = [v for v in variables if v not in tunable_variables(target)]
@@ -91,21 +92,26 @@ def evaluate(target: str, variables: list[str], model: str | None = None,
     for fold in folds.validation_folds(horizon):
         folds.assert_tuning_allowed(fold, horizon)
         avail = {v["name"] for v in features.available_variables(target, fold)}
-        used = [v for v in variables if v in avail]          # signals not yet announced at this fold = absent
+        used = [v for v in variables if v in avail]  # signals not yet announced at this fold = absent
         inputs = features.build_inputs(target, used, fold, horizon)
         preds = runner.predict(inputs, model)
         act = inputs["actuals"]
         if act is None:
             raise RuntimeError(f"no actuals for fold {fold}")
         m = metrics.summarize(act, preds["p10"], preds["p50"], preds["p90"], history=metrics.context_history(inputs))
-        row = {"fold": str(fold), "wape": _r(m["wape"]), "bias": _r(m["bias"]), "coverage": _r(m["coverage"], 3),
-               "wql": _r(m["wql"]), "mase": _r(m["mase"], 3)}
+        row = {
+            "fold": str(fold),
+            "wape": _r(m["wape"]),
+            "bias": _r(m["bias"]),
+            "coverage": _r(m["coverage"], 3),
+            "wql": _r(m["wql"]),
+            "mase": _r(m["mase"], 3),
+        }
         if used != variables:
             row["vars_used"] = used
         per_fold.append(row)
         if lf is not None:
-            lf.start_observation(name=f"fold {fold}", input={"vars": used, "model": model},
-                                 output=row).end()
+            lf.start_observation(name=f"fold {fold}", input={"vars": used, "model": model}, output=row).end()
     return {
         "mean_wape": _r(np.mean([f["wape"] for f in per_fold])),
         "bias": _r(np.mean([f["bias"] for f in per_fold])),
@@ -116,16 +122,34 @@ def evaluate(target: str, variables: list[str], model: str | None = None,
     }
 
 
-def _write_rows(run_id: str, target: str, variables: list[str], res: dict, note: str, agent: str,
-                trace_id: str | None) -> None:
+def _write_rows(
+    run_id: str, target: str, variables: list[str], res: dict, note: str, agent: str, trace_id: str | None
+) -> None:
     ts = _now()
-    db.insert_df("forecast_experiments", pd.DataFrame([{
-        "run_id": run_id, "ts": ts, "target": target, "fold": folds.as_date(f["fold"]),
-        "vars": list(variables), "wape": float(f["wape"]), "bias": float(f["bias"]),
-        "coverage": float(f["coverage"]), "note": note, "agent": agent, "langfuse_trace_id": trace_id or "",
-        "wql": float(f.get("wql", float("nan"))), "mase": float(f.get("mase", float("nan"))),
-        "history_start": config.HISTORY_START,
-    } for f in res["per_fold"]]))
+    db.insert_df(
+        "forecast_experiments",
+        pd.DataFrame(
+            [
+                {
+                    "run_id": run_id,
+                    "ts": ts,
+                    "target": target,
+                    "fold": folds.as_date(f["fold"]),
+                    "vars": list(variables),
+                    "wape": float(f["wape"]),
+                    "bias": float(f["bias"]),
+                    "coverage": float(f["coverage"]),
+                    "note": note,
+                    "agent": agent,
+                    "langfuse_trace_id": trace_id or "",
+                    "wql": float(f.get("wql", float("nan"))),
+                    "mase": float(f.get("mase", float("nan"))),
+                    "history_start": config.HISTORY_START,
+                }
+                for f in res["per_fold"]
+            ]
+        ),
+    )
 
 
 def experiments_df(target: str, history_start=None) -> pd.DataFrame:
@@ -134,7 +158,8 @@ def experiments_df(target: str, history_start=None) -> pd.DataFrame:
     df = db.query_df(
         "SELECT run_id, ts, fold, vars, wape, bias, coverage, wql, mase, note, agent, langfuse_trace_id "
         "FROM {db}.forecast_experiments WHERE target = {t:String} AND history_start = {hs:Date} ORDER BY ts",
-        {"t": target, "hs": folds.as_date(history_start or config.HISTORY_START)})
+        {"t": target, "hs": folds.as_date(history_start or config.HISTORY_START)},
+    )
     if not df.empty:
         df["vars"] = df["vars"].map(lambda v: [str(x) for x in v])
     return df
@@ -151,11 +176,21 @@ def runs(target: str, history_start=None) -> list[dict]:
         if len(g) < n_folds:
             continue
         first = g.iloc[0]
-        out.append({"run_id": run_id, "ts": str(first["ts"])[:19], "vars": first["vars"],
-                    "mean_wape": _r(g["wape"].mean()), "mean_wql": _r(g["wql"].mean()),
-                    "mean_mase": _r(g["mase"].mean(), 3), "bias": _r(g["bias"].mean()),
-                    "coverage": _r(g["coverage"].mean(), 3), "note": first["note"], "agent": first["agent"],
-                    "langfuse_trace_id": first["langfuse_trace_id"]})
+        out.append(
+            {
+                "run_id": run_id,
+                "ts": str(first["ts"])[:19],
+                "vars": first["vars"],
+                "mean_wape": _r(g["wape"].mean()),
+                "mean_wql": _r(g["wql"].mean()),
+                "mean_mase": _r(g["mase"].mean(), 3),
+                "bias": _r(g["bias"].mean()),
+                "coverage": _r(g["coverage"].mean(), 3),
+                "note": first["note"],
+                "agent": first["agent"],
+                "langfuse_trace_id": first["langfuse_trace_id"],
+            }
+        )
     return sorted(out, key=lambda r: r["ts"])
 
 
@@ -167,8 +202,15 @@ def baseline(target: str, lf=None) -> dict:
         r = base[-1]
     else:
         res = evaluate(target, [], lf=lf)
-        _write_rows(f"exp-{uuid.uuid4().hex[:10]}", target, [], res, "baseline history-only (auto)", AUTO_BASELINE,
-                    lf.get_current_trace_id() if lf else None)
+        _write_rows(
+            f"exp-{uuid.uuid4().hex[:10]}",
+            target,
+            [],
+            res,
+            "baseline history-only (auto)",
+            AUTO_BASELINE,
+            lf.get_current_trace_id() if lf else None,
+        )
         r = res
     return {m: r[f"mean_{m}"] for m in config.TUNING_METRICS}
 
@@ -183,26 +225,49 @@ def run_experiment(target: str, variables: list[str], note: str = "", metric: st
     run_id = f"exp-{uuid.uuid4().hex[:10]}"
     agent = _agent()
     sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("exp")
-    with tracing.session(sid, f"bp-experiment:{target}", tags=["experiment", target, agent],
-                         metadata={"run_id": run_id, "metric": metric}):
-        with lf.start_as_current_observation(as_type="span", name=f"experiment:{target}",
-                                             input={"target": target, "vars": variables, "note": note,
-                                                    "metric": metric, "model": config.TIMESTRAL_TUNING_MODEL,
-                                                    "folds": [str(d) for d in config.VALIDATION_DECISIONS]}) as span:
+    with tracing.session(
+        sid,
+        f"bp-experiment:{target}",
+        tags=["experiment", target, agent],
+        metadata={"run_id": run_id, "metric": metric},
+    ):
+        with lf.start_as_current_observation(
+            as_type="span",
+            name=f"experiment:{target}",
+            input={
+                "target": target,
+                "vars": variables,
+                "note": note,
+                "metric": metric,
+                "model": config.TIMESTRAL_TUNING_MODEL,
+                "folds": [str(d) for d in config.VALIDATION_DECISIONS],
+            },
+        ) as span:
             trace_id = lf.get_current_trace_id()
             res = evaluate(target, variables, lf=lf)
             _write_rows(run_id, target, variables, res, note, agent, trace_id)
-            base = ({m: res[f"mean_{m}"] for m in config.TUNING_METRICS} if not variables
-                    else baseline(target, lf=lf))
-            deltas = {m: _r(res[f"mean_{m}"] - base[m]) if None not in (res[f"mean_{m}"], base[m]) else None
-                      for m in config.TUNING_METRICS}
-            out = {"run_id": run_id, "target": target, "vars": variables,
-                   "metric": metric, "score": res[f"mean_{metric}"],
-                   "baseline_history_only": base, "delta_vs_baseline": deltas[metric],
-                   "deltas_vs_baseline": deltas,
-                   "mean_wape": res["mean_wape"], "baseline_wape_history_only": base["wape"],
-                   "bias": res["bias"], "coverage": res["coverage"], "mean_wql": res["mean_wql"],
-                   "mean_mase": res["mean_mase"], "per_fold": res["per_fold"]}
+            base = {m: res[f"mean_{m}"] for m in config.TUNING_METRICS} if not variables else baseline(target, lf=lf)
+            deltas = {
+                m: _r(res[f"mean_{m}"] - base[m]) if None not in (res[f"mean_{m}"], base[m]) else None
+                for m in config.TUNING_METRICS
+            }
+            out = {
+                "run_id": run_id,
+                "target": target,
+                "vars": variables,
+                "metric": metric,
+                "score": res[f"mean_{metric}"],
+                "baseline_history_only": base,
+                "delta_vs_baseline": deltas[metric],
+                "deltas_vs_baseline": deltas,
+                "mean_wape": res["mean_wape"],
+                "baseline_wape_history_only": base["wape"],
+                "bias": res["bias"],
+                "coverage": res["coverage"],
+                "mean_wql": res["mean_wql"],
+                "mean_mase": res["mean_mase"],
+                "per_fold": res["per_fold"],
+            }
             span.update(output=out)
     lf.flush()
     out["langfuse_trace_id"] = trace_id
@@ -216,12 +281,15 @@ def history(target: str, limit: int = 60, metric: str | None = None) -> dict:
     rs = [{k: v for k, v in r.items() if k != "langfuse_trace_id"} for r in rs]
     base = next((r for r in reversed(rs) if not r["vars"]), None)
     best = min(rs, key=lambda r: _score(r, metric), default=None)
-    return {"target": target, "metric": metric,
-            "baseline_history_only": base and {m: base[f"mean_{m}"] for m in config.TUNING_METRICS},
-            "baseline_wape_history_only": base and base["mean_wape"],
-            "best": best and {k: best[k] for k in ("run_id", "vars", f"mean_{metric}")},
-            "experiments": rs[-limit:],
-            "frozen": cfg and {k: cfg.get(k) for k in ("vars", "rationale", "frozen_at", "metric")}}
+    return {
+        "target": target,
+        "metric": metric,
+        "baseline_history_only": base and {m: base[f"mean_{m}"] for m in config.TUNING_METRICS},
+        "baseline_wape_history_only": base and base["mean_wape"],
+        "best": best and {k: best[k] for k in ("run_id", "vars", f"mean_{metric}")},
+        "experiments": rs[-limit:],
+        "frozen": cfg and {k: cfg.get(k) for k in ("vars", "rationale", "frozen_at", "metric")},
+    }
 
 
 def freeze(target: str, variables: list[str], why: str, metric: str | None = None) -> dict:
@@ -238,16 +306,36 @@ def freeze(target: str, variables: list[str], why: str, metric: str | None = Non
     lf = tracing.langfuse()
     sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("freeze")
     with tracing.session(sid, f"bp-freeze:{target}", tags=["freeze", target, _agent()]):
-        with lf.start_as_current_observation(as_type="span", name=f"freeze:{target}",
-                                             input={"vars": variables, "why": why}) as span:
+        with lf.start_as_current_observation(
+            as_type="span", name=f"freeze:{target}", input={"vars": variables, "why": why}
+        ) as span:
             trace_id = lf.get_current_trace_id()
-            db.insert_df("frozen_configs", pd.DataFrame([{
-                "target": target, "vars": list(variables), "rationale": why, "run_id": best["run_id"],
-                "langfuse_trace_id": trace_id or "", "frozen_at": _now(), "metric": metric,
-                "history_start": config.HISTORY_START}]))
-            out = {"frozen": True, "target": target, "vars": variables, "metric": metric,
-                   f"mean_{metric}": best[f"mean_{metric}"], "mean_wape": best["mean_wape"],
-                   "experiment_run_id": best["run_id"]}
+            db.insert_df(
+                "frozen_configs",
+                pd.DataFrame(
+                    [
+                        {
+                            "target": target,
+                            "vars": list(variables),
+                            "rationale": why,
+                            "run_id": best["run_id"],
+                            "langfuse_trace_id": trace_id or "",
+                            "frozen_at": _now(),
+                            "metric": metric,
+                            "history_start": config.HISTORY_START,
+                        }
+                    ]
+                ),
+            )
+            out = {
+                "frozen": True,
+                "target": target,
+                "vars": variables,
+                "metric": metric,
+                f"mean_{metric}": best[f"mean_{metric}"],
+                "mean_wape": best["mean_wape"],
+                "experiment_run_id": best["run_id"],
+            }
             span.update(output=out)
     lf.flush()
     out["langfuse_url"] = tracing.trace_url(trace_id)
@@ -264,8 +352,12 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog=f"bp {cmd}")
     p.add_argument("--target", required=True, choices=list(config.TARGETS))
     if cmd in ("experiment", "history", "freeze"):
-        p.add_argument("--metric", choices=list(config.TUNING_METRICS), default=None,
-                       help="tuning criterion (default: $BP_METRIC, else the target's default in config)")
+        p.add_argument(
+            "--metric",
+            choices=list(config.TUNING_METRICS),
+            default=None,
+            help="tuning criterion (default: $BP_METRIC, else the target's default in config)",
+        )
     if cmd in ("experiment", "freeze"):
         p.add_argument("--vars", default="", help="comma-separated variable names ('' = history only)")
     if cmd == "experiment":

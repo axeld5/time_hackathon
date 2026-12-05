@@ -40,7 +40,7 @@ from ..prescribe.needs import aggregate_demand, material_needs
 
 PRICE_TREND_RISK = 15.0
 FILL_HIGH, FILL_MEDIUM = 0.70, 0.85
-NEAR = 3                      # periods averaged for "current" supplier stats and cover
+NEAR = 3  # periods averaged for "current" supplier stats and cover
 LEVELS = {"low": 0, "medium": 1, "high": 2}
 METHODS = ["seasonal_naive", "timestral_history_only", "timestral_vibe", "timestral_enriched"]
 
@@ -73,9 +73,16 @@ def _site() -> dict:
 def _fc_points(df: pd.DataFrame, actual: dict | None = None, scale: float | None = None) -> list[dict]:
     actual = actual or {}
     k = scale or 1.0
-    return [{"period": r.period, "p10": r.p10 * k, "p50": r.p50 * k, "p90": r.p90 * k,
-             "actual": None if actual.get(r.period) is None else actual.get(r.period) * k}
-            for r in df.sort_values("period").itertuples()]
+    return [
+        {
+            "period": r.period,
+            "p10": r.p10 * k,
+            "p50": r.p50 * k,
+            "p90": r.p90 * k,
+            "actual": None if actual.get(r.period) is None else actual.get(r.period) * k,
+        }
+        for r in df.sort_values("period").itertuples()
+    ]
 
 
 def _trend(a) -> float:
@@ -102,8 +109,11 @@ class Snapshot:
     def __init__(self, decision: date | None = None):
         self.decision = decision or config.LIVE_DECISION
         self.demand = data.latest_forecasts("demand", self.decision)
-        self.periods = sorted(p for p in self.demand["period"].unique() if p >= self.decision)[: config.HORIZON] \
-            if len(self.demand) else config.periods(self.decision, config.HORIZON)
+        self.periods = (
+            sorted(p for p in self.demand["period"].unique() if p >= self.decision)[: config.HORIZON]
+            if len(self.demand)
+            else config.periods(self.decision, config.HORIZON)
+        )
         self.needs = material_needs(self.demand)
         self.suppliers = procurement.load_supplier_inputs(self.decision, self.periods)
         self.supplier_meta = refdata.suppliers_by_id()
@@ -145,11 +155,14 @@ class Snapshot:
         trend = _trend(si.price_p50)
         msgs, level = [], "low"
         if fill < FILL_HIGH:
-            level = "high"; msgs.append(f"forecast availability {fill * 100:.0f} % of normal (< {FILL_HIGH * 100:.0f} %)")
+            level = "high"
+            msgs.append(f"forecast availability {fill * 100:.0f} % of normal (< {FILL_HIGH * 100:.0f} %)")
         elif fill < FILL_MEDIUM:
-            level = worst(level, "medium"); msgs.append(f"forecast availability {fill * 100:.0f} % of normal")
+            level = worst(level, "medium")
+            msgs.append(f"forecast availability {fill * 100:.0f} % of normal")
         if trend > PRICE_TREND_RISK:
-            level = worst(level, "medium"); msgs.append(f"price forecast {trend:+.0f} % over the horizon")
+            level = worst(level, "medium")
+            msgs.append(f"price forecast {trend:+.0f} % over the horizon")
         return {"fill": fill, "trend": trend, "risk": level, "messages": msgs}
 
     def supplier_rows(self) -> list[dict]:
@@ -158,11 +171,22 @@ class Snapshot:
             for si in sis:
                 s = self.supplier_meta[si.supplier_id]
                 st = self.supplier_stats(si)
-                out.append({"supplier_id": s.supplier_id, "name": s.name, "material_id": s.material_id,
-                            "country": s.country, "city": s.city, "lat": s.lat, "lon": s.lon,
-                            "nominal_lead_days": s.nominal_lead_days,
-                            "price_trend_pct": round(st["trend"], 1), "delay_days_p50": None,
-                            "fill_rate_p50": round(st["fill"], 3), "risk": st["risk"]})
+                out.append(
+                    {
+                        "supplier_id": s.supplier_id,
+                        "name": s.name,
+                        "material_id": s.material_id,
+                        "country": s.country,
+                        "city": s.city,
+                        "lat": s.lat,
+                        "lon": s.lon,
+                        "nominal_lead_days": s.nominal_lead_days,
+                        "price_trend_pct": round(st["trend"], 1),
+                        "delay_days_p50": None,
+                        "fill_rate_p50": round(st["fill"], 3),
+                        "risk": st["risk"],
+                    }
+                )
         return out
 
     # ---- materials
@@ -193,14 +217,21 @@ class Snapshot:
         props = self.proposals
         mp = props[props["material_id"] == material_id] if len(props) else props
         for r in mp.itertuples() if len(mp) else []:
-            if r.status == "rejected" or r.po_id:          # executed ones are already in `committed`
+            if r.status == "rejected" or r.po_id:  # executed ones are already in `committed`
                 continue
             add(r.delivery_period, r.qty_override if r.status == "modified" else r.qty)
         stock, out = float(self.stock.get(material_id, 0.0)), []
         for p in periods:
             stock += incoming[p] - float(n.loc[p, "need_p50"])
-            out.append({"period": p, "need_p50": float(n.loc[p, "need_p50"]), "need_p90": float(n.loc[p, "need_p90"]),
-                        "projected_stock": stock, "incoming": float(incoming[p])})
+            out.append(
+                {
+                    "period": p,
+                    "need_p50": float(n.loc[p, "need_p50"]),
+                    "need_p90": float(n.loc[p, "need_p90"]),
+                    "projected_stock": stock,
+                    "incoming": float(incoming[p]),
+                }
+            )
         return out
 
     def material_status(self, m: refdata.Material) -> dict:
@@ -219,15 +250,20 @@ class Snapshot:
         short = [p for p in window if p["projected_stock"] < 0]
         if short:
             level = "high"
-            msgs.append(f"shortage expected from {short[0]['period']:%B %Y} despite the proposed orders "
-                        f"(up to {fmt(-min(p['projected_stock'] for p in short), 0)} {m.unit} missing)")
+            msgs.append(
+                f"shortage expected from {short[0]['period']:%B %Y} despite the proposed orders "
+                f"(up to {fmt(-min(p['projected_stock'] for p in short), 0)} {m.unit} missing)"
+            )
         elif cover_all < fastest:
             level = "medium"
-            msgs.append(f"cover {fmt(cover_all)} months (stock + orders) < lead time of the fastest supplier "
-                        f"({fastest} months): order now")
+            msgs.append(
+                f"cover {fmt(cover_all)} months (stock + orders) < lead time of the fastest supplier "
+                f"({fastest} months): order now"
+            )
         reliable = [si for si in sis if stats[si.supplier_id]["fill"] >= FILL_HIGH]
         if sis and not reliable:
-            level = "high"; msgs.append("no supplier with a forecast availability >= 70 %")
+            level = "high"
+            msgs.append("no supplier with a forecast availability >= 70 %")
         for si in sis:
             st = stats[si.supplier_id]
             if st["risk"] == "high":
@@ -240,14 +276,21 @@ class Snapshot:
                 level = worst(level, "medium")
                 msgs.append(f"price forecast {tr:+.0f} % at {self.supplier_meta[cheapest.supplier_id].name}")
         props = self.proposals
-        pending = int(((props["material_id"] == m.material_id) & (props["status"] == "pending")).sum()) if len(props) else 0
+        pending = (
+            int(((props["material_id"] == m.material_id) & (props["status"] == "pending")).sum()) if len(props) else 0
+        )
         return {
-            "material_id": m.material_id, "name": m.name, "unit": m.unit,
+            "material_id": m.material_id,
+            "name": m.name,
+            "unit": m.unit,
             "need_horizon_p50": round(float(n["need_p50"].sum()), 1),
             "need_horizon_p90": round(float(n["need_p90"].sum()), 1),
-            "stock": round(stock, 1), "on_order": round(on_order, 1),
+            "stock": round(stock, 1),
+            "on_order": round(on_order, 1),
             "cover_months": round(cover, 1) if cover is not None else None,
-            "risk": level, "pending_proposals": pending, "_messages": msgs,
+            "risk": level,
+            "pending_proposals": pending,
+            "_messages": msgs,
         }
 
     def materials(self) -> list[dict]:
@@ -262,14 +305,25 @@ def public(material_row: dict) -> dict:
 def overview(snap: Snapshot) -> dict:
     total = aggregate_demand(snap.demand)
     year = config.PERIODS_PER_YEAR
-    ly = data.sales_total(config.add_periods(snap.periods[0], -year), config.add_periods(snap.periods[-1], -year)) \
-        if snap.periods else {}
+    ly = (
+        data.sales_total(config.add_periods(snap.periods[0], -year), config.add_periods(snap.periods[-1], -year))
+        if snap.periods
+        else {}
+    )
     act = data.sales_total(snap.periods[0], snap.periods[-1]) if snap.periods else {}
     series, ly_sum, p50_sum = [], 0.0, 0.0
     for r in total.itertuples():
         last = ly.get(config.add_periods(r.period, -year))
-        series.append({"period": r.period, "p10": r.p10, "p50": r.p50, "p90": r.p90, "actual": act.get(r.period),
-                       "last_year": last})
+        series.append(
+            {
+                "period": r.period,
+                "p10": r.p10,
+                "p50": r.p50,
+                "p90": r.p90,
+                "actual": act.get(r.period),
+                "last_year": last,
+            }
+        )
         p50_sum += r.p50
         ly_sum += last or 0.0
     mats = snap.materials()
@@ -279,12 +333,24 @@ def overview(snap: Snapshot) -> dict:
         live = props[props["status"] != "rejected"]
         qty = np.where(live["status"] == "modified", live["qty_override"].astype(float), live["qty"].astype(float))
         budget = float((qty * live["expected_unit_price"].astype(float)).sum())
-    risks = sorted(({"material_id": m["material_id"], "level": m["risk"],
-                     "message": f"{m['name']}: " + "; ".join(m["_messages"])}
-                    for m in mats if m["risk"] != "low"), key=lambda r: -LEVELS[r["level"]])
+    risks = sorted(
+        (
+            {
+                "material_id": m["material_id"],
+                "level": m["risk"],
+                "message": f"{m['name']}: " + "; ".join(m["_messages"]),
+            }
+            for m in mats
+            if m["risk"] != "low"
+        ),
+        key=lambda r: -LEVELS[r["level"]],
+    )
     return {
-        "as_of": config.HISTORY_END, "decision_period": snap.decision, "horizon_months": config.HORIZON,
-        "site": _site(), "product": {"product_id": config.PRODUCT_ID, "name": config.PRODUCT_NAME},
+        "as_of": config.HISTORY_END,
+        "decision_period": snap.decision,
+        "horizon_months": config.HORIZON,
+        "site": _site(),
+        "product": {"product_id": config.PRODUCT_ID, "name": config.PRODUCT_NAME},
         "kpis": {
             "demand_next_horizon_t": round(p50_sum, 1),
             "demand_vs_last_year_pct": round((p50_sum / ly_sum - 1) * 100, 1) if ly_sum else None,
@@ -337,12 +403,18 @@ def material_detail(snap: Snapshot, material_id: str) -> dict | None:
     sups = []
     for si in snap.suppliers.get(material_id, []):
         s = snap.supplier_meta[si.supplier_id]
-        sups.append({"supplier_id": s.supplier_id, "name": s.name, "country": s.country,
-                     "nominal_lead_days": s.nominal_lead_days,
-                     "price": snap.points("price", s.supplier_id),
-                     "delay_days": [],
-                     "fill_rate": _availability_points(snap, s.supplier_id),
-                     "import_volume_t": snap.points("volume", s.supplier_id)})
+        sups.append(
+            {
+                "supplier_id": s.supplier_id,
+                "name": s.name,
+                "country": s.country,
+                "nominal_lead_days": s.nominal_lead_days,
+                "price": snap.points("price", s.supplier_id),
+                "delay_days": [],
+                "fill_rate": _availability_points(snap, s.supplier_id),
+                "import_volume_t": snap.points("volume", s.supplier_id),
+            }
+        )
     proposals = [approvals.to_api(r) for r in mp.to_dict("records")] if len(mp) else []
     return {"material": public(status), "monthly": monthly, "suppliers": sups, "proposals": proposals}
 
@@ -404,13 +476,15 @@ def backtest(decision: date | None = None) -> dict:
     decision = decision or config.HOLDOUT_DECISION
     avail = db.query_df("SELECT DISTINCT decision_period FROM {db}.backtests ORDER BY decision_period")
     available = [pd.Timestamp(x).date() for x in avail["decision_period"]] if len(avail) else []
-    bt = db.query_df("""
+    bt = db.query_df(
+        """
         SELECT target, method, decision_period,
                argMax(wape, created_at) AS wape, argMax(bias, created_at) AS bias,
                argMax(coverage, created_at) AS coverage, argMax(wql, created_at) AS wql,
                argMax(mase, created_at) AS mase, argMax(vars, created_at) AS vars
         FROM {db}.backtests WHERE decision_period = {d:Date} GROUP BY target, method, decision_period""",
-                     {"d": decision})
+        {"d": decision},
+    )
     out = []
     if bt.empty:
         return {"targets": out, "decision_period": decision, "available_decisions": available}
@@ -419,9 +493,18 @@ def backtest(decision: date | None = None) -> dict:
         rows = bt[bt["target"] == target]
         dp = decision
         order = {m: i for i, m in enumerate(METHODS)}
-        methods = [{"method": r.method, "wape": _num(r.wape), "bias": _num(r.bias), "coverage": _num(r.coverage),
-                    "wql": _num(r.wql), "mase": _num(r.mase), "vars": list(r.vars)}
-                   for r in sorted(rows.itertuples(), key=lambda r: order.get(r.method, 99))]
+        methods = [
+            {
+                "method": r.method,
+                "wape": _num(r.wape),
+                "bias": _num(r.bias),
+                "coverage": _num(r.coverage),
+                "wql": _num(r.wql),
+                "mase": _num(r.mase),
+                "vars": list(r.vars),
+            }
+            for r in sorted(rows.itertuples(), key=lambda r: order.get(r.method, 99))
+        ]
         fc = data.backtest_forecasts(target, dp)
         series = _backtest_series(target, fc) if len(fc) else []
         out.append({"target": target, "decision_period": dp, "methods": methods, "series": series})
@@ -429,9 +512,11 @@ def backtest(decision: date | None = None) -> dict:
 
 
 def experiments() -> dict:
-    exps = db.query_df("SELECT run_id, ts, target, fold, vars, wape, wql, mase, note, langfuse_trace_id "
-                       "FROM {db}.forecast_experiments WHERE history_start = {hs:Date} ORDER BY ts",
-                       {"hs": config.HISTORY_START})       # experiments of the current context length only
+    exps = db.query_df(
+        "SELECT run_id, ts, target, fold, vars, wape, wql, mase, note, langfuse_trace_id "
+        "FROM {db}.forecast_experiments WHERE history_start = {hs:Date} ORDER BY ts",
+        {"hs": config.HISTORY_START},
+    )  # experiments of the current context length only
     frozen = db.query_df("SELECT target, vars, rationale, frozen_at, langfuse_trace_id FROM {db}.frozen_configs FINAL")
     signals = db.query_df("SELECT name, scope, description, discovered_by FROM {db}.external_signals FINAL")
     out = []
@@ -441,22 +526,38 @@ def experiments() -> dict:
         if len(fz):
             r = fz.iloc[0]
             kept = set(r["vars"])
-            frozen_obj = {"vars": list(r["vars"]), "rationale": r["rationale"],
-                          "frozen_at": pd.Timestamp(r["frozen_at"]).isoformat(),
-                          "langfuse_url": approvals.safe_trace_url(r["langfuse_trace_id"])}
+            frozen_obj = {
+                "vars": list(r["vars"]),
+                "rationale": r["rationale"],
+                "frozen_at": pd.Timestamp(r["frozen_at"]).isoformat(),
+                "langfuse_url": approvals.safe_trace_url(r["langfuse_trace_id"]),
+            }
         ex = exps[exps["target"] == target] if len(exps) else exps
-        ex_list = [{"run_id": r.run_id, "ts": pd.Timestamp(r.ts).isoformat(), "fold": pd.Timestamp(r.fold).date(),
-                    "vars": list(r.vars), "wape": _num(r.wape), "wql": _num(r.wql), "mase": _num(r.mase),
-                    "note": r.note,
-                    "langfuse_url": approvals.safe_trace_url(r.langfuse_trace_id)} for r in ex.itertuples()]
+        ex_list = [
+            {
+                "run_id": r.run_id,
+                "ts": pd.Timestamp(r.ts).isoformat(),
+                "fold": pd.Timestamp(r.fold).date(),
+                "vars": list(r.vars),
+                "wape": _num(r.wape),
+                "wql": _num(r.wql),
+                "mase": _num(r.mase),
+                "note": r.note,
+                "langfuse_url": approvals.safe_trace_url(r.langfuse_trace_id),
+            }
+            for r in ex.itertuples()
+        ]
         tried = set(v for vs in ex["vars"] for v in vs) if len(ex) else set()
         catalog = {v.name: v.description for v in config.BASE_VARIABLES if target in v.targets}
         discovered = {}
         for r in signals.itertuples() if len(signals) else []:
             discovered.setdefault(r.name, f"{r.description} (discovered by {r.discovered_by})")
         variables = []
-        for name in list(catalog) + [n for n in discovered if n not in catalog] + \
-                sorted(v for v in tried | kept if v not in catalog and v not in discovered):
+        for name in (
+            list(catalog)
+            + [n for n in discovered if n not in catalog]
+            + sorted(v for v in tried | kept if v not in catalog and v not in discovered)
+        ):
             if name in kept:
                 status = "kept"
             elif name in tried:
@@ -465,9 +566,15 @@ def experiments() -> dict:
                 status = "discovered"
             else:
                 status = "never_tried"
-            variables.append({"name": name, "description": catalog.get(name) or discovered.get(name, ""),
-                              "status": status, "delta_wape": _delta_wape(ex, name),
-                              "note": "discovered external signal" if name in discovered else ""})
+            variables.append(
+                {
+                    "name": name,
+                    "description": catalog.get(name) or discovered.get(name, ""),
+                    "status": status,
+                    "delta_wape": _delta_wape(ex, name),
+                    "note": "discovered external signal" if name in discovered else "",
+                }
+            )
         out.append({"target": target, "frozen": frozen_obj, "experiments": ex_list, "variables": variables})
     return {"targets": out}
 

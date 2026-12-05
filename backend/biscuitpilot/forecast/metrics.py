@@ -79,7 +79,7 @@ def weighted_quantile_loss(actual, p10, p50, p90) -> float:
 def _naive_scale(history: np.ndarray, season: int) -> float:
     h = np.asarray(history, dtype=float).ravel()
     h = h[np.isfinite(h)]
-    s = season if len(h) > season else 1          # short history: fall back to the one-step naive
+    s = season if len(h) > season else 1  # short history: fall back to the one-step naive
     if len(h) <= s:
         return float("nan")
     scale = float(np.mean(np.abs(h[s:] - h[:-s])))
@@ -103,8 +103,13 @@ def summarize(actual, p10, p50, p90, history=None, season: int | None = None) ->
     """All metrics. `history` (B, T) = each series' context before the decision, needed for MASE."""
     from .. import config
 
-    out = {"wape": wape(actual, p50), "bias": bias(actual, p50), "coverage": coverage(actual, p10, p90),
-           "wql": weighted_quantile_loss(actual, p10, p50, p90), "mase": float("nan")}
+    out = {
+        "wape": wape(actual, p50),
+        "bias": bias(actual, p50),
+        "coverage": coverage(actual, p10, p90),
+        "wql": weighted_quantile_loss(actual, p10, p50, p90),
+        "mase": float("nan"),
+    }
     if history is not None:
         out["mase"] = mase(actual, p50, history, season or config.SEASON_LENGTH)
     return out

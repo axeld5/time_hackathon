@@ -49,6 +49,7 @@ class Product(Response):
 
 class QuantilePoint(Response):
     """One forecast period. `actual` is null until the period is observed."""
+
     period: date
     p10: float
     p50: float
@@ -207,6 +208,7 @@ class BacktestMethodScore(Response):
 
 class BacktestPoint(Response):
     """demand: total; volume: sum over the suppliers (t); price: mean over the suppliers (EUR/kg)."""
+
     period: date
     actual: float | None
     seasonal_naive: float | None

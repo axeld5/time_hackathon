@@ -101,8 +101,11 @@ def submit(kind: str, fn: Callable, *args, **kwargs) -> str:
 def get(job_id: str) -> dict | None:
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
-        return None if job is None else {k: (list(v) if isinstance(v, list) else v) for k, v in job.items()
-                                         if k != "created_at"}
+        return (
+            None
+            if job is None
+            else {k: (list(v) if isinstance(v, list) else v) for k, v in job.items() if k != "created_at"}
+        )
 
 
 # --------------------------------------------------------------------------- work functions
@@ -143,26 +146,68 @@ def reintegrate_variable(log, target: str, name: str) -> dict:
 
     run_id = f"reintegrate-{uuid.uuid4().hex[:8]}"
     now = pd.Timestamp.now(tz="UTC")
-    db.insert_df("frozen_configs", pd.DataFrame([{
-        "target": target, "vars": new_vars, "run_id": run_id, "langfuse_trace_id": str(val.get("trace_id", "")),
-        "rationale": f"Variable '{name}' reintegrated manually from the dashboard; validation: {val}",
-        "frozen_at": now}]))
+    db.insert_df(
+        "frozen_configs",
+        pd.DataFrame(
+            [
+                {
+                    "target": target,
+                    "vars": new_vars,
+                    "run_id": run_id,
+                    "langfuse_trace_id": str(val.get("trace_id", "")),
+                    "rationale": f"Variable '{name}' reintegrated manually from the dashboard; validation: {val}",
+                    "frozen_at": now,
+                }
+            ]
+        ),
+    )
     log("frozen config updated")
 
     log("new live forecast...")
     fc = forecast(target, new_vars, config.LIVE_DECISION, config.HORIZON)
-    fc = fc.assign(run_id=run_id, kind="live", target=target, decision_period=config.LIVE_DECISION,
-                   model=config.TIMESTRAL_FINAL_MODEL, config_vars=[new_vars] * len(fc),
-                   method="timestral_enriched", created_at=now)
-    db.insert_df("forecasts", fc[["run_id", "kind", "target", "series_id", "decision_period", "period", "p10", "p50",
-                                  "p90", "model", "config_vars", "method", "created_at"]])
+    fc = fc.assign(
+        run_id=run_id,
+        kind="live",
+        target=target,
+        decision_period=config.LIVE_DECISION,
+        model=config.TIMESTRAL_FINAL_MODEL,
+        config_vars=[new_vars] * len(fc),
+        method="timestral_enriched",
+        created_at=now,
+    )
+    db.insert_df(
+        "forecasts",
+        fc[
+            [
+                "run_id",
+                "kind",
+                "target",
+                "series_id",
+                "decision_period",
+                "period",
+                "p10",
+                "p50",
+                "p90",
+                "model",
+                "config_vars",
+                "method",
+                "created_at",
+            ]
+        ],
+    )
     log(f"{len(fc)} forecast points written (run {run_id})")
 
     log("new purchase proposals...")
     props = procurement.propose(None, config.LIVE_DECISION)
     log(f"{len(props)} proposals (run {props['run_id'].iloc[0] if len(props) else '-'})")
-    return {"target": target, "vars": new_vars, "validation": val, "forecast_run_id": run_id,
-            "proposal_run_id": props["run_id"].iloc[0] if len(props) else None, "n_proposals": len(props)}
+    return {
+        "target": target,
+        "vars": new_vars,
+        "validation": val,
+        "forecast_run_id": run_id,
+        "proposal_run_id": props["run_id"].iloc[0] if len(props) else None,
+        "n_proposals": len(props),
+    }
 
 
 def discover(log, query: str) -> dict:

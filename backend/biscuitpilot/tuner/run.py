@@ -37,8 +37,18 @@ def validate_variables(target: str, variables: list[str], note: str = "") -> dic
     import subprocess
     import sys
 
-    cmd = [sys.executable, "-m", "biscuitpilot.cli", "experiment", "--target", target,
-           "--vars", ",".join(variables), "--note", note or "manual reintegration from the dashboard"]
+    cmd = [
+        sys.executable,
+        "-m",
+        "biscuitpilot.cli",
+        "experiment",
+        "--target",
+        target,
+        "--vars",
+        ",".join(variables),
+        "--note",
+        note or "manual reintegration from the dashboard",
+    ]
     env = {**os.environ, "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1", "BP_DATABASE": config.DATABASE}
     p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1800)
     lines = [ln for ln in p.stdout.splitlines() if ln.strip().startswith("{")]
@@ -47,8 +57,12 @@ def validate_variables(target: str, variables: list[str], note: str = "") -> dic
     res = json.loads(lines[-1])
     if "error" in res:
         raise RuntimeError(f"bp experiment: {res['error']}")
-    return {"wape": res.get("mean_wape"), "baseline_wape": res.get("baseline_wape_history_only"),
-            "per_fold": res.get("per_fold"), "trace_id": res.get("langfuse_trace_id", "")}
+    return {
+        "wape": res.get("mean_wape"),
+        "baseline_wape": res.get("baseline_wape_history_only"),
+        "per_fold": res.get("per_fold"),
+        "trace_id": res.get("langfuse_trace_id", ""),
+    }
 
 
 AUDIT_PATTERNS = {
@@ -75,12 +89,12 @@ exec "$BACKEND/.venv/bin/bp" "$@"
 
 METRIC_HELP = {
     "wape": "mean WAPE over the folds (sum of absolute errors / sum of actuals, pooled over all series: "
-            "the largest series dominate it)",
+    "the largest series dominate it)",
     "wql": "mean weighted quantile loss over the folds (P10/P50/P90 pinball loss / sum of actuals, pooled "
-           "over all series: it scores the whole uncertainty band, the largest series dominate it)",
+    "over all series: it scores the whole uncertainty band, the largest series dominate it)",
     "mase": "mean MASE over the folds (each series' absolute error divided by its own seasonal-naive error, "
-            "then averaged over the series: scale-free, every series counts equally whatever its size; "
-            "below 1 beats 'same month last year')",
+    "then averaged over the series: scale-free, every series counts equally whatever its size; "
+    "below 1 beats 'same month last year')",
 }
 
 PROMPT = """You are the forecast tuner of BiscuitPilot, a raw-material procurement assistant for a manufacturer.
@@ -133,9 +147,16 @@ def ensure_workspace() -> None:
 def build_prompt(target: str, max_turns: int, min_gain: float | None = None, metric: str | None = None) -> str:
     metric = metric or config.tuning_metric(target)
     min_gain = config.MIN_GAIN[metric] if min_gain is None else min_gain
-    return PROMPT.format(target=target, max_turns=max_turns, min_gain=min_gain, freeze_by=max(3, max_turns - 2),
-                         horizon=config.HORIZON, period=config.PERIOD_NAME, metric=metric,
-                         metric_help=METRIC_HELP[metric])
+    return PROMPT.format(
+        target=target,
+        max_turns=max_turns,
+        min_gain=min_gain,
+        freeze_by=max(3, max_turns - 2),
+        horizon=config.HORIZON,
+        period=config.PERIOD_NAME,
+        metric=metric,
+        metric_help=METRIC_HELP[metric],
+    )
 
 
 def audit(tool_calls: list[dict]) -> list[dict]:
@@ -156,10 +177,18 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="bp tune", description="Vibe + Mistral Large 4 tunes a target's covariates")
     p.add_argument("--target", required=True, choices=list(config.TARGETS))
     p.add_argument("--max-turns", type=int, default=25)
-    p.add_argument("--metric", choices=list(config.TUNING_METRICS), default=None,
-                   help="tuning criterion (default: config.tuning_metric(target))")
-    p.add_argument("--min-gain", type=float, default=None,
-                   help="min gain on the tuning metric to keep a variable (default: config.MIN_GAIN[metric])")
+    p.add_argument(
+        "--metric",
+        choices=list(config.TUNING_METRICS),
+        default=None,
+        help="tuning criterion (default: config.tuning_metric(target))",
+    )
+    p.add_argument(
+        "--min-gain",
+        type=float,
+        default=None,
+        help="min gain on the tuning metric to keep a variable (default: config.MIN_GAIN[metric])",
+    )
     p.add_argument("--no-report", action="store_true", help="do not regenerate reports/variables.md")
     p.add_argument("--quiet", action="store_true")
     args = p.parse_args(argv)
@@ -172,37 +201,60 @@ def main(argv: list[str] | None = None) -> int:
     started = datetime.now(timezone.utc).replace(tzinfo=None)
     prompt = build_prompt(args.target, args.max_turns, args.min_gain, args.metric)
     from .. import db
-    db.init_schema()                          # idempotent: tuning_runs, frozen_configs.metric
-    ctx_meta = context.trace_metadata()       # reads the suppliers table...
-    db.close()                                # ...then releases the chDB directory for the `bp experiment` subprocesses
+
+    db.init_schema()  # idempotent: tuning_runs, frozen_configs.metric
+    ctx_meta = context.trace_metadata()  # reads the suppliers table...
+    db.close()  # ...then releases the chDB directory for the `bp experiment` subprocesses
     res = tracing.vibe_run(
-        prompt, workdir=config.AGENT_WORKSPACE, max_turns=args.max_turns, session_id=session_id,
-        trace_name=f"vibe-tuner:{args.target}", tags=["tuner", args.target],
-        metadata={"target": args.target, "database": config.DATABASE,
-                  "tuning_model": config.TIMESTRAL_TUNING_MODEL, "metric": args.metric,
-                  "min_gain": args.min_gain, **ctx_meta},
-        env={"BP_SESSION_ID": session_id, "BP_AGENT": "vibe", "BP_DATABASE": config.DATABASE,
-             "BP_METRIC": args.metric, "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1"},
+        prompt,
+        workdir=config.AGENT_WORKSPACE,
+        max_turns=args.max_turns,
+        session_id=session_id,
+        trace_name=f"vibe-tuner:{args.target}",
+        tags=["tuner", args.target],
+        metadata={
+            "target": args.target,
+            "database": config.DATABASE,
+            "tuning_model": config.TIMESTRAL_TUNING_MODEL,
+            "metric": args.metric,
+            "min_gain": args.min_gain,
+            **ctx_meta,
+        },
+        env={
+            "BP_SESSION_ID": session_id,
+            "BP_AGENT": "vibe",
+            "BP_DATABASE": config.DATABASE,
+            "BP_METRIC": args.metric,
+            "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",
+        },
         echo=not args.quiet,
     )
 
     warnings = audit(res["tool_calls"])
     lf = tracing.langfuse()
     if res.get("trace_id"):
-        with tracing.session(session_id, f"vibe-tuner:{args.target}",
-                             metadata={"audit_warnings": len(warnings)}):
+        with tracing.session(session_id, f"vibe-tuner:{args.target}", metadata={"audit_warnings": len(warnings)}):
             lf.start_observation(
-                trace_context={"trace_id": res["trace_id"]}, name="tool-access-audit",
+                trace_context={"trace_id": res["trace_id"]},
+                name="tool-access-audit",
                 input={"tool_calls": len(res["tool_calls"]), "patterns": list(AUDIT_PATTERNS)},
-                output={"warnings": warnings}, metadata={"audit_warnings": warnings or "none"},
+                output={"warnings": warnings},
+                metadata={"audit_warnings": warnings or "none"},
                 level="WARNING" if warnings else "DEFAULT",
                 status_message=f"{len(warnings)} suspicious tool call(s)" if warnings else "clean",
             ).end()
-        lf.create_score(name="tuner_audit_clean", value=0.0 if warnings else 1.0, trace_id=res["trace_id"],
-                        data_type="BOOLEAN", comment="; ".join(w["violation"] for w in warnings) or "clean")
+        lf.create_score(
+            name="tuner_audit_clean",
+            value=0.0 if warnings else 1.0,
+            trace_id=res["trace_id"],
+            data_type="BOOLEAN",
+            comment="; ".join(w["violation"] for w in warnings) or "clean",
+        )
         lf.flush()
     for w in warnings:
-        print(f"WARNING [audit] Vibe tool call #{w['call']} ({w['tool']}) touched {w['violation']}: {w['excerpt'][:160]}")
+        print(
+            f"WARNING [audit] Vibe tool call #{w['call']} ({w['tool']}) touched {w['violation']}: {w['excerpt'][:160]}"
+        )
 
     # Vibe has exited: the database is free again.
     from ..forecast import runner
@@ -210,28 +262,51 @@ def main(argv: list[str] | None = None) -> int:
 
     frozen = runner.frozen_config(args.target)
     fresh = bool(frozen) and str(frozen["frozen_at"])[:19] >= started.isoformat(sep=" ")[:19]
-    n_exp = len([r for r in cli.runs(args.target)
-                 if r["agent"] == "vibe" and r["ts"] >= started.isoformat(sep=" ")[:19]])
-    db.insert_df("tuning_runs", pd.DataFrame([{
-        "session_id": session_id, "target": args.target, "trace_id": res.get("trace_id") or "",
-        "metric": args.metric, "min_gain": float(args.min_gain), "agent_model": config.MISTRAL_MODEL,
-        "tuning_model": config.TIMESTRAL_TUNING_MODEL, "frozen_vars": list(frozen["vars"]) if fresh else [],
-        "experiments": n_exp, "returncode": int(res["returncode"]), "started_at": started,
-        "history_start": config.HISTORY_START, "rationale": frozen["rationale"] if fresh else "",
-        "finished_at": datetime.now(timezone.utc).replace(tzinfo=None)}]))
+    n_exp = len(
+        [r for r in cli.runs(args.target) if r["agent"] == "vibe" and r["ts"] >= started.isoformat(sep=" ")[:19]]
+    )
+    db.insert_df(
+        "tuning_runs",
+        pd.DataFrame(
+            [
+                {
+                    "session_id": session_id,
+                    "target": args.target,
+                    "trace_id": res.get("trace_id") or "",
+                    "metric": args.metric,
+                    "min_gain": float(args.min_gain),
+                    "agent_model": config.MISTRAL_MODEL,
+                    "tuning_model": config.TIMESTRAL_TUNING_MODEL,
+                    "frozen_vars": list(frozen["vars"]) if fresh else [],
+                    "experiments": n_exp,
+                    "returncode": int(res["returncode"]),
+                    "started_at": started,
+                    "history_start": config.HISTORY_START,
+                    "rationale": frozen["rationale"] if fresh else "",
+                    "finished_at": datetime.now(timezone.utc).replace(tzinfo=None),
+                }
+            ]
+        ),
+    )
     summary = {
-        "target": args.target, "session_id": session_id, "returncode": res["returncode"],
-        "metric": args.metric, "min_gain": args.min_gain,
-        "langfuse_url": res["trace_url"], "experiments_run": n_exp,
-        "frozen": frozen if fresh else None, "audit_warnings": len(warnings),
+        "target": args.target,
+        "session_id": session_id,
+        "returncode": res["returncode"],
+        "metric": args.metric,
+        "min_gain": args.min_gain,
+        "langfuse_url": res["trace_url"],
+        "experiments_run": n_exp,
+        "frozen": frozen if fresh else None,
+        "audit_warnings": len(warnings),
         "vibe_outcome": (res.get("export") or {}).get("outcome"),
     }
     if not fresh:
         summary["error"] = "Vibe did not freeze a config in this run"
-    elif res["returncode"] != 0:      # e.g. 3 = turn limit reached right after the freeze
+    elif res["returncode"] != 0:  # e.g. 3 = turn limit reached right after the freeze
         summary["note"] = f"vibe exited with {res['returncode']} after freezing; the frozen config is valid"
     if not args.no_report:
         from ..forecast import report
+
         summary["variables_report"] = str(report.write())
     print(json.dumps(summary, ensure_ascii=False, default=str))
     print(f"Langfuse trace: {res['trace_url']}")

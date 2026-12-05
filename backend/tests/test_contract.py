@@ -6,8 +6,11 @@ from biscuitpilot.api import main
 
 
 def test_every_route_declares_its_response_model():
-    missing = [r.path for r in main.app.routes
-               if isinstance(r, APIRoute) and r.path.startswith("/api") and r.response_model is None]
+    missing = [
+        r.path
+        for r in main.app.routes
+        if isinstance(r, APIRoute) and r.path.startswith("/api") and r.response_model is None
+    ]
     assert missing == []
 
 

@@ -38,12 +38,18 @@ async def lifespan(_app: FastAPI):
 
 
 API_VERSION = "0.2.0"
-app = FastAPI(title="BiscuitPilot API", version=API_VERSION, lifespan=lifespan,
-              description="Forecast, then prescribe. " + config.DISCLAIMER + " Nothing is ordered without approval.")
+app = FastAPI(
+    title="BiscuitPilot API",
+    version=API_VERSION,
+    lifespan=lifespan,
+    description="Forecast, then prescribe. " + config.DISCLAIMER + " Nothing is ordered without approval.",
+)
 app.add_middleware(
     CORSMiddleware,
     # comma-separated UI origins (prod: the deployed frontend URL); *.vercel.app previews always allowed
-    allow_origins=[o.strip() for o in os.environ.get("BP_CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()],
+    allow_origins=[
+        o.strip() for o in os.environ.get("BP_CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()
+    ],
     allow_origin_regex=r"https://.*\.vercel\.app",
     allow_methods=["*"],
     allow_headers=["*"],
@@ -93,8 +99,11 @@ def get_proposals(status: str = Query("all", pattern="^(pending|approved|rejecte
 
 
 @dbr.get("/backtest", response_model=s.Backtest)
-def get_backtest(decision: date | None = Query(None, description="backtest window (first month, YYYY-MM-01); "
-                                                                 "default: the frozen holdout")):
+def get_backtest(
+    decision: date | None = Query(
+        None, description="backtest window (first month, YYYY-MM-01); default: the frozen holdout"
+    ),
+):
     return views.clean(views.backtest(decision))
 
 
@@ -169,8 +178,13 @@ def health():
         version = None if released else db.schema_version()
     except Exception:  # noqa: BLE001 - health must answer even when the database does not
         version = None
-    return {"status": "ok", "database": config.DATABASE, "storage": db.STORAGE, "db_released": released,
-            "schema_version": version}
+    return {
+        "status": "ok",
+        "database": config.DATABASE,
+        "storage": db.STORAGE,
+        "db_released": released,
+        "schema_version": version,
+    }
 
 
 app.include_router(dbr)
@@ -213,7 +227,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     import uvicorn
 
-    if db.STORAGE == "cloud":                 # fail fast: a prod API without its database is useless
+    if db.STORAGE == "cloud":  # fail fast: a prod API without its database is useless
         try:
             db.migrate()
         except Exception as e:  # noqa: BLE001

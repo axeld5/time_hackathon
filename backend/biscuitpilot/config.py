@@ -28,7 +28,7 @@ import pandas as pd
 # --------------------------------------------------------------------------- env
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
-DATA_DIR = BACKEND_DIR / "data"          # local cache (gitignored)
+DATA_DIR = BACKEND_DIR / "data"  # local cache (gitignored)
 AGENT_WORKSPACE = BACKEND_DIR / "agent_workspace"
 DATASETS_DIR = REPO_ROOT / "datasets" / "eurostat"  # CSV snapshots of the public data (offline fallback)
 
@@ -49,18 +49,18 @@ load_env()
 
 DATABASE = os.environ.get("BP_DATABASE", "biscuitpilot")
 
-MISTRAL_MODEL = "mistral-large-4-0"      # Mistral API id (alias mistral-large-4)
+MISTRAL_MODEL = "mistral-large-4-0"  # Mistral API id (alias mistral-large-4)
 VIBE_MODEL_ALIAS = "mistral-large-4"
-TIMESTRAL_TUNING_MODEL = "mistralai/Timestral-28M"   # fast, used in tuning loops
-TIMESTRAL_FINAL_MODEL = "mistralai/Timestral-209M"   # final live + backtest forecasts
+TIMESTRAL_TUNING_MODEL = "mistralai/Timestral-28M"  # fast, used in tuning loops
+TIMESTRAL_FINAL_MODEL = "mistralai/Timestral-209M"  # final live + backtest forecasts
 SEED = 42
 
 # --------------------------------------------------------------------------- periods
-PERIOD_FREQ = "MS"                        # pandas offset alias: 'MS' = month start ('W-MON' = weeks)
+PERIOD_FREQ = "MS"  # pandas offset alias: 'MS' = month start ('W-MON' = weeks)
 PERIODS_PER_YEAR = {"MS": 12, "W-MON": 52}[PERIOD_FREQ]
 PERIOD_NAME = {"MS": "month", "W-MON": "week"}[PERIOD_FREQ]
 DAYS_PER_PERIOD = 365.25 / PERIODS_PER_YEAR
-SEASON_LENGTH = PERIODS_PER_YEAR          # MASE seasonal-naive scale and the seasonal naive baseline
+SEASON_LENGTH = PERIODS_PER_YEAR  # MASE seasonal-naive scale and the seasonal naive baseline
 
 
 def _offset():
@@ -87,8 +87,9 @@ def periods(start, n: int) -> list[date]:
 
 def periods_between(start, end) -> int:
     """Number of periods from `start` (included) to `end` (excluded)."""
-    return len(pd.date_range(pd.Timestamp(period_of(start)), pd.Timestamp(period_of(end)), freq=PERIOD_FREQ,
-                             inclusive="left"))
+    return len(
+        pd.date_range(pd.Timestamp(period_of(start)), pd.Timestamp(period_of(end)), freq=PERIOD_FREQ, inclusive="left")
+    )
 
 
 # Key dates, derived from the last month available in the public data (`bp load-eurostat` checks them):
@@ -96,14 +97,14 @@ def periods_between(start, end) -> int:
 # - Comext imports end 2026-08 (EU partners are published ~2-3 months late) -> the final holdout is the last
 #   HORIZON months observed for EVERY target: 2026-03..2026-08, never scored while tuning, backtested once;
 # - validation folds: the three HORIZON-long windows right before the holdout.
-DATA_START = date(2015, 1, 1)             # first month fetched from the public APIs
-HISTORY_START = DATA_START                # first period given to the models as context (targets + covariates)
-HISTORY_END = date(2026, 10, 1)           # last period of company data (sales, stock snapshot)
-HORIZON = 6                               # forecast horizon in periods (6 months)
-LIVE_DECISION = date(2026, 11, 1)         # first period of the live plan
-HOLDOUT_DECISION = date(2026, 3, 1)       # final holdout 2026-03..2026-08, never seen while tuning
-TEST_DECISIONS = [HOLDOUT_DECISION]       # windows no tuning fold may overlap (backtested once each)
-VALIDATION_DECISIONS = [date(2024, 9, 1), date(2025, 3, 1), date(2025, 9, 1)]   # tuning folds only
+DATA_START = date(2015, 1, 1)  # first month fetched from the public APIs
+HISTORY_START = DATA_START  # first period given to the models as context (targets + covariates)
+HISTORY_END = date(2026, 10, 1)  # last period of company data (sales, stock snapshot)
+HORIZON = 6  # forecast horizon in periods (6 months)
+LIVE_DECISION = date(2026, 11, 1)  # first period of the live plan
+HOLDOUT_DECISION = date(2026, 3, 1)  # final holdout 2026-03..2026-08, never seen while tuning
+TEST_DECISIONS = [HOLDOUT_DECISION]  # windows no tuning fold may overlap (backtested once each)
+VALIDATION_DECISIONS = [date(2024, 9, 1), date(2025, 3, 1), date(2025, 9, 1)]  # tuning folds only
 # Business reference window, independent of the model context: the recent years (up to the holdout,
 # excluded) used to pick the suppliers (top origin countries of each material = the forecast series) and
 # a flow's "normal" monthly level (availability, prescription). Kept fixed when the context length changes.
@@ -140,30 +141,39 @@ class Site:
     country: str = "France"
 
 
-SITES = [Site("quimper", "Biscuiterie de Quimper (use case, synthetic company data)", "Quimper", 47.996, -4.102,
-              region="Brittany")]
+SITES = [
+    Site(
+        "quimper",
+        "Biscuiterie de Quimper (use case, synthetic company data)",
+        "Quimper",
+        47.996,
+        -4.102,
+        region="Brittany",
+    )
+]
 MAIN_SITE = SITES[0].site_id
 
 PRODUCT_ID = "choc_hazelnut_biscuit"
 PRODUCT_NAME = "Chocolate-hazelnut biscuit"
-PRODUCT_UNIT = "t"                        # demand is forecast in tonnes of finished product per period
-PRODUCT_LIST_PRICE_EUR_PER_KG = 9.0       # synthetic average net selling price (2023)
+PRODUCT_UNIT = "t"  # demand is forecast in tonnes of finished product per period
+PRODUCT_LIST_PRICE_EUR_PER_KG = 9.0  # synthetic average net selling price (2023)
 
-CHANNELS = {"all_channels": "All channels"}   # one demand series: the company's production need
+CHANNELS = {"all_channels": "All channels"}  # one demand series: the company's production need
 
 # Synthetic company layer (simulate/company.py): demand = scale x real FR/C1072 index x noise
-DEMAND_INDEX_ID = "FR/C1072"              # Eurostat: manufacture of rusks and biscuits, France
-COMPANY_PEAK_MONTH_T = 1000.0             # the company's best month of the last 5 years, in tonnes
-COMPANY_NOISE_SD = 0.03                   # company-specific monthly noise (AR(1), 3 %)
+DEMAND_INDEX_ID = "FR/C1072"  # Eurostat: manufacture of rusks and biscuits, France
+COMPANY_PEAK_MONTH_T = 1000.0  # the company's best month of the last 5 years, in tonnes
+COMPANY_NOISE_SD = 0.03  # company-specific monthly noise (AR(1), 3 %)
 
-DISCLAIMER = ("Supply and national production data: Eurostat (public). Company sales, stocks and supplier "
-              "terms are synthetic. Use case inspired by the Biscuiterie de Quimper.")
+DISCLAIMER = (
+    "Supply and national production data: Eurostat (public). Company sales, stocks and supplier "
+    "terms are synthetic. Use case inspired by the Biscuiterie de Quimper."
+)
 
 # --------------------------------------------------------------------------- public data
 # Eurostat production indices loaded into `real_indices` as '<geo>/<nace_r2>'.
-PRODUCTION_SERIES = ["FR/C1072", "FR/C107", "FR/C1082", "FR/C10", "FR/C104", "FR/C105", "FR/C106",
-                     "DE/C1072"]
-FRED_SERIES = ["PCOCOUSDM", "PSUGAISAUSDM", "PWHEAMTUSDM", "PPOILUSDM"]   # stored as 'FRED/<id>'
+PRODUCTION_SERIES = ["FR/C1072", "FR/C107", "FR/C1082", "FR/C10", "FR/C104", "FR/C105", "FR/C106", "DE/C1072"]
+FRED_SERIES = ["PCOCOUSDM", "PSUGAISAUSDM", "PWHEAMTUSDM", "PPOILUSDM"]  # stored as 'FRED/<id>'
 # Per-flow sector indices: `bp load-eurostat` also fetches, for France and every supplier country, the
 # production index of each material's NACE sector (master/materials.csv `nace`) and of its parent codes
 # (fallback when the specific code is not published). Stored as '<ISO2>/<nace>'.
@@ -173,16 +183,16 @@ EUROSTAT_GEO = {"GB": "UK", "GR": "EL"}  # ISO2 -> Eurostat geo code where they 
 # Suppliers = origin countries of the French imports of each material's HS6 code (supplier_id
 # '<material_id>__<ISO2>'): per material, the top countries by tonnes over the tuning window.
 MAX_SUPPLIERS_PER_MATERIAL = 4
-MIN_SUPPLIER_SHARE = 0.02                 # of the material's imports over the tuning window
-MIN_QTY_FOR_PRICE_T = 1.0                 # unit value (EUR/kg) only when the monthly flow is >= 1 t
-MAX_SHARE_OF_FLOW = 0.25                  # the company can buy at most 25 % of a country's monthly flow
+MIN_SUPPLIER_SHARE = 0.02  # of the material's imports over the tuning window
+MIN_QTY_FOR_PRICE_T = 1.0  # unit value (EUR/kg) only when the monthly flow is >= 1 t
+MAX_SHARE_OF_FLOW = 0.25  # the company can buy at most 25 % of a country's monthly flow
 
 # --------------------------------------------------------------------------- forecasting
 # target -> how its series are keyed (series_id convention used in `forecasts`)
 TARGETS = {
-    "demand": "channel_id",        # tonnes of finished product per month (company, synthetic)
-    "price": "supplier_id",        # import unit value EUR/kg per origin country (real, Comext)
-    "volume": "supplier_id",       # import tonnes per month per origin country (real, Comext)
+    "demand": "channel_id",  # tonnes of finished product per month (company, synthetic)
+    "price": "supplier_id",  # import unit value EUR/kg per origin country (real, Comext)
+    "volume": "supplier_id",  # import tonnes per month per origin country (real, Comext)
 }
 TARGET_SOURCE = {"demand": "company", "price": "comext", "volume": "comext"}
 TARGET_UNITS = {"demand": "t", "price": "EUR/kg", "volume": "t"}
@@ -195,9 +205,9 @@ def target_lag(target: str) -> int:
 @dataclass(frozen=True)
 class Variable:
     name: str
-    kind: str          # 'past' (known only up to the decision) | 'known' (known over the horizon too)
-    targets: tuple     # targets it may help
-    source: str        # where it lives: period_features | real_indices
+    kind: str  # 'past' (known only up to the decision) | 'known' (known over the horizon too)
+    targets: tuple  # targets it may help
+    source: str  # where it lives: period_features | real_indices
     description: str = ""
     index_id: str = ""  # real_indices.index_id when source == 'real_indices'; a template such as
     # 'FR/{nace}' or '{country}/{nace}' makes the variable PER SERIES: each supplier series gets the index
@@ -212,47 +222,140 @@ class Variable:
 # Base variables visible to the agents from the start. Signals discovered later by the H agent are
 # added dynamically from `external_signals`.
 BASE_VARIABLES = [
-    Variable("weekdays", "known", ("demand", "volume"), "period_features",
-             "Number of weekdays (Mon-Fri) in the month"),
-    Variable("working_days_fr", "known", ("demand", "volume"), "period_features",
-             "Weekdays minus French public holidays in the month"),
-    Variable("fr_bakery_index", "past", ("demand",), "real_indices",
-             "Eurostat production index, France, bakery and farinaceous products (C107)", "FR/C107"),
-    Variable("fr_chocolate_index", "past", ("demand",), "real_indices",
-             "Eurostat production index, France, cocoa, chocolate and confectionery (C1082)", "FR/C1082"),
-    Variable("fr_food_index", "past", ("demand",), "real_indices",
-             "Eurostat production index, France, food products (C10)", "FR/C10"),
-    Variable("de_biscuit_index", "past", ("demand",), "real_indices",
-             "Eurostat production index, Germany, rusks and biscuits (C1072)", "DE/C1072"),
-    Variable("fr_oils_fats_index", "past", ("price", "volume"), "real_indices",
-             "Eurostat production index, France, vegetable and animal oils and fats (C104)", "FR/C104"),
-    Variable("fr_dairy_index", "past", ("price", "volume"), "real_indices",
-             "Eurostat production index, France, dairy products (C105)", "FR/C105"),
-    Variable("fr_grain_mill_index", "past", ("price", "volume"), "real_indices",
-             "Eurostat production index, France, grain mill and starch products (C106)", "FR/C106"),
-    Variable("cocoa_price", "past", ("price",), "real_indices", "Global cocoa price, USD/t (FRED PCOCOUSDM)",
-             "FRED/PCOCOUSDM"),
-    Variable("sugar_price", "past", ("price",), "real_indices", "Global sugar price, USD/lb (FRED PSUGAISAUSDM)",
-             "FRED/PSUGAISAUSDM"),
-    Variable("wheat_price", "past", ("price",), "real_indices", "Global wheat price, USD/t (FRED PWHEAMTUSDM)",
-             "FRED/PWHEAMTUSDM"),
-    Variable("palm_oil_price", "past", ("price",), "real_indices", "Global palm oil price, USD/t (FRED PPOILUSDM)",
-             "FRED/PPOILUSDM"),
+    Variable("weekdays", "known", ("demand", "volume"), "period_features", "Number of weekdays (Mon-Fri) in the month"),
+    Variable(
+        "working_days_fr",
+        "known",
+        ("demand", "volume"),
+        "period_features",
+        "Weekdays minus French public holidays in the month",
+    ),
+    Variable(
+        "fr_bakery_index",
+        "past",
+        ("demand",),
+        "real_indices",
+        "Eurostat production index, France, bakery and farinaceous products (C107)",
+        "FR/C107",
+    ),
+    Variable(
+        "fr_chocolate_index",
+        "past",
+        ("demand",),
+        "real_indices",
+        "Eurostat production index, France, cocoa, chocolate and confectionery (C1082)",
+        "FR/C1082",
+    ),
+    Variable(
+        "fr_food_index",
+        "past",
+        ("demand",),
+        "real_indices",
+        "Eurostat production index, France, food products (C10)",
+        "FR/C10",
+    ),
+    Variable(
+        "de_biscuit_index",
+        "past",
+        ("demand",),
+        "real_indices",
+        "Eurostat production index, Germany, rusks and biscuits (C1072)",
+        "DE/C1072",
+    ),
+    Variable(
+        "fr_oils_fats_index",
+        "past",
+        ("price", "volume"),
+        "real_indices",
+        "Eurostat production index, France, vegetable and animal oils and fats (C104)",
+        "FR/C104",
+    ),
+    Variable(
+        "fr_dairy_index",
+        "past",
+        ("price", "volume"),
+        "real_indices",
+        "Eurostat production index, France, dairy products (C105)",
+        "FR/C105",
+    ),
+    Variable(
+        "fr_grain_mill_index",
+        "past",
+        ("price", "volume"),
+        "real_indices",
+        "Eurostat production index, France, grain mill and starch products (C106)",
+        "FR/C106",
+    ),
+    Variable(
+        "cocoa_price",
+        "past",
+        ("price",),
+        "real_indices",
+        "Global cocoa price, USD/t (FRED PCOCOUSDM)",
+        "FRED/PCOCOUSDM",
+    ),
+    Variable(
+        "sugar_price",
+        "past",
+        ("price",),
+        "real_indices",
+        "Global sugar price, USD/lb (FRED PSUGAISAUSDM)",
+        "FRED/PSUGAISAUSDM",
+    ),
+    Variable(
+        "wheat_price",
+        "past",
+        ("price",),
+        "real_indices",
+        "Global wheat price, USD/t (FRED PWHEAMTUSDM)",
+        "FRED/PWHEAMTUSDM",
+    ),
+    Variable(
+        "palm_oil_price",
+        "past",
+        ("price",),
+        "real_indices",
+        "Global palm oil price, USD/t (FRED PPOILUSDM)",
+        "FRED/PPOILUSDM",
+    ),
     # Per-series (matched) covariates: each import flow gets the series of ITS material / origin country.
-    Variable("matched_sector_fr", "past", ("price", "volume"), "real_indices",
-             "Per flow: Eurostat production index in France of the flow's own material sector (NACE code "
-             "from the materials master data, e.g. dairy for milk powder, grain milling for flour) - "
-             "French demand-side activity for that material", "FR/{nace}"),
-    Variable("matched_sector_origin", "past", ("price", "volume"), "real_indices",
-             "Per flow: Eurostat production index of the flow's material sector in the flow's ORIGIN country "
-             "(supply-side activity where the goods come from); missing (masked) when Eurostat does not "
-             "cover that country", "{country}/{nace}"),
-    Variable("hs6_total_imports", "past", ("price", "volume"), "real_indices",
-             "Per flow: total French imports of the flow's product (HS6 code) from all origin countries, "
-             "tonnes (market size and substitution between origins; Comext)", "COMEXT/{hs6}"),
-    Variable("own_unit_price", "past", ("volume",), "supply_flows",
-             "Per flow: the flow's own import unit value, EUR/kg (price signal for the volume of that same "
-             "flow; Comext)", "unit_price"),
+    Variable(
+        "matched_sector_fr",
+        "past",
+        ("price", "volume"),
+        "real_indices",
+        "Per flow: Eurostat production index in France of the flow's own material sector (NACE code "
+        "from the materials master data, e.g. dairy for milk powder, grain milling for flour) - "
+        "French demand-side activity for that material",
+        "FR/{nace}",
+    ),
+    Variable(
+        "matched_sector_origin",
+        "past",
+        ("price", "volume"),
+        "real_indices",
+        "Per flow: Eurostat production index of the flow's material sector in the flow's ORIGIN country "
+        "(supply-side activity where the goods come from); missing (masked) when Eurostat does not "
+        "cover that country",
+        "{country}/{nace}",
+    ),
+    Variable(
+        "hs6_total_imports",
+        "past",
+        ("price", "volume"),
+        "real_indices",
+        "Per flow: total French imports of the flow's product (HS6 code) from all origin countries, "
+        "tonnes (market size and substitution between origins; Comext)",
+        "COMEXT/{hs6}",
+    ),
+    Variable(
+        "own_unit_price",
+        "past",
+        ("volume",),
+        "supply_flows",
+        "Per flow: the flow's own import unit value, EUR/kg (price signal for the volume of that same flow; Comext)",
+        "unit_price",
+    ),
 ]
 BASE_VARIABLES_BY_NAME = {v.name: v for v in BASE_VARIABLES}
 
@@ -276,8 +379,8 @@ def tuning_metric(target: str) -> str:
 
 
 # --------------------------------------------------------------------------- prescription
-SERVICE_QUANTILE = 0.9             # plan against P90 demand
-BUDGET_EUR_PER_PERIOD_CAP = None   # optional purchasing cap per order period
+SERVICE_QUANTILE = 0.9  # plan against P90 demand
+BUDGET_EUR_PER_PERIOD_CAP = None  # optional purchasing cap per order period
 
 
 def langfuse_base_url() -> str:

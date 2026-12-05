@@ -13,11 +13,26 @@ NOW = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
 
 
 def _forecast_rows(run_id: str) -> pd.DataFrame:
-    return pd.DataFrame([{
-        "run_id": run_id, "kind": "live", "target": "price", "series_id": "hazelnuts__TR",
-        "decision_period": date(2026, 11, 1), "period": date(2026, 11 + i, 1), "p10": 1.0, "p50": 2.0,
-        "p90": np.nan, "model": "m", "config_vars": ["weekdays"], "method": "timestral_vibe", "created_at": NOW,
-    } for i in range(2)])
+    return pd.DataFrame(
+        [
+            {
+                "run_id": run_id,
+                "kind": "live",
+                "target": "price",
+                "series_id": "hazelnuts__TR",
+                "decision_period": date(2026, 11, 1),
+                "period": date(2026, 11 + i, 1),
+                "p10": 1.0,
+                "p50": 2.0,
+                "p90": np.nan,
+                "model": "m",
+                "config_vars": ["weekdays"],
+                "method": "timestral_vibe",
+                "created_at": NOW,
+            }
+            for i in range(2)
+        ]
+    )
 
 
 @pytest.fixture(scope="module")
@@ -26,15 +41,42 @@ def dbs():
     for d in (SRC, DST):
         c.command(f"DROP DATABASE IF EXISTS {d}")
         db.migrate(d, c)
-    c.insert_df(f"{SRC}.sites", pd.DataFrame([{"site_id": "quimper", "name": "Q", "city": "Quimper",
-                                               "lat": 48.0, "lon": -4.1}]))
+    c.insert_df(
+        f"{SRC}.sites", pd.DataFrame([{"site_id": "quimper", "name": "Q", "city": "Quimper", "lat": 48.0, "lon": -4.1}])
+    )
     c.insert_df(f"{SRC}.forecasts", _forecast_rows("run-1"))
-    c.insert_df(f"{SRC}.approvals", pd.DataFrame([{"proposal_id": "p1", "status": "approved", "qty_override": None,
-                                                   "decided_by": "local", "comment": "", "decided_at": NOW}]))
+    c.insert_df(
+        f"{SRC}.approvals",
+        pd.DataFrame(
+            [
+                {
+                    "proposal_id": "p1",
+                    "status": "approved",
+                    "qty_override": None,
+                    "decided_by": "local",
+                    "comment": "",
+                    "decided_at": NOW,
+                }
+            ]
+        ),
+    )
     # the cloud already has: a stale site, a decision made in prod
     c.insert_df(f"{DST}.sites", pd.DataFrame([{"site_id": "old", "name": "Old", "city": "X", "lat": 0.0, "lon": 0.0}]))
-    c.insert_df(f"{DST}.approvals", pd.DataFrame([{"proposal_id": "p9", "status": "rejected", "qty_override": None,
-                                                   "decided_by": "prod user", "comment": "", "decided_at": NOW}]))
+    c.insert_df(
+        f"{DST}.approvals",
+        pd.DataFrame(
+            [
+                {
+                    "proposal_id": "p9",
+                    "status": "rejected",
+                    "qty_override": None,
+                    "decided_by": "prod user",
+                    "comment": "",
+                    "decided_at": NOW,
+                }
+            ]
+        ),
+    )
     return c
 
 
