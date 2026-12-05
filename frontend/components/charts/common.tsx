@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { fmtCompact, fmtDate } from "@/lib/format";
+import { fmtCompact, fmtPeriod } from "@/lib/format";
 
 /** Validated categorical order (light surface): blue, orange, aqua, yellow, magenta. */
 export const SERIES = ["#2563b8", "#d9782d", "#0f9b80", "#e2a600", "#c2528b"] as const;
@@ -105,7 +105,7 @@ export function makeTooltip<T>(rows: (d: T) => TooltipRow[], title?: (d: T, labe
     if (!d) return null;
     return (
       <div className="min-w-44 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-lg">
-        <p className="mb-1 font-medium text-ink">{title ? title(d, label) : `Semaine du ${fmtDate(String(label))}`}</p>
+        <p className="mb-1 font-medium text-ink">{title ? title(d, label) : fmtPeriod(String(label))}</p>
         <dl className="space-y-0.5">
           {rows(d).map((r) => (
             <div key={r.label} className="flex items-center justify-between gap-4">
@@ -135,7 +135,7 @@ export function DataTable({
 }) {
   return (
     <details className="mt-2 text-xs text-muted">
-      <summary className="cursor-pointer select-none hover:text-ink">Afficher les données (tableau)</summary>
+      <summary className="cursor-pointer select-none hover:text-ink">Show data (table)</summary>
       <div className="mt-2 max-h-64 overflow-auto rounded-md border border-line">
         <table className="tabular w-full text-left">
           <caption className="sr-only">{caption}</caption>

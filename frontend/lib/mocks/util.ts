@@ -16,15 +16,20 @@ export function noise(rng: () => number, amp: number): number {
   return (rng() * 2 - 1) * amp;
 }
 
-export function addWeeks(iso: string, n: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 7 * n);
+/** Shift a monthly period (`YYYY-MM-01`) by `n` months. */
+export function addMonths(iso: string, n: number): string {
+  const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
   return d.toISOString().slice(0, 10);
 }
 
-export function weekRange(start: string, n: number): string[] {
-  return Array.from({ length: n }, (_, i) => addWeeks(start, i));
+/** `n` consecutive monthly periods starting at `start`. */
+export function periodRange(start: string, n: number): string[] {
+  return Array.from({ length: n }, (_, i) => addMonths(start, i));
 }
+
+/** Month number (1-12) of a period. */
+export const monthOf = (iso: string) => Number(iso.slice(5, 7));
 
 export const round = (v: number, digits = 0) => {
   const f = 10 ** digits;

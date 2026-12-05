@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* BiscuitPilot — palette bretonne sobre : bleu profond + accent caramel/biscuit. Thème clair uniquement. */
+/* BiscuitPilot — sober Breton palette: deep blue + caramel/biscuit accent. Light theme only. */
 :root {
   color-scheme: light;
   --bg: #f7f4ee;

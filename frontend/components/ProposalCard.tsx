@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, executedOrders } from "@/lib/api";
-import { fmtDate, fmtEur, fmtEur2, fmtQty } from "@/lib/format";
+import { fmtEur, fmtEur2, fmtPeriod, fmtQty, unitLabel } from "@/lib/format";
 import { useRefreshAll } from "@/lib/hooks";
-import { unitLabel } from "@/lib/reference";
 import type { Proposal } from "@/lib/types";
 import { Button, ReasonBadge, StatusBadge, TraceLink } from "./ui";
 
@@ -26,7 +25,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
   const effectiveQty = p.status === "modified" && p.qty_override != null ? p.qty_override : p.qty;
   const effectiveCost = p.status === "modified" && p.qty_override != null ? p.qty_override * p.expected_unit_price : p.expected_cost;
   const canExecute = p.status === "approved" || p.status === "modified";
-  const who = decidedBy.trim() || "Responsable achats";
+  const who = decidedBy.trim() || "Purchasing manager";
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -48,7 +47,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
   const modify = () => {
     const n = Number(qty.replace(",", "."));
     if (!Number.isFinite(n) || n <= 0) {
-      setError("Saisissez une quantité positive.");
+      setError("Enter a positive quantity.");
       return;
     }
     return run(() => api.modifyProposal(p.proposal_id, { decided_by: who, qty: n, comment }));
@@ -76,7 +75,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
         <div className="min-w-0">
           <h3 id={`${ids}-t`} className="font-semibold text-ink">
             {showMaterial ? (
-              <Link href={`/approvisionnement/${p.material_id}`} className="hover:underline">
+              <Link href={`/procurement/${p.material_id}`} className="hover:underline">
                 {p.material_name}
               </Link>
             ) : (
@@ -99,27 +98,27 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
 
       <dl className="tabular mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
         <div>
-          <dt className="text-xs text-muted">Commande</dt>
-          <dd>{fmtDate(p.order_week)}</dd>
+          <dt className="text-xs text-muted">Order month</dt>
+          <dd>{fmtPeriod(p.order_period)}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">Livraison</dt>
-          <dd>{fmtDate(p.delivery_week)}</dd>
+          <dt className="text-xs text-muted">Delivery month</dt>
+          <dd>{fmtPeriod(p.delivery_period)}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">Prix attendu</dt>
+          <dt className="text-xs text-muted">Expected price</dt>
           <dd>
             {fmtEur2(p.expected_unit_price)}/{unitLabel(p.unit)}
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">Coût attendu</dt>
+          <dt className="text-xs text-muted">Expected cost</dt>
           <dd className="font-medium">{fmtEur(effectiveCost)}</dd>
         </div>
       </dl>
 
       <div className="mt-3 rounded-lg bg-caramel-50 p-3 text-sm">
-        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-caramel-700">Explication (Mistral Large 4)</p>
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-caramel-700">Explanation (Mistral Large 4)</p>
         <p className="text-ink">{p.explanation}</p>
         <div className="mt-2">
           <TraceLink href={p.langfuse_url} />
@@ -135,7 +134,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
       {mode === "modify" && (
         <div className="mt-3 space-y-2 rounded-lg border border-line p-3">
           <label className="block text-sm">
-            <span className="text-muted">Nouvelle quantité ({unitLabel(p.unit)})</span>
+            <span className="text-muted">New quantity ({unitLabel(p.unit)})</span>
             <input
               type="number"
               inputMode="decimal"
@@ -147,15 +146,15 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
             />
           </label>
           <label className="block text-sm">
-            <span className="text-muted">Commentaire (optionnel)</span>
+            <span className="text-muted">Comment (optional)</span>
             <input value={comment} onChange={(e) => setComment(e.target.value)} className="mt-1 w-full rounded-md border border-line px-2 py-1.5" />
           </label>
           <div className="flex flex-wrap gap-2">
             <Button onClick={modify} disabled={busy}>
-              Valider la modification
+              Confirm change
             </Button>
             <Button variant="ghost" onClick={() => setMode("idle")} disabled={busy}>
-              Annuler
+              Cancel
             </Button>
           </div>
         </div>
@@ -164,21 +163,21 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
       {mode === "reject" && (
         <div className="mt-3 space-y-2 rounded-lg border border-crit-ink/25 p-3">
           <label className="block text-sm">
-            <span className="text-muted">Motif du refus</span>
+            <span className="text-muted">Reason for rejection</span>
             <textarea
               rows={2}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder="Ex. : stock déjà suffisant, fournisseur à éviter…"
+              placeholder="E.g. stock already sufficient, origin to avoid…"
               className="mt-1 w-full rounded-md border border-line px-2 py-1.5"
             />
           </label>
           <div className="flex flex-wrap gap-2">
             <Button variant="danger" onClick={reject} disabled={busy}>
-              Confirmer le refus
+              Confirm rejection
             </Button>
             <Button variant="ghost" onClick={() => setMode("idle")} disabled={busy}>
-              Annuler
+              Cancel
             </Button>
           </div>
         </div>
@@ -188,42 +187,42 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
         {p.status === "pending" && mode === "idle" && (
           <>
             <Button onClick={approve} disabled={busy}>
-              Approuver
+              Approve
             </Button>
             <Button variant="ghost" onClick={() => setMode("modify")} disabled={busy}>
-              Modifier
+              Modify
             </Button>
             <Button variant="danger" onClick={() => setMode("reject")} disabled={busy}>
-              Refuser
+              Reject
             </Button>
           </>
         )}
         {canExecute && !poId && (
           <Button variant="accent" onClick={() => setConfirmOpen(true)} disabled={busy}>
-            Exécuter
+            Execute
           </Button>
         )}
         {poId && (
           <p className="text-sm text-good-ink">
-            <span aria-hidden>✓</span> Écrite dans l&apos;outbox — <span className="tabular font-medium">{poId}</span>
+            <span aria-hidden>✓</span> Written to the outbox — <span className="tabular font-medium">{poId}</span>
           </p>
         )}
-        {p.status === "pending" && <p className="ml-auto text-xs text-muted">Exécution possible après approbation.</p>}
+        {p.status === "pending" && <p className="ml-auto text-xs text-muted">Can be executed once approved.</p>}
       </footer>
 
       {confirmOpen && (
         <ConfirmDialog
-          title="Exécuter la commande ?"
-          confirmLabel="Écrire dans l'outbox"
+          title="Execute this order?"
+          confirmLabel="Write to outbox"
           busy={busy}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={execute}
         >
           <p>
-            {fmtQty(effectiveQty, p.unit)} de {p.material_name.toLowerCase()} chez {p.supplier_name}, livraison prévue le {fmtDate(p.delivery_week)} (
+            {fmtQty(effectiveQty, p.unit)} of {p.material_name.toLowerCase()} from {p.supplier_name}, delivery expected in {fmtPeriod(p.delivery_period)} (
             {fmtEur(effectiveCost)}).
           </p>
-          <p className="mt-2 font-medium text-navy-900">Aucune commande n&apos;est envoyée : écriture dans l&apos;outbox.</p>
+          <p className="mt-2 font-medium text-navy-900">No order is sent: this writes to the outbox.</p>
         </ConfirmDialog>
       )}
     </article>
@@ -268,10 +267,10 @@ export function ConfirmDialog({
       <div className="text-muted">{children}</div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onCancel} disabled={busy}>
-          Annuler
+          Cancel
         </Button>
         <Button variant="accent" onClick={onConfirm} disabled={busy} autoFocus>
-          {busy ? "Écriture…" : confirmLabel}
+          {busy ? "Writing…" : confirmLabel}
         </Button>
       </div>
     </dialog>

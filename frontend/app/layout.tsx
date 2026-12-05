@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "BiscuitPilot", template: "%s · BiscuitPilot" },
   description:
-    "Prévoir, puis prescrire : approvisionnement en matières premières d'un biscuitier (données synthétiques, cas d'usage inspiré de la Biscuiterie de Quimper).",
+    "Forecast, then prescribe: raw-material procurement for a biscuit maker (Eurostat supply data, synthetic company data; use case inspired by the Biscuiterie de Quimper).",
 };
 
 export const viewport: Viewport = {
@@ -17,13 +17,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className="h-full antialiased">
+    <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
-        <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">
-          Aller au contenu
+        <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">
+          Skip to content
         </a>
         <SiteHeader />
-        <main id="contenu" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <main id="content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
           {children}
         </main>
         <SiteFooter />

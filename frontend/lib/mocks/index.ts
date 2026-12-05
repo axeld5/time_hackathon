@@ -1,10 +1,10 @@
-// In-memory mock implementation of the HTTP contract (CONTRACTS.md, "API HTTP").
-// Data are illustrative ("données de démonstration"); mutations update this in-memory state only.
+// In-memory mock implementation of the HTTP contract (CONTRACTS.md, "API HTTP"), monthly time step.
+// Data are illustrative (demo data); mutations update this in-memory state only.
 
 import {
   AS_OF,
   DISCLAIMER,
-  HORIZON_WEEKS,
+  HORIZON_MONTHS,
   LIVE_DECISION,
   MATERIALS,
   MATERIALS_BY_ID,
@@ -19,8 +19,8 @@ import type {
   ExperimentTarget,
   Job,
   MaterialDetail,
+  MaterialPeriod,
   MaterialSummary,
-  MaterialWeek,
   Proposal,
   ProposalStatus,
   ReasonCode,
@@ -30,9 +30,9 @@ import type {
   VariableInfo,
 } from "../types";
 import { buildBacktest } from "./backtest";
-import { buildExperiments, trace } from "./experiments";
+import { FOLDS, buildExperiments, trace } from "./experiments";
 import { HORIZON, buildDemand, buildSupplierSeries, materialNeeds, priceAt, totalDemand } from "./forecasts";
-import { addWeeks, clone, round, sleep } from "./util";
+import { addMonths, clone, round, sleep } from "./util";
 
 // ---------------------------------------------------------------- static forecasts
 const demand = buildDemand();
@@ -41,65 +41,95 @@ const supplierSeries = buildSupplierSeries();
 const needs = Object.fromEntries(MATERIALS.map((m) => [m.material_id, materialNeeds(total, m.material_id)]));
 const backtest = buildBacktest();
 
+/** Average monthly need over the horizon (kg). */
+const avgNeed = (materialId: string, q: "need_p50" | "need_p90" = "need_p50") =>
+  needs[materialId].reduce((s, n) => s + n[q], 0) / needs[materialId].length;
+
+/** Round a kg quantity to a sensible order size. */
+const roundQty = (v: number) => (v >= 10000 ? round(v, -2) : v >= 1000 ? round(v, -1) : v >= 10 ? round(v) : round(v, 1));
+
 // ---------------------------------------------------------------- inventory state
 interface Inventory {
   stock: number;
-  onOrder: { week: string; qty: number; supplier_id: string }[];
+  onOrder: { period: string; qty: number; supplier_id: string }[];
   risk: RiskLevel;
   riskMessage: string;
 }
 
-const inventory: Record<string, Inventory> = {
-  farine: { stock: 9500, onOrder: [{ week: "2026-12-14", qty: 4000, supplier_id: "minoterie_finistere" }], risk: "low", riskMessage: "" },
-  beurre: {
-    stock: 2300,
-    onOrder: [{ week: "2026-12-14", qty: 1500, supplier_id: "beurrerie_bretonne" }],
-    risk: "medium",
-    riskMessage: "Pic de Noël : besoin P90 de ~1 900 kg/sem. et DLUO de 8 semaines limitant l'achat anticipé. Prix du beurre AOP prévu +9 à +11 %.",
-  },
-  sucre: { stock: 14000, onOrder: [], risk: "low", riskMessage: "" },
-  chocolat: {
-    stock: 3600,
-    onOrder: [{ week: "2026-12-28", qty: 2000, supplier_id: "chocolatier_rhone" }],
-    risk: "medium",
-    riskMessage: "Indice cacao haussier : prix P50 +12 à +14 % sur l'horizon ; taux de service de la Chocolaterie du Rhône P10 à ~79 % en hiver.",
-  },
-  noisettes: {
-    stock: 2400,
-    onOrder: [{ week: "2027-01-18", qty: 2000, supplier_id: "noisettes_turquie" }],
+interface InventorySpec {
+  stockMonths: number;
+  orders?: [periodIndex: number, monthsOfNeed: number, supplierId: string][];
+  risk?: RiskLevel;
+  message?: string;
+}
+
+const INVENTORY_SPEC: Record<string, InventorySpec> = {
+  hazelnuts: {
+    stockMonths: 1.3,
+    orders: [[1, 1.2, "hazelnuts__TR"]],
     risk: "high",
-    riskMessage:
-      "Gel 2025 en mer Noire : taux de service prévu de Fındık Karadeniz ~45 % (P50) et prix +52 % ; grève portuaire attendue en janvier (+6 j de retard). Rupture projetée début janvier sans action.",
+    message:
+      "Turkish hazelnut arrivals to France ran at about 60% of forecast from Sep 2025 to Aug 2026 (8 of 12 months below range) while Italian arrivals doubled. Forecast fill rate of the Turkish flow ~60% (P50), price +35% by May 2027, port strike risk in January (+6 days). Projected stock-out in January without action.",
   },
-  oeufs: { stock: 700, onOrder: [{ week: "2026-12-14", qty: 250, supplier_id: "oeufs_bretagne" }], risk: "low", riskMessage: "" },
-  sachets: { stock: 180000, onOrder: [{ week: "2027-01-04", qty: 100000, supplier_id: "emballages_rennes" }], risk: "low", riskMessage: "" },
-  cartons: { stock: 12000, onOrder: [], risk: "low", riskMessage: "" },
+  fat_reduced_cocoa: {
+    stockMonths: 1.4,
+    orders: [[1, 1.0, "fat_reduced_cocoa__BE"]],
+    risk: "medium",
+    message:
+      "Cocoa prices forecast +14 to +16% over the horizon. The Belgian flow fell below its forecast range in 8 of 12 months (P50 fill rate ~72%), so January deliveries may be partial; projected stock-out in February.",
+  },
+  malt_extract: { stockMonths: 2.2 },
+  wheat_flour: { stockMonths: 0.9, orders: [[0, 0.5, "wheat_flour__DE"]] },
+  sugar: { stockMonths: 1.8 },
+  cane_sugar: { stockMonths: 1.2, orders: [[0, 0.6, "cane_sugar__DE"]] },
+  palm_oil: { stockMonths: 1.0, orders: [[0, 0.4, "palm_oil__NL"]] },
+  skimmed_milk_powder: { stockMonths: 1.3 },
 };
 
+function buildInventory(materialId: string): Inventory {
+  const spec: InventorySpec = INVENTORY_SPEC[materialId] ?? {
+    stockMonths: 1.5,
+    orders: SUPPLIERS.some((s) => s.material_id === materialId) ? [[1, 0.8, `${SUPPLIERS.find((s) => s.material_id === materialId)!.supplier_id}`]] : [],
+  };
+  const need = avgNeed(materialId);
+  return {
+    stock: roundQty(need * spec.stockMonths),
+    onOrder: (spec.orders ?? []).map(([i, months, supplier_id]) => ({ period: HORIZON[i], qty: roundQty(need * months), supplier_id })),
+    risk: spec.risk ?? "low",
+    riskMessage: spec.message ?? "",
+  };
+}
+
+const inventory: Record<string, Inventory> = Object.fromEntries(MATERIALS.map((m) => [m.material_id, buildInventory(m.material_id)]));
+
 // ---------------------------------------------------------------- proposals
+/** Delivery month = order month + lead time (rounded to whole months). */
+const deliveryPeriod = (orderPeriod: string, leadDays: number) => addMonths(orderPeriod, Math.round(leadDays / 30));
+
 function proposal(
   n: number,
   material_id: string,
   supplier_id: string,
-  order_week: string,
-  qty: number,
+  order_period: string,
+  monthsOfNeed: number,
   reason_code: ReasonCode,
   explanation: string,
   status: ProposalStatus = "pending",
 ): Proposal {
   const m = MATERIALS_BY_ID[material_id];
   const s = SUPPLIERS_BY_ID[supplier_id];
-  const delivery_week = addWeeks(order_week, s.nominal_lead_weeks);
-  const unit = priceAt(supplierSeries[supplier_id], delivery_week);
+  const delivery_period = deliveryPeriod(order_period, s.nominal_lead_days);
+  const unit = priceAt(supplierSeries[supplier_id], delivery_period);
+  const qty = roundQty(avgNeed(material_id, "need_p90") * monthsOfNeed);
   return {
-    proposal_id: `prop-2026w50-${String(n).padStart(3, "0")}`,
+    proposal_id: `prop-2026m12-${String(n).padStart(3, "0")}`,
     material_id,
     material_name: m.name,
     unit: m.unit,
     supplier_id,
     supplier_name: s.name,
-    order_week,
-    delivery_week,
+    order_period,
+    delivery_period,
     qty,
     expected_unit_price: unit,
     expected_cost: round(qty * unit, 2),
@@ -112,61 +142,60 @@ function proposal(
 }
 
 const proposals: Proposal[] = [
-  proposal(1, "noisettes", "noisettes_piemont", "2026-12-07", 2400, "supplier_switch",
-    "Le taux de service prévu de Fındık Karadeniz tombe à 45 % (P50) après le gel d'avril 2025 sur les vergers de la mer Noire : la commande turque en cours (2 000 kg, livraison le 18 janv.) ne livrerait que ~900 kg. Basculer 2 400 kg vers Noisettes du Piémont (4 semaines) couvre la demande P90 de janvier, pour un prix unitaire ~30 % plus élevé mais un risque de rupture fortement réduit."),
-  proposal(2, "noisettes", "noisettes_piemont", "2026-12-14", 1800, "forward_buy",
-    "Timestral prévoit +22 % sur le prix du Piémont d'ici juin (P50) et +52 % côté turc. Acheter dès maintenant 1 800 kg (≈ 10 semaines de besoin après Noël, DLUO 39 semaines) évite environ 5 000 € de surcoût attendu, pour un coût de stockage de ~0,06 %/semaine."),
-  proposal(3, "chocolat", "chocolatier_rhone", "2026-12-07", 3000, "forward_buy",
-    "L'indice cacao reste haussier : prix P50 de la Chocolaterie du Rhône +14 % à 26 semaines. Un achat anticipé de 3 000 kg (≈ 4 mois de besoin, DLUO 52 semaines) coûte moins en stockage que la hausse attendue."),
-  proposal(4, "chocolat", "chocolatier_basque", "2026-12-14", 800, "safety_stock",
-    "Taux de service P10 de la Chocolaterie du Rhône à ~79 % en janvier : un stock de sécurité de 800 kg chez un second fournisseur protège le pic de Pâques (semaine du 22 mars) en cas de livraison partielle."),
-  proposal(5, "beurre", "beurrerie_bretonne", "2026-12-07", 1600, "replenish",
-    "Pic de Noël : besoin P90 d'environ 1 900 kg la semaine du 14 déc. Sans cette commande, le stock projeté passe sous zéro dès la semaine du 21 déc. Quantité plafonnée par la DLUO du beurre (8 semaines)."),
-  proposal(6, "beurre", "laiterie_normande", "2026-12-14", 2000, "replenish",
-    "Couverture de janvier (besoin P50 ≈ 800 kg/semaine). La Laiterie Normande est ~5 % moins chère que la Beurrerie Bretonne pour un taux de service prévu équivalent (95 %)."),
-  proposal(7, "farine", "minoterie_finistere", "2026-12-14", 8000, "replenish",
-    "Réassort courant : couverture projetée de 1,6 semaine fin décembre. La Minoterie du Finistère (1 semaine, circuit court) est retenue malgré un prix +10 % vs Beauce : délai et fiabilité priment pendant le pic."),
-  proposal(8, "sucre", "sucrerie_picardie", "2027-01-11", 6000, "replenish",
-    "Couverture actuelle confortable (≈ 11 semaines). Commande calée sur la tendance baissière du sucre (−2 % prévu) : pas d'achat anticipé."),
-  proposal(9, "oeufs", "oeufs_bretagne", "2026-12-07", 700, "replenish",
-    "Ovoproduits à DLUO courte (4 semaines) : commande ajustée au pic de Noël (besoin P90 ≈ 380 kg la semaine du 14 déc.)."),
-  proposal(10, "sachets", "emballages_rennes", "2027-01-25", 150000, "safety_stock",
-    "Pâques 2027 (28 mars) puis promotion GMS fin avril : besoin P90 jusqu'à 52 000 sachets/semaine. Stock de sécurité constitué 6 semaines avant le pic."),
-  proposal(11, "cartons", "cartonnerie_vannes", "2026-12-07", 6000, "replenish",
-    "Réassort standard des cartons x24 pour les expéditions GMS de janvier.", "approved"),
-  proposal(12, "noisettes", "noisettes_turquie", "2026-12-07", 1000, "replenish",
-    "Réassort chez le fournisseur habituel (prix le plus bas), malgré un taux de service prévu de 45 %.", "rejected"),
+  proposal(1, "hazelnuts", "hazelnuts__IT", "2026-12-01", 1.5, "supplier_switch",
+    "Turkish hazelnut arrivals to France ran at about 60% of forecast from Sep 2025 to Aug 2026 (8 of 12 months below the forecast range), and the Timestral fill-rate forecast for the Turkish flow stays near 60% (P50). The Turkish order due in January would deliver only part of its volume. Switching about 1.5 months of P90 need to the Italian flow, which doubled over the same period, covers January and February for a unit price about a quarter higher but a much lower stock-out risk."),
+  proposal(2, "hazelnuts", "hazelnuts__IT", "2027-01-01", 1.0, "forward_buy",
+    "Timestral forecasts Turkish hazelnut prices +35% (P50) by May 2027 and Italian prices +12%. Buying one more month of P90 need in January (shelf life 9 months) avoids most of the expected increase for a small storage cost."),
+  proposal(3, "hazelnuts", "hazelnuts__GE", "2026-12-01", 0.5, "safety_stock",
+    "A third origin (Georgia, about 40 days lead time, P50 fill rate ~84%) spreads the risk away from the Black Sea frost zone. Half a month of safety stock protects the Easter peak (March 2027) if Italian deliveries are partial."),
+  proposal(4, "fat_reduced_cocoa", "fat_reduced_cocoa__NL", "2026-12-01", 2.0, "forward_buy",
+    "The cocoa index stays bullish: the Dutch flow's P50 price rises about 16% over the 6-month horizon. A forward buy of about 2 months of need (shelf life 24 months) costs less in storage than the expected increase. The Netherlands ships about 60% of French fat-reduced cocoa imports."),
+  proposal(5, "fat_reduced_cocoa", "fat_reduced_cocoa__DE", "2027-01-01", 0.5, "safety_stock",
+    "The Belgian flow fell below its forecast range in 8 of 12 months (P50 fill rate ~72%). Half a month of safety stock from the German flow protects the filling line if the January Belgian delivery is partial."),
+  proposal(6, "wheat_flour", "wheat_flour__DE", "2026-12-01", 1.0, "replenish",
+    "Routine replenishment: stock and the open December order run out in January, right after the December peak. The German flow (about two thirds of French wheat flour imports, 7-day lead time) is retained for its reliability."),
+  proposal(7, "sugar", "sugar__DE", "2027-01-01", 1.0, "replenish",
+    "Current stock covers well over a month of need. Order timed on the flat sugar price forecast: no forward buy."),
+  proposal(8, "palm_oil", "palm_oil__NL", "2026-12-01", 1.0, "replenish",
+    "Palm oil goes into both shell and filling (about 180 kg per tonne of biscuit). Replenishment sized on the P90 need of the December peak."),
+  proposal(9, "skimmed_milk_powder", "skimmed_milk_powder__GB", "2027-01-01", 1.0, "replenish",
+    "UK flow with customs checks (P50 delay ~3 days, fill rate ~93%): the order is placed one month ahead of the February need."),
+  proposal(10, "cane_sugar", "cane_sugar__DE", "2026-12-01", 1.0, "replenish",
+    "Standard replenishment of cane sugar for January shell production.", "approved"),
+  proposal(11, "hazelnuts", "hazelnuts__TR", "2026-12-01", 1.0, "replenish",
+    "Replenishment from the usual origin (lowest price), despite a forecast fill rate of about 60%.", "rejected"),
 ];
 
 const executed = new Map<string, string>();
 
 // ---------------------------------------------------------------- derived views
-function cover(stock: number, weekly: { need_p50: number }[]): number {
+/** Months of P50 need covered by the stock. */
+function cover(stock: number, monthly: { need_p50: number }[]): number {
   let left = stock;
-  for (let i = 0; i < weekly.length; i++) {
-    const need = weekly[i].need_p50;
+  for (let i = 0; i < monthly.length; i++) {
+    const need = monthly[i].need_p50;
     if (left < need) return round(i + left / need, 1);
     left -= need;
   }
-  return weekly.length;
+  return monthly.length;
 }
 
 function effectiveQty(p: Proposal) {
   return p.status === "modified" && p.qty_override != null ? p.qty_override : p.qty;
 }
 
-function weekly(materialId: string): MaterialWeek[] {
+function periodFlows(materialId: string): MaterialPeriod[] {
   const inv = inventory[materialId];
   let stock = inv.stock;
   return needs[materialId].map((n) => {
-    // Expected deliveries are discounted by the supplier's forecast fill rate (P50) for that week.
-    const fill = (supplierId: string) => supplierSeries[supplierId].fill_rate.find((f) => f.week === n.week)?.p50 ?? 1;
-    let incoming = inv.onOrder.filter((o) => o.week === n.week).reduce((s, o) => s + o.qty * fill(o.supplier_id), 0);
+    // Expected deliveries are discounted by the supplier's forecast fill rate (P50) for that month.
+    const fill = (supplierId: string) => supplierSeries[supplierId]?.fill_rate.find((f) => f.period === n.period)?.p50 ?? 1;
+    let incoming = inv.onOrder.filter((o) => o.period === n.period).reduce((s, o) => s + o.qty * fill(o.supplier_id), 0);
     incoming += proposals
-      .filter((p) => p.material_id === materialId && (p.status === "approved" || p.status === "modified") && p.delivery_week === n.week)
+      .filter((p) => p.material_id === materialId && (p.status === "approved" || p.status === "modified") && p.delivery_period === n.period)
       .reduce((s, p) => s + effectiveQty(p) * fill(p.supplier_id), 0);
     stock = stock + incoming - n.need_p50;
-    return { week: n.week, need_p50: n.need_p50, need_p90: n.need_p90, projected_stock: round(stock), incoming: round(incoming) };
+    return { period: n.period, need_p50: n.need_p50, need_p90: n.need_p90, projected_stock: round(stock), incoming: round(incoming) };
   });
 }
 
@@ -182,18 +211,19 @@ function materialSummary(materialId: string): MaterialSummary {
     need_horizon_p90: round(n.reduce((s, w) => s + w.need_p90, 0)),
     stock: inv.stock,
     on_order: inv.onOrder.reduce((s, o) => s + o.qty, 0),
-    cover_weeks: cover(inv.stock, n),
+    cover_months: cover(inv.stock, n),
     risk: inv.risk,
     pending_proposals: proposals.filter((p) => p.material_id === materialId && p.status === "pending").length,
   };
 }
 
 const SUPPLIER_RISK: Record<string, RiskLevel> = {
-  noisettes_turquie: "high",
-  noisettes_piemont: "medium",
-  chocolatier_rhone: "medium",
-  laiterie_normande: "medium",
-  beurrerie_bretonne: "medium",
+  hazelnuts__TR: "high",
+  fat_reduced_cocoa__BE: "high",
+  hazelnuts__IT: "medium",
+  hazelnuts__GE: "medium",
+  fat_reduced_cocoa__NL: "medium",
+  honey__UA: "medium",
 };
 
 function supplierSummary(id: string): SupplierSummary {
@@ -210,9 +240,10 @@ function supplierSummary(id: string): SupplierSummary {
     name: s.name,
     material_id: s.material_id,
     city: s.city,
+    country: s.country,
     lat: s.lat,
     lon: s.lon,
-    nominal_lead_weeks: s.nominal_lead_weeks,
+    nominal_lead_days: s.nominal_lead_days,
     price_trend_pct: round((last / first - 1) * 100, 1),
     delay_days_p50: round(median(series.delay_days.map((d) => d.p50)), 1),
     fill_rate_p50: round(median(series.fill_rate.map((d) => d.p50)), 3),
@@ -266,30 +297,30 @@ function nowTs(): string {
 function retuneDelta(v: VariableInfo): number {
   if (v.delta_wape != null) return round(v.delta_wape * 0.8 + 0.0005, 4);
   const h = [...v.name].reduce((s, c) => s + c.charCodeAt(0), 0);
-  return round(((h % 5) - 3) / 1000 - 0.0005, 4); // between -0.35 and +0.15 pt
+  return round(((h % 5) - 3) / 1000 - 0.0005, 4); // between -0.35 and +0.15 pp
 }
 
-const PCT = (r: number) => `${(r * 100).toFixed(1).replace(".", ",")} %`;
+const PCT = (r: number) => `${(r * 100).toFixed(1)}%`;
 
 const NEW_SIGNALS: { target: string; variable: VariableInfo }[] = [
   {
     target: "price",
     variable: {
-      name: "secheresse_cacao_cote_ivoire",
-      description: "Déficit de pluie sur la campagne cacao 2026/27 (Côte d'Ivoire, Ghana)",
+      name: "cocoa_drought_ivory_coast",
+      description: "Rainfall deficit over the 2026/27 cocoa season (Ivory Coast, Ghana)",
       status: "discovered",
       delta_wape: null,
-      note: "Découvert par l'agent H — à évaluer.",
+      note: "Discovered by the H agent, to be evaluated.",
     },
   },
   {
     target: "demand",
     variable: {
-      name: "salon_agriculture_2027",
-      description: "Salon international de l'agriculture (Paris, fin février) — stand Bretagne",
+      name: "paris_agricultural_show_2027",
+      description: "Paris International Agricultural Show (late February), Brittany stand",
       status: "discovered",
       delta_wape: null,
-      note: "Découvert par l'agent H — à évaluer.",
+      note: "Discovered by the H agent, to be evaluated.",
     },
   },
 ];
@@ -299,7 +330,7 @@ const latency = () => sleep(120);
 
 function findProposal(id: string): Proposal {
   const p = proposals.find((x) => x.proposal_id === id);
-  if (!p) throw new Error(`Proposition introuvable : ${id}`);
+  if (!p) throw new Error(`Proposal not found: ${id}`);
   return p;
 }
 
@@ -307,25 +338,25 @@ export const mockApi: ApiClient = {
   async getOverview() {
     await latency();
     const mats = MATERIALS.map((m) => materialSummary(m.material_id));
-    const kg = total.reduce((s, t) => s + t.p50, 0);
+    const tonnes = total.reduce((s, t) => s + t.p50, 0);
     const ly = total.reduce((s, t) => s + (t.last_year ?? 0), 0);
     const budget = MATERIALS.reduce((s, m) => {
       const prices = SUPPLIERS.filter((x) => x.material_id === m.material_id).map((x) => {
         const series = supplierSeries[x.supplier_id].price;
         return series.reduce((a, p) => a + p.p50, 0) / series.length;
       });
-      return s + materialSummary(m.material_id).need_horizon_p50 * Math.min(...prices);
+      return prices.length ? s + materialSummary(m.material_id).need_horizon_p50 * Math.min(...prices) : s;
     }, 0);
     const order: Record<RiskLevel, number> = { high: 0, medium: 1, low: 2 };
     return clone({
       as_of: AS_OF,
-      decision_week: LIVE_DECISION,
-      horizon_weeks: HORIZON_WEEKS,
+      decision_period: LIVE_DECISION,
+      horizon_months: HORIZON_MONTHS,
       site: SITE,
       product: PRODUCT,
       kpis: {
-        demand_next_horizon_kg: round(kg),
-        demand_vs_last_year_pct: round((kg / ly - 1) * 100, 1),
+        demand_next_horizon_t: round(tonnes, 1),
+        demand_vs_last_year_pct: round((tonnes / ly - 1) * 100, 1),
         purchase_budget_eur: round(budget),
         proposals_pending: proposals.filter((p) => p.status === "pending").length,
         materials_at_risk: mats.filter((m) => m.risk !== "low").length,
@@ -351,14 +382,14 @@ export const mockApi: ApiClient = {
 
   async getMaterial(materialId) {
     await latency();
-    if (!MATERIALS_BY_ID[materialId]) throw new Error(`Matière inconnue : ${materialId}`);
+    if (!MATERIALS_BY_ID[materialId]) throw new Error(`Unknown material: ${materialId}`);
     const detail: MaterialDetail = {
       material: materialSummary(materialId),
-      weekly: weekly(materialId),
+      weekly: periodFlows(materialId),
       suppliers: SUPPLIERS.filter((s) => s.material_id === materialId).map((s) => ({
         supplier_id: s.supplier_id,
         name: s.name,
-        nominal_lead_weeks: s.nominal_lead_weeks,
+        nominal_lead_days: s.nominal_lead_days,
         ...supplierSeries[s.supplier_id],
       })),
       proposals: proposals.filter((p) => p.material_id === materialId),
@@ -387,7 +418,7 @@ export const mockApi: ApiClient = {
   async modifyProposal(id, body) {
     await latency();
     const p = findProposal(id);
-    if (!(body.qty > 0)) throw new Error("La quantité doit être positive.");
+    if (!(body.qty > 0)) throw new Error("The quantity must be positive.");
     p.status = "modified";
     p.qty_override = body.qty;
     return clone(p);
@@ -404,7 +435,7 @@ export const mockApi: ApiClient = {
     await latency();
     const p = findProposal(id);
     if (p.status !== "approved" && p.status !== "modified") {
-      throw new Error("Proposition non approuvée : exécution refusée (NotApprovedError).");
+      throw new Error("Proposal not approved: execution refused (NotApprovedError).");
     }
     const existing = executed.get(id);
     if (existing) return { po_id: existing, status: "outbox" };
@@ -427,37 +458,40 @@ export const mockApi: ApiClient = {
     await latency();
     const t = experiments.find((x) => x.target === target);
     const v = t?.variables.find((x) => x.name === name);
-    if (!t || !v) throw new Error(`Variable inconnue : ${target}/${name}`);
+    if (!t || !v) throw new Error(`Unknown variable: ${target}/${name}`);
     const base = t.frozen ? t.experiments.find((e) => e.vars.join() === t.frozen!.vars.join())?.wape : undefined;
     const ref = base ?? t.experiments[t.experiments.length - 1]?.wape ?? 0.15;
     const delta = retuneDelta(v);
     const after = round(ref + delta, 4);
+    const folds = FOLDS.replace("cv ", "").split(" · ");
     const job_id = newJob(
       "retune",
       [
-        `Réintégration de « ${name} » dans la configuration « ${TARGET_LABEL[target as Target] ?? target} ».`,
-        "Mistral Vibe : relance du tuning sur les 3 plis de validation (Timestral-28M).",
-        `Pli 2024-03-04 : WAPE ${PCT(after + 0.004)}.`,
-        `Pli 2024-09-02 : WAPE ${PCT(after - 0.003)}.`,
-        `Pli 2025-03-03 : WAPE ${PCT(after - 0.001)}.`,
-        "Holdout (décision 2025-09-01) non consulté — garde-fou assert_tuning_allowed actif.",
+        `Adding “${name}” back into the “${TARGET_LABEL[target as Target] ?? target}” configuration.`,
+        "Mistral Vibe: re-running the tuning on the 3 validation folds (Timestral).",
+        `Fold ${folds[0]}: WAPE ${PCT(after + 0.004)}.`,
+        `Fold ${folds[1]}: WAPE ${PCT(after - 0.003)}.`,
+        `Fold ${folds[2]}: WAPE ${PCT(after - 0.001)}.`,
+        "Holdout (decision 2025-09-01) not accessed: assert_tuning_allowed guard active.",
         delta < 0
-          ? `Résultat : WAPE ${PCT(after)} vs ${PCT(ref)} → variable retenue.`
-          : `Résultat : WAPE ${PCT(after)} vs ${PCT(ref)} → variable de nouveau écartée.`,
+          ? `Result: WAPE ${PCT(after)} vs ${PCT(ref)} → variable kept.`
+          : `Result: WAPE ${PCT(after)} vs ${PCT(ref)} → variable dropped again.`,
       ],
       () => {
         v.status = delta < 0 ? "kept" : "dropped";
         v.delta_wape = delta;
-        v.note = delta < 0 ? "Réintégrée par l'utilisateur : gain confirmé." : "Réintégrée par l'utilisateur : pas de gain, écartée à nouveau.";
+        v.note = delta < 0 ? "Added back by the user: gain confirmed." : "Added back by the user: no gain, dropped again.";
         const vars = [...(t.frozen?.vars ?? []), name];
         const n = t.experiments.length + 1;
         t.experiments.push({
           run_id: `${target}-r${String(n).padStart(2, "0")}`,
           ts: nowTs(),
-          fold: "cv 2024-03-04 · 2024-09-02 · 2025-03-03",
+          fold: FOLDS,
           vars,
           wape: after,
-          note: `Réintégration manuelle de ${name} : ${delta < 0 ? "gain" : "dégradation"} de ${Math.abs(delta * 100).toFixed(1).replace(".", ",")} pt.`,
+          wql: round(after * 0.82, 4),
+          mase: null,
+          note: `Manual re-add of ${name}: ${delta < 0 ? "gain" : "loss"} of ${Math.abs(delta * 100).toFixed(1)} pp.`,
           langfuse_url: trace(`vibe-${target}-retune-${name}`),
         });
         return { target, name, wape_before: ref, wape_after: after, kept: delta < 0 };
@@ -471,13 +505,13 @@ export const mockApi: ApiClient = {
     const job_id = newJob(
       "discover",
       [
-        `Agent H : demande « ${query} ».`,
-        "Ouverture du navigateur, recherche « récolte noisette Turquie gel 2025 ».",
-        "Lecture : communiqué du conseil de la noisette (Giresun) — production 2025 en baisse de ~40 %.",
-        "Recherche « préavis grève port janvier 2027 » : préavis relevés à Marseille-Fos et au Havre.",
-        "Recherche « Festival de Cornouaille 2027 dates » : 21–26 juillet 2027, Quimper.",
-        "Recherche « campagne cacao 2026/27 pluviométrie » : déficit de pluie en Côte d'Ivoire.",
-        "Enregistrement des signaux dans external_signals (date d'annonce < semaine de décision).",
+        `H agent: request “${query}”.`,
+        "Opening the browser, searching “Turkey hazelnut harvest frost 2025”.",
+        "Reading: Giresun hazelnut board statement, 2025 crop down about 40%.",
+        "Searching “port strike notice January 2027”: notices found for Marseille-Fos and Le Havre.",
+        "Searching “Festival de Cornouaille 2027 dates”: 21–26 July 2027, Quimper.",
+        "Searching “cocoa 2026/27 season rainfall”: rainfall deficit in Ivory Coast.",
+        "Saving the signals to external_signals (announcement date before the decision month).",
       ],
       () => {
         const added: string[] = [];
@@ -489,7 +523,7 @@ export const mockApi: ApiClient = {
           }
         }
         return {
-          signals: ["gel_noisette_turquie_2025", "greve_ports", "festival_cornouaille", ...added],
+          signals: ["turkey_hazelnut_frost_2025", "port_strikes", "festival_cornouaille", ...added],
           new_variables: added,
           langfuse_url: trace("h-agent-discover"),
         };
@@ -501,10 +535,8 @@ export const mockApi: ApiClient = {
   async getJob(jobId) {
     await sleep(60);
     const mj = jobs.get(jobId);
-    if (!mj) throw new Error(`Job inconnu : ${jobId}`);
+    if (!mj) throw new Error(`Unknown job: ${jobId}`);
     advance(mj);
     return clone(mj.job);
   },
 };
-
-export const MOCK_HORIZON = HORIZON;
