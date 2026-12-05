@@ -38,7 +38,7 @@ from urllib.parse import urlparse
 import httpx
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .. import catalogue, config, tracing
 from . import hagent
@@ -81,6 +81,13 @@ class FoundSeries(BaseModel):
     value_column: str = Field(default="", description="name of the value column in the file")
     series_filter: str = Field(default="", description="column=value selecting the series, if several")
     description: str = Field(default="", description="one sentence: what the series measures")
+
+    @field_validator("dataset_name", "publisher", "source_url", "download_url", "file_format", "frequency", "unit",
+                     "licence", "publication_info", "date_column", "value_column", "series_filter", "description",
+                     mode="before")
+    @classmethod
+    def _none_is_empty(cls, v):          # the agent answers null for what it did not find
+        return "" if v is None else v
 
 
 def build_task(query: str) -> str:

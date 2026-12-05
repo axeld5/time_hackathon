@@ -125,3 +125,9 @@ def test_vibe_caps_h_time(monkeypatch):
     assert hagent.max_time(300) == hagent.VIBE_MAX_TIME_S
     monkeypatch.setenv("BP_AGENT", "human")
     assert hagent.max_time(300) == 300
+
+
+def test_answer_with_nulls_is_accepted():
+    f = fetch.FoundSeries.model_validate({"found": False, "download_url": None, "unit": None,
+                                          "publication_lag_months": None})
+    assert f.download_url == "" and f.publication_lag_months is None
