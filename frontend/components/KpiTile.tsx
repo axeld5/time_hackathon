@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+/** Statistic: big value above a small muted label; no box. */
 export function KpiTile({
   label,
   value,
@@ -16,14 +17,17 @@ export function KpiTile({
 }) {
   const body = (
     <>
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold ${tone === "alert" ? "text-crit-ink" : "text-navy-900"}`}>{value}</p>
-      {detail && <p className="mt-0.5 text-xs text-muted">{detail}</p>}
+      <p className="figure flex items-center gap-2 text-[32px] text-ink">
+        {tone === "alert" && <span aria-hidden className="inline-block h-2.5 w-2.5 bg-act" />}
+        {value}
+      </p>
+      <p className="mt-1.5 text-[12px] text-muted">{label}</p>
+      {detail && <p className="font-mono text-[11px] text-muted-2">{detail}</p>}
     </>
   );
-  const cls = "block min-w-0 rounded-xl border border-line bg-surface p-4 shadow-sm";
+  const cls = "block min-w-0 border-t border-line pt-3";
   return href ? (
-    <Link href={href} className={`${cls} transition-colors hover:border-navy-100 hover:bg-navy-50/40`}>
+    <Link href={href} className={`${cls} transition-colors hover:border-ink`}>
       {body}
     </Link>
   ) : (

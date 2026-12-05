@@ -34,7 +34,7 @@ export function DemandTotalChart({ data, height = 300 }: { data: DemandTotalPoin
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis dataKey="period" {...axisProps} tickFormatter={fmtPeriod} minTickGap={16} />
             <YAxis {...yAxisProps} />
-            <Tooltip content={totalTooltip} cursor={{ stroke: "#9aa1ab", strokeWidth: 1 }} />
+            <Tooltip content={totalTooltip} cursor={{ stroke: "#1c1a17", strokeWidth: 1 }} />
             <Area dataKey="band" stroke="none" fill={SERIES[0]} fillOpacity={0.14} isAnimationActive={false} activeDot={false} />
             {hasLastYear && (
               <Line dataKey="last_year" stroke={SERIES[1]} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
@@ -77,13 +77,13 @@ export function ChannelStackChart({ channels, height = 280 }: { channels: Channe
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis dataKey="period" {...axisProps} tickFormatter={fmtPeriod} minTickGap={16} />
             <YAxis {...yAxisProps} />
-            <Tooltip content={tooltip} cursor={{ stroke: "#9aa1ab", strokeWidth: 1 }} />
+            <Tooltip content={tooltip} cursor={{ stroke: "#1c1a17", strokeWidth: 1 }} />
             {channels.map((c, i) => (
               <Area
                 key={c.channel_id}
                 dataKey={c.channel_id}
                 stackId="1"
-                stroke="#ffffff"
+                stroke="#fbf8f2"
                 strokeWidth={1.5}
                 fill={color(i)}
                 fillOpacity={0.85}
