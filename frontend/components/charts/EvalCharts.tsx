@@ -42,7 +42,7 @@ export function WapeBars({ methods, height }: { methods: BacktestMethodScore[]; 
           <XAxis type="number" {...axisProps} tickFormatter={(v: number) => `${v}%`} domain={[0, "auto"]} />
           <YAxis type="category" dataKey="label" tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} width={170} />
           <Tooltip content={tooltip} cursor={{ fill: "rgba(22,32,46,0.04)" }} />
-          <Bar dataKey="pct" maxBarSize={24} radius={[0, 4, 4, 0]} isAnimationActive={false}>
+          <Bar dataKey="pct" maxBarSize={24} isAnimationActive={false}>
             {rows.map((r) => (
               <Cell key={r.method} fill={METHOD_COLOR[r.method] ?? NEUTRAL} />
             ))}
@@ -107,7 +107,7 @@ export function HoldoutChart({
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis dataKey="period" {...axisProps} tickFormatter={fmtPeriod} minTickGap={16} />
             <YAxis {...yAxisProps} domain={["auto", "auto"]} />
-            <Tooltip content={tooltip} cursor={{ stroke: "#9aa1ab", strokeWidth: 1 }} />
+            <Tooltip content={tooltip} cursor={{ stroke: "#1c1a17", strokeWidth: 1 }} />
             {highlight && (
               <ReferenceArea
                 x1={highlight.x1}
@@ -115,7 +115,7 @@ export function HoldoutChart({
                 fill={CHRISTMAS_FILL}
                 fillOpacity={0.14}
                 stroke="none"
-                label={{ value: highlight.label, position: "insideTop", fill: "#8a4f14", fontSize: 12, fontWeight: 600 }}
+                label={{ value: highlight.label, position: "insideTop", fill: "#1c1a17", fontSize: 11, fontFamily: "var(--font-geist-mono), monospace" }}
               />
             )}
             {hasBand && <Area dataKey="band" stroke="none" fill={SERIES[0]} fillOpacity={0.1} isAnimationActive={false} activeDot={false} />}
@@ -169,7 +169,7 @@ export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { 
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis dataKey="idx" {...axisProps} />
           <YAxis {...yAxisProps} tickFormatter={(v: number) => `${fmtNumber(v, 1)}%`} domain={["auto", "auto"]} />
-          <Tooltip content={tooltip} cursor={{ stroke: "#9aa1ab", strokeWidth: 1 }} />
+          <Tooltip content={tooltip} cursor={{ stroke: "#1c1a17", strokeWidth: 1 }} />
           <Line
             dataKey="pct"
             stroke={SERIES[0]}
@@ -183,7 +183,7 @@ export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { 
                   cx={p.cx}
                   cy={p.cy}
                   r={r?.frozen ? 6 : 4}
-                  fill={r?.frozen ? "#c98a3e" : SERIES[0]}
+                  fill={r?.frozen ? "#1c1a17" : "#c9c1b4"}
                   stroke="#fff"
                   strokeWidth={2}
                 />

@@ -1,66 +1,151 @@
 @import "tailwindcss";
 
-/* BiscuitPilot — sober Breton palette: deep blue + caramel/biscuit accent. Light theme only. */
+/*
+ * Riskstral design system — cream background, black ink, warm accents.
+ * Colour signals risk and nothing else: everything is neutral ink; Act (red-orange) and Watch (amber)
+ * appear only for risk. Square corners, 1px rules instead of cards, no shadows.
+ * Legacy token names (navy-*, caramel-*, good/warn/crit) are remapped onto the new palette so every
+ * existing screen follows the system.
+ */
 :root {
   color-scheme: light;
-  --bg: #f7f4ee;
-  --surface: #ffffff;
-  --ink: #16202e;
-  --muted: #566073;
-  --line: #e5dfd4;
+  --paper: #fbf8f2; /* main surface */
+  --paper-2: #f4efe6; /* side panels, row hover */
+  --canvas: #ede7dc; /* bar tracks */
+  --rule: #e6dfd2; /* 1px separators */
+  --ink: #1c1a17;
+  --ink-2: #45403a;
+  --muted: #6e675d;
+  --muted-2: #9a9287;
+  --act: #e8430f;
+  --mid: #f27a0c; /* logo only */
+  --watch: #f5b50b;
+  --ok: #c9c1b4;
 
-  /* chart roles (validated categorical order, light surface) */
-  --series-1: #2563b8;
-  --series-2: #d9782d;
-  --series-3: #0f9b80;
-  --series-4: #e2a600;
-  --series-5: #c2528b;
-  --grid: #ebe7e0;
-  --axis: #c2bdb3;
+  /* chart roles: neutral ink ramp; risk colours are never used as series */
+  --series-1: #1c1a17;
+  --series-2: #6e675d;
+  --series-3: #9a9287;
+  --series-4: #c9c1b4;
+  --series-5: #45403a;
+  --grid: #e6dfd2;
+  --axis: #1c1a17;
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-canvas: var(--canvas);
+  --color-rule: var(--rule);
+  --color-ink-2: var(--ink-2);
+  --color-muted-2: var(--muted-2);
+  --color-act: var(--act);
+  --color-mid: var(--mid);
+  --color-watch: var(--watch);
+  --color-ok: var(--ok);
+
+  --color-bg: var(--paper-2);
+  --color-surface: var(--paper);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
-  --color-line: var(--line);
+  --color-line: var(--rule);
 
-  --color-navy-50: #edf2f9;
-  --color-navy-100: #d7e2f1;
-  --color-navy-600: #24508a;
-  --color-navy-700: #1b3f6f;
-  --color-navy-800: #143257;
-  --color-navy-900: #0d2340;
+  /* legacy names → neutral ink */
+  --color-navy-50: #f4efe6;
+  --color-navy-100: #e6dfd2;
+  --color-navy-600: #45403a;
+  --color-navy-700: #1c1a17;
+  --color-navy-800: #1c1a17;
+  --color-navy-900: #1c1a17;
+  --color-caramel-50: #f4efe6;
+  --color-caramel-100: #ede7dc;
+  --color-caramel-300: #c9c1b4;
+  --color-caramel-500: #9a9287;
+  --color-caramel-700: #45403a;
 
-  --color-caramel-50: #fbf4ea;
-  --color-caramel-100: #f5e6d0;
-  --color-caramel-300: #e2b67c;
-  --color-caramel-500: #c98a3e;
-  --color-caramel-700: #8a4f14;
+  /* "good" is not coloured: healthy things stay neutral */
+  --color-good-bg: #ede7dc;
+  --color-good-ink: #1c1a17;
+  --color-warn-bg: #fdf0cc;
+  --color-warn-ink: #8a5d00;
+  --color-crit-bg: #fde3d8;
+  --color-crit-ink: #e8430f;
 
-  --color-good-bg: #e6f3e8;
-  --color-good-ink: #1d6b2a;
-  --color-warn-bg: #fcf0d4;
-  --color-warn-ink: #7f5200;
-  --color-crit-bg: #fbe4e3;
-  --color-crit-ink: #ac2224;
+  --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-serif: var(--font-geist-sans), system-ui, sans-serif;
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: 0 0 #0000;
+  --shadow-xl: 0 0 #0000;
+  --shadow-2xl: 0 0 #0000;
+}
+
+/* Square corners everywhere. */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
 }
 
 html {
-  background: var(--bg);
+  background: var(--paper);
 }
 
 body {
-  background: var(--bg);
+  background: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Section label: mono 11px uppercase, +0.05em, muted. */
+.label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Display (page H1). */
+.display {
+  font-size: 48px;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+@media (max-width: 640px) {
+  .display {
+    font-size: 36px;
+  }
+}
+
+/* Key figure. */
+.figure {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--watch);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /* Recharts: keep focus outlines subtle but visible for keyboard users */
@@ -68,12 +153,23 @@ body {
   outline: none;
 }
 .recharts-wrapper:focus-visible {
-  outline: 2px solid var(--series-1);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
-/* Leaflet container must not escape its card */
+/* Leaflet container must not escape its section; quieter tiles. */
 .leaflet-container {
   font-family: var(--font-sans);
   z-index: 0;
+  background: var(--paper-2);
+}
+.leaflet-tile-pane {
+  filter: grayscale(1) sepia(0.12) contrast(0.92) brightness(1.04);
+}
+
+@media print {
+  header[data-topbar],
+  nav {
+    display: none !important;
+  }
 }

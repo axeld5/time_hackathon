@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ConceptTower } from "@/components/concepts/ConceptTower";
+import { ControlTower } from "@/components/tower/ControlTower";
 
 export const metadata: Metadata = { title: "Control Tower" };
 
 export default function Page() {
-  return <ConceptTower />;
+  return <ControlTower />;
 }

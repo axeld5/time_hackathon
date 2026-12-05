@@ -1,8 +1,9 @@
-// Mock "intelligence" layer for the executive UI concepts (/concepts): market signals picked up by the
+// Mock "intelligence" layer behind the Control Tower (/control-tower): market signals picked up by the
 // agents, the indicators they turned into model variables (with proof of lift), supplier reliability
 // scorecards with renegotiation levers, and the decision queue. Illustrative values only (demo data),
 // consistent with the story in lib/mocks (Turkish hazelnut collapse, Belgian cocoa shortfalls).
-// None of this is in the HTTP contract yet: see the "API needs" note on /concepts.
+// None of this is in the HTTP contract yet. Needed endpoints: /api/signals, /api/indicators,
+// /api/suppliers/scorecards, /api/decisions (plus a supplier company name in the master data).
 
 import { buildSupplierSeries } from "../mocks/forecasts";
 import { mulberry32, round } from "../mocks/util";

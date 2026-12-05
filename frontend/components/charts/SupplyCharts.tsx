@@ -14,14 +14,14 @@ import {
 } from "recharts";
 import { fmtDec1, fmtEur2, fmtInt, fmtNumber, fmtPct, fmtPeriod, fmtQty } from "@/lib/format";
 import type { MaterialPeriod, QuantilePoint } from "@/lib/types";
-import { ChartLegend, DataTable, GRID, INK, SERIES, axisProps, makeTooltip, yAxisProps } from "./common";
+import { ACT, ChartLegend, DataTable, GRID, INK, PAPER, SERIES, WATCH, axisProps, makeTooltip, yAxisProps } from "./common";
 
 export function MaterialFlowChart({ periods, unit, height = 320 }: { periods: MaterialPeriod[]; unit: string; height?: number }) {
   const tooltip = makeTooltip<MaterialPeriod>((d) => [
-    { label: "Need P50", value: fmtQty(d.need_p50, unit), color: SERIES[1] },
-    { label: "Need P90", value: fmtQty(d.need_p90, unit), color: SERIES[1], kind: "dash" },
-    { label: "Expected deliveries", value: fmtQty(d.incoming, unit), color: SERIES[2], kind: "bar" },
-    { label: "Projected stock", value: fmtQty(d.projected_stock, unit), color: SERIES[0] },
+    { label: "Need P50", value: fmtQty(d.need_p50, unit), color: INK },
+    { label: "Need P90", value: fmtQty(d.need_p90, unit), color: INK, kind: "dash" },
+    { label: "Expected deliveries", value: fmtQty(d.incoming, unit), color: WATCH, kind: "bar" },
+    { label: "Projected stock", value: fmtQty(d.projected_stock, unit), color: ACT },
   ]);
   const firstShortage = periods.find((w) => w.projected_stock < 0);
   // Keep the near-term flows readable: a long run-off without future orders is clipped and stated in text.
@@ -34,10 +34,10 @@ export function MaterialFlowChart({ periods, unit, height = 320 }: { periods: Ma
     <div>
       <ChartLegend
         items={[
-          { label: "Need P50", color: SERIES[1] },
-          { label: "Need P90 (service level)", color: SERIES[1], kind: "dash" },
-          { label: "Expected deliveries", color: SERIES[2], kind: "bar" },
-          { label: "Projected stock", color: SERIES[0] },
+          { label: "Need P50", color: INK },
+          { label: "Need P90 (service level)", color: INK, kind: "dash" },
+          { label: "Expected deliveries", color: WATCH, kind: "bar" },
+          { label: "Projected stock", color: ACT },
         ]}
       />
       <div style={{ height }} role="img" aria-label={`Need, deliveries and projected stock per month (${unit})`}>
@@ -46,27 +46,28 @@ export function MaterialFlowChart({ periods, unit, height = 320 }: { periods: Ma
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis dataKey="period" {...axisProps} tickFormatter={fmtPeriod} minTickGap={16} />
             <YAxis {...yAxisProps} domain={clipped ? [floor, "auto"] : [minStock < 0 ? "auto" : 0, "auto"]} allowDataOverflow={clipped} />
-            <Tooltip content={tooltip} cursor={{ fill: "rgba(22,32,46,0.04)" }} />
+            <Tooltip content={tooltip} cursor={{ fill: "rgba(28,26,23,0.04)" }} />
             <ReferenceLine y={0} stroke={INK} strokeWidth={1} />
             {firstShortage && (
               <ReferenceLine
                 x={firstShortage.period}
-                stroke="#ac2224"
+                stroke={ACT}
                 strokeWidth={1}
-                label={{ value: "Projected stock-out", position: "top", fill: "#ac2224", fontSize: 11 }}
+                strokeDasharray="2 3"
+                label={{ value: "■ STOCK-OUT", position: "top", fill: ACT, fontSize: 11, fontFamily: "var(--font-geist-mono), monospace" }}
               />
             )}
-            <Bar dataKey="incoming" fill={SERIES[2]} maxBarSize={36} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-            <Line dataKey="need_p90" stroke={SERIES[1]} strokeWidth={1.5} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
-            <Line dataKey="need_p50" stroke={SERIES[1]} strokeWidth={2} dot={false} isAnimationActive={false} />
-            <Line dataKey="projected_stock" stroke={SERIES[0]} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: "#fff", strokeWidth: 2 }} isAnimationActive={false} />
+            <Bar dataKey="incoming" fill={WATCH} maxBarSize={28} isAnimationActive={false} />
+            <Line dataKey="need_p90" stroke={INK} strokeWidth={1.5} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+            <Line dataKey="need_p50" stroke={INK} strokeWidth={1.5} dot={false} isAnimationActive={false} />
+            <Line dataKey="projected_stock" stroke={ACT} strokeWidth={2} dot={false} activeDot={{ r: 3.5, stroke: PAPER, strokeWidth: 2 }} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
       {firstShortage && (
-        <p className="mt-2 text-sm text-crit-ink">
-          <span aria-hidden>▲ </span>
-          Projected stock-out in {fmtPeriod(firstShortage.period)} without a new order
+        <p className="mt-3 flex items-baseline gap-2 font-mono text-[12px] text-ink">
+          <span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 translate-y-[1px] bg-act" />
+          Stock runs out in {fmtPeriod(firstShortage.period)} without a new order
           {last && last.projected_stock < 0 ? `; cumulative shortfall of ${fmtQty(-last.projected_stock, unit)} at the end of the horizon` : ""}
           {clipped ? " (axis truncated to keep the flows readable)" : ""}.
         </p>
@@ -117,9 +118,9 @@ export function BandMiniChart({ data, kind, height = 120, color = SERIES[0] }: {
             domain={kind === "fill" ? [0, 1] : ["auto", "auto"]}
             tickCount={4}
           />
-          <Tooltip content={tooltip} cursor={{ stroke: "#9aa1ab", strokeWidth: 1 }} />
+          <Tooltip content={tooltip} cursor={{ stroke: INK, strokeWidth: 1 }} />
           <Area dataKey="band" stroke="none" fill={color} fillOpacity={0.16} isAnimationActive={false} activeDot={false} />
-          <Line dataKey="p50" stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 3.5, stroke: "#fff", strokeWidth: 2 }} isAnimationActive={false} />
+          <Line dataKey="p50" stroke={color} strokeWidth={2} dot={false} activeDot={{ r: 3.5, stroke: PAPER, strokeWidth: 2 }} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>
