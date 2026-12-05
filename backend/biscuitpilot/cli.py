@@ -9,6 +9,8 @@ import importlib
 import sys
 
 COMMANDS = {
+    # database
+    "db": ("biscuitpilot.dbadmin", "Schema migrations, status, schema dump, push local -> ClickHouse Cloud"),
     # data
     "load-eurostat": ("biscuitpilot.ingest.eurostat", "Load the real public data (Eurostat, FRED) + master data"),
     "generate": ("biscuitpilot.simulate.company", "Generate the synthetic company layer (sales, stock, orders)"),

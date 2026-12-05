@@ -1,5 +1,14 @@
 """
-ClickHouse client + schema. This schema is the contract between all modules.
+The only gateway to the data: ClickHouse clients, schema migrations and the query helpers.
+
+Storage (`BP_STORAGE`):
+- `local` (default, dev and tests): embedded chDB, files in `BP_CHDB_PATH` (backend/data/chdb/).
+- `cloud` (prod): ClickHouse Cloud, from CLICKHOUSE_HOST / CLICKHOUSE_PORT / CLICKHOUSE_USER / CLICKHOUSE_PASSWORD.
+Same SQL in both. `local_client()` / `cloud_client()` give a specific one (`bp db push` copies local -> cloud).
+
+Schema: numbered SQL files in `biscuitpilot/migrations/` (`NNNN_name.sql`, `{DB}` = target database),
+applied in order by `migrate()` and recorded with their checksum in `<db>.schema_migrations`. An applied
+file must never change: add a new one. `schemas/clickhouse.sql` is the generated dump (`bp db dump-schema`).
 
 Conventions:
 - `period` columns are Date: the first day of the period (config.PERIOD_FREQ, monthly by default).
@@ -10,10 +19,13 @@ Conventions:
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import tempfile
 import threading
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
@@ -22,154 +34,10 @@ import pandas as pd
 
 from . import config
 
-DDL = """
-CREATE TABLE IF NOT EXISTS {DB}.sites (
-    site_id String, name String, city String, lat Float64, lon Float64,
-    region String DEFAULT '', country String DEFAULT 'France'
-) ENGINE = ReplacingMergeTree ORDER BY site_id;
-
-CREATE TABLE IF NOT EXISTS {DB}.channels (
-    channel_id String, name String
-) ENGINE = ReplacingMergeTree ORDER BY channel_id;
-
--- purchased materials (master data: biscuitpilot/master/materials.csv)
-CREATE TABLE IF NOT EXISTS {DB}.materials (
-    material_id String, name String, unit String, hs6 String, hs6_label String,
-    shelf_life_months UInt16, holding_cost_pct_month Float64, min_order Float64, ref_price_eur_kg Float64,
-    nace String DEFAULT ''
-) ENGINE = ReplacingMergeTree ORDER BY material_id;
-ALTER TABLE {DB}.materials ADD COLUMN IF NOT EXISTS nace String DEFAULT '';
-
--- every item: finished goods, semi-finished goods and purchased materials (see biscuitpilot/master)
-CREATE TABLE IF NOT EXISTS {DB}.items (
-    item_code String, name String, unit String, item_type LowCardinality(String)
-) ENGINE = ReplacingMergeTree ORDER BY item_code;
-
--- bill of materials as a tree (DAG): ratio = input quantity per 1 unit of output (mass fraction)
-CREATE TABLE IF NOT EXISTS {DB}.bom (
-    output_code String, input_code String, ratio Float64, comment String DEFAULT ''
-) ENGINE = ReplacingMergeTree ORDER BY (output_code, input_code);
-
--- supplier = origin country of a material's import flow (supplier_id '<material_id>__<ISO2>');
--- lead time and minimum order are synthetic
-CREATE TABLE IF NOT EXISTS {DB}.suppliers (
-    supplier_id String, name String, material_id String, country String, city String,
-    lat Float64, lon Float64, nominal_lead_days UInt16, min_order Float64, source String DEFAULT 'comext'
-) ENGINE = ReplacingMergeTree ORDER BY supplier_id;
-
--- demand history of the company (SYNTHETIC, anchored on the real FR/C1072 index), tonnes per period
-CREATE TABLE IF NOT EXISTS {DB}.sales (
-    period Date, site_id LowCardinality(String), channel_id LowCardinality(String),
-    product_id LowCardinality(String), qty_t Float64, list_price_eur_kg Float64, revenue_eur Float64
-) ENGINE = MergeTree ORDER BY (site_id, channel_id, product_id, period);
-
--- calendar covariates per period, long format
-CREATE TABLE IF NOT EXISTS {DB}.period_features (
-    period Date, feature LowCardinality(String), value Float64
-) ENGINE = ReplacingMergeTree ORDER BY (feature, period);
-
--- real monthly indices: Eurostat production indices ('FR/C1072', ...) and FRED prices ('FRED/PCOCOUSDM')
-CREATE TABLE IF NOT EXISTS {DB}.real_indices (
-    period Date, index_id LowCardinality(String), value Float64, source String
-) ENGINE = ReplacingMergeTree ORDER BY (index_id, period);
-
--- REAL French imports per supplier (= origin country) and period (Comext): tonnes, euros and
--- unit value EUR/kg (NaN when the flow is too small for a meaningful price). Targets 'volume', 'price'.
-CREATE TABLE IF NOT EXISTS {DB}.supply_flows (
-    period Date, supplier_id LowCardinality(String), material_id LowCardinality(String),
-    hs6 String, partner String, qty_t Float64, value_eur Float64, unit_price Float64
-) ENGINE = MergeTree ORDER BY (supplier_id, period);
-
--- company stock (SYNTHETIC snapshot)
-CREATE TABLE IF NOT EXISTS {DB}.material_stock (
-    period Date, site_id LowCardinality(String), material_id LowCardinality(String), qty Float64
-) ENGINE = MergeTree ORDER BY (site_id, material_id, period);
-
--- current snapshot of orders placed but not yet received (SYNTHETIC, as of HISTORY_END)
-CREATE TABLE IF NOT EXISTS {DB}.open_orders (
-    order_id String, supplier_id String, material_id String, qty Float64, expected_period Date
-) ENGINE = ReplacingMergeTree ORDER BY order_id;
-
--- signals discovered by the H computer-use agent (or entered by a human)
-CREATE TABLE IF NOT EXISTS {DB}.external_signals (
-    signal_id String, name LowCardinality(String), kind LowCardinality(String),
-    start_period Date, end_period Date, value Float64,
-    scope LowCardinality(String),           -- 'all' | material_id | supplier_id | channel_id
-    announced_on Date,                      -- leakage control: usable as known-future only after this
-    source_url String, discovered_by String, description String,
-    created_at DateTime64(3, 'UTC') DEFAULT now64(3)
-) ENGINE = ReplacingMergeTree(created_at) ORDER BY (name, signal_id);
-
-CREATE TABLE IF NOT EXISTS {DB}.forecast_experiments (
-    run_id String, ts DateTime64(3, 'UTC'), target LowCardinality(String), fold Date,
-    vars Array(String), wape Float64, bias Float64, coverage Float64,
-    note String, agent String, langfuse_trace_id String,
-    wql Float64 DEFAULT nan, mase Float64 DEFAULT nan
-) ENGINE = MergeTree ORDER BY (target, ts);
-
--- metric = the tuning criterion the config was chosen on ('wape' | 'wql' | 'mase')
-CREATE TABLE IF NOT EXISTS {DB}.frozen_configs (
-    target String, vars Array(String), rationale String, run_id String,
-    langfuse_trace_id String, frozen_at DateTime64(3, 'UTC'), metric String DEFAULT ''
-) ENGINE = ReplacingMergeTree(frozen_at) ORDER BY target;
-ALTER TABLE {DB}.frozen_configs ADD COLUMN IF NOT EXISTS metric String DEFAULT '';
-
--- one row per `bp tune` run (the Vibe trace), read by the variables report
-CREATE TABLE IF NOT EXISTS {DB}.tuning_runs (
-    session_id String, target LowCardinality(String), trace_id String, metric String, min_gain Float64,
-    agent_model String, tuning_model String, frozen_vars Array(String), experiments UInt32,
-    returncode Int32, started_at DateTime64(3, 'UTC'), finished_at DateTime64(3, 'UTC')
-) ENGINE = MergeTree ORDER BY (target, started_at);
-
--- kind: 'live' | 'backtest', series_id follows config.TARGETS
-CREATE TABLE IF NOT EXISTS {DB}.forecasts (
-    run_id String, kind LowCardinality(String), target LowCardinality(String),
-    series_id LowCardinality(String), decision_period Date, period Date,
-    p10 Float64, p50 Float64, p90 Float64, model String, config_vars Array(String),
-    method LowCardinality(String), created_at DateTime64(3, 'UTC')
-) ENGINE = MergeTree ORDER BY (kind, target, series_id, decision_period, period, run_id);
-
--- method: 'seasonal_naive' | 'timestral_history_only' | 'timestral_vibe' | 'timestral_enriched'
-CREATE TABLE IF NOT EXISTS {DB}.backtests (
-    run_id String, target LowCardinality(String), method LowCardinality(String),
-    decision_period Date, wape Float64, bias Float64, coverage Float64, vars Array(String),
-    created_at DateTime64(3, 'UTC'), wql Float64 DEFAULT nan, mase Float64 DEFAULT nan,
-    langfuse_trace_id String DEFAULT ''
-) ENGINE = MergeTree ORDER BY (target, method, created_at);
-ALTER TABLE {DB}.backtests ADD COLUMN IF NOT EXISTS langfuse_trace_id String DEFAULT '';
-
--- history_start = config.HISTORY_START (first context period) of the run that wrote the row; rows written
--- before this column existed used a context starting 2023-01.
-ALTER TABLE {DB}.forecast_experiments ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
-ALTER TABLE {DB}.frozen_configs ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
-ALTER TABLE {DB}.backtests ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
-ALTER TABLE {DB}.tuning_runs ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
-ALTER TABLE {DB}.tuning_runs ADD COLUMN IF NOT EXISTS rationale String DEFAULT '';
-
-CREATE TABLE IF NOT EXISTS {DB}.procurement_proposals (
-    proposal_id String, run_id String, material_id LowCardinality(String),
-    supplier_id LowCardinality(String), order_period Date, delivery_period Date, qty Float64,
-    expected_unit_price Float64, expected_cost Float64,
-    reason_code LowCardinality(String),     -- 'replenish' | 'forward_buy' | 'supplier_switch' | 'safety_stock'
-    explanation String, langfuse_trace_id String, created_at DateTime64(3, 'UTC')
-) ENGINE = ReplacingMergeTree(created_at) ORDER BY proposal_id;
-
--- human decisions, latest row per proposal wins
-CREATE TABLE IF NOT EXISTS {DB}.approvals (
-    proposal_id String, status LowCardinality(String),   -- 'approved' | 'rejected' | 'modified'
-    qty_override Nullable(Float64), decided_by String, comment String,
-    decided_at DateTime64(3, 'UTC')
-) ENGINE = ReplacingMergeTree(decided_at) ORDER BY proposal_id;
-
--- outbox: the ONLY place a purchase order is written, by approvals.execute(), nothing is sent
-CREATE TABLE IF NOT EXISTS {DB}.purchase_orders (
-    po_id String, proposal_id String, supplier_id String, material_id String, qty Float64,
-    order_period Date, status LowCardinality(String), created_at DateTime64(3, 'UTC')
-) ENGINE = ReplacingMergeTree(created_at) ORDER BY po_id;
-"""
-
-
+MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
 STORAGE = os.environ.get("BP_STORAGE", "local")   # 'local' (chDB) | 'cloud' (ClickHouse Cloud)
+if STORAGE not in ("local", "cloud"):
+    raise RuntimeError(f"BP_STORAGE must be 'local' or 'cloud', not {STORAGE!r}")
 CHDB_PATH = Path(os.environ.get("BP_CHDB_PATH", config.DATA_DIR / "chdb"))
 
 
@@ -233,8 +101,9 @@ class LocalClient:
 
 
 def client():
+    """The client of the active storage (`BP_STORAGE`)."""
     with LOCK:
-        return _client()
+        return local_client() if STORAGE == "local" else cloud_client()
 
 
 def close() -> None:
@@ -244,20 +113,23 @@ def close() -> None:
     `client()` call reopens the session lazily.
     """
     with LOCK:
-        if _client.cache_info().currsize:
-            c = _client()
-            if hasattr(c, "close"):
-                c.close()
-        _client.cache_clear()
+        if local_client.cache_info().currsize:
+            local_client().close()
+        local_client.cache_clear()
 
 
 @lru_cache(maxsize=1)
-def _client():
-    if STORAGE == "local":
-        return LocalClient(CHDB_PATH)
+def local_client() -> LocalClient:
+    """Embedded chDB on `BP_CHDB_PATH` (one process at a time may hold the directory)."""
+    return LocalClient(CHDB_PATH)
+
+
+@lru_cache(maxsize=1)
+def cloud_client():
+    """ClickHouse Cloud (clickhouse-connect). Raises if the connection settings are missing."""
     missing = [k for k in ("CLICKHOUSE_HOST", "CLICKHOUSE_PASSWORD") if not os.environ.get(k)]
     if missing:
-        raise RuntimeError(f"Missing {', '.join(missing)} in .env")
+        raise RuntimeError(f"Missing {', '.join(missing)} in .env (needed for ClickHouse Cloud)")
     return clickhouse_connect.get_client(
         host=os.environ["CLICKHOUSE_HOST"],
         port=int(os.environ.get("CLICKHOUSE_PORT", 8443)),
@@ -269,23 +141,117 @@ def _client():
     )
 
 
-def _statements(ddl: str) -> list[str]:
-    """Split a DDL script into statements, dropping full-line `--` comments."""
+# --------------------------------------------------------------------------- migrations
+class MigrationError(RuntimeError):
+    """A migration file is malformed, or an applied one was edited."""
+
+
+@dataclass(frozen=True)
+class Migration:
+    version: int
+    name: str
+    sql: str
+
+    @property
+    def checksum(self) -> str:
+        return hashlib.sha256(self.sql.encode()).hexdigest()
+
+
+MIGRATIONS_TABLE = """CREATE TABLE IF NOT EXISTS {DB}.schema_migrations (
+    version UInt32, name String, checksum String, applied_at DateTime64(3, 'UTC')
+) ENGINE = MergeTree ORDER BY version"""
+
+
+def migrations(directory: Path | None = None) -> list[Migration]:
+    """The migration files, in version order (`NNNN_name.sql`)."""
     out = []
-    for chunk in re.split(r";[ \t]*\n", ddl + "\n"):
-        lines = [ln for ln in chunk.splitlines() if not ln.strip().startswith("--")]
-        stmt = "\n".join(lines).strip()
-        if stmt:
-            out.append(stmt)
+    for f in sorted((directory or MIGRATIONS_DIR).glob("*.sql")):
+        m = re.fullmatch(r"(\d{4})_(\w+)\.sql", f.name)
+        if not m:
+            raise MigrationError(f"bad migration file name {f.name} (expected NNNN_name.sql)")
+        out.append(Migration(int(m.group(1)), f.stem, f.read_text()))
+    versions = [m.version for m in out]
+    if len(set(versions)) != len(versions):
+        raise MigrationError(f"duplicate migration versions in {directory or MIGRATIONS_DIR}")
     return out
 
 
-def init_schema(database: str | None = None) -> None:
+def applied_migrations(database: str | None = None, c=None) -> pd.DataFrame:
+    """version, name, checksum, applied_at of the migrations applied to a database (empty if none)."""
     db = database or config.DATABASE
-    c = client()
+    c = c or client()
+    exists = c.command(f"EXISTS TABLE {db}.schema_migrations")
+    if not exists:
+        return pd.DataFrame(columns=["version", "name", "checksum", "applied_at"])
+    return c.query_df(f"SELECT version, name, checksum, applied_at FROM {db}.schema_migrations ORDER BY version")
+
+
+def migrate(database: str | None = None, c=None, directory: Path | None = None) -> list[str]:
+    """Apply the pending migrations in order; returns the names applied. Idempotent.
+
+    Raises MigrationError if a migration already applied to this database has changed since.
+    """
+    db = database or config.DATABASE
+    c = c or client()
+    files = migrations(directory)
     c.command(f"CREATE DATABASE IF NOT EXISTS {db}")
-    for stmt in _statements(DDL.replace("{DB}", db)):
-        c.command(stmt)
+    c.command(MIGRATIONS_TABLE.replace("{DB}", db))
+    done = {int(r.version): r.checksum for r in applied_migrations(db, c).itertuples()}
+    changed = [m.name for m in files if m.version in done and done[m.version] != m.checksum]
+    if changed:
+        raise MigrationError(f"applied migrations were edited: {', '.join(changed)}. "
+                             "Never edit an applied migration: add a new numbered file.")
+    applied = []
+    for m in files:
+        if m.version in done:
+            continue
+        for stmt in _statements(m.sql.replace("{DB}", db)):
+            c.command(stmt)
+        c.insert_df(f"{db}.schema_migrations", pd.DataFrame([{
+            "version": m.version, "name": m.name, "checksum": m.checksum,
+            "applied_at": datetime.now(timezone.utc)}]))
+        applied.append(m.name)
+    return applied
+
+
+def schema_version(database: str | None = None, c=None) -> int | None:
+    """Highest applied migration version, None if the database was never migrated."""
+    df = applied_migrations(database, c)
+    return int(df["version"].max()) if len(df) else None
+
+
+def _statements(ddl: str) -> list[str]:
+    """Split a DDL script into statements, dropping full-line `--` comments first."""
+    code = "\n".join(ln for ln in ddl.splitlines() if not ln.strip().startswith("--"))
+    return [stmt.strip() for stmt in re.split(r";[ \t]*\n", code + "\n") if stmt.strip()]
+
+
+def init_schema(database: str | None = None) -> None:
+    """Create or upgrade the schema of a database (= `migrate`). Idempotent; called by every writer."""
+    migrate(database)
+
+
+def tables(database: str | None = None, c=None) -> list[str]:
+    """Application tables of a database (schema_migrations and staging tables excluded)."""
+    db = database or config.DATABASE
+    df = (c or client()).query_df(
+        "SELECT name FROM system.tables WHERE database = {db:String} AND name != 'schema_migrations' "
+        "AND NOT endsWith(name, '__staging') ORDER BY name", parameters={"db": db})
+    return [str(n) for n in df["name"]] if len(df) else []
+
+
+def schema_dump(database: str | None = None, c=None) -> str:
+    """Readable `CREATE TABLE` of every table (database prefix and engine-version SETTINGS removed)."""
+    db = database or config.DATABASE
+    df = (c or client()).query_df(
+        "SELECT name, formatQuery(create_table_query) AS q FROM system.tables "
+        "WHERE database = {db:String} ORDER BY name", parameters={"db": db})
+    parts = []
+    for q in df["q"]:
+        q = str(q).replace(f"CREATE TABLE {db}.", "CREATE TABLE ")
+        q = "\n".join(ln for ln in q.splitlines() if not ln.startswith("SETTINGS "))
+        parts.append(q + ";")
+    return "\n\n".join(parts) + "\n"
 
 
 def table(name: str, database: str | None = None) -> str:
