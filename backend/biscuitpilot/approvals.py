@@ -70,7 +70,9 @@ def _norm(df: pd.DataFrame) -> pd.DataFrame:
     for c in ("order_week", "delivery_week"):
         df[c] = pd.to_datetime(df[c]).dt.date
     df["status"] = df["decision"].fillna("").replace("", "pending")
-    df["po_id"] = [p if isinstance(p, str) and p else None for p in df["po_id"]]
+    # object dtype on purpose: pandas 3 string columns turn None into NaN (truthy)
+    df["po_id"] = pd.Series([p if isinstance(p, str) and p else None for p in df["po_id"]], index=df.index,
+                            dtype=object)
     df.loc[df["status"] != "modified", "qty_override"] = None
     return df
 

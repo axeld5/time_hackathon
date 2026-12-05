@@ -8,9 +8,10 @@ Supplier (forecast averages over the next 8 weeks, price trend over the 26-week 
   medium : price_trend_pct > +15 %  or  fill_rate_p50 < 0.85  or  delay_days_p90 > 7
   low    : otherwise
 Material (cover = (stock + on_order) / mean weekly P50 need over the next 4 weeks):
-  high   : cover < lead time of the fastest supplier (nominal + P90 delay): a shortfall cannot be
-           prevented by a new order;  or no supplier with fill_rate_p50 >= 0.70
-  medium : cover < that lead time + 2 weeks;  or a supplier of the material is high risk;
+  high   : projected stock (incl. open orders + current proposals, see below) goes negative within
+           the 8-week proposal window = shortfall even if every proposal is approved;  or no supplier with fill_rate_p50 >= 0.70
+  medium : cover < lead time of the fastest supplier (nominal + P90 delay) = must order now;
+           or a supplier of the material is high risk;
            or the cheapest reliable supplier's price trend > +15 %
   low    : otherwise
 `cover_weeks` returned by /api/materials is stock / mean weekly need (stock on hand only).
@@ -81,6 +82,11 @@ def _trend(a) -> float:
     return float((np.mean(a[-k:]) / base - 1) * 100) if base else 0.0
 
 
+def fr(x: float, nd: int = 1) -> str:
+    """French number formatting: 1 234,5"""
+    return f"{x:,.{nd}f}".replace(",", "\u202f").replace(".", ",")
+
+
 def worst(*levels: str) -> str:
     return max(levels, key=lambda lv: LEVELS[lv]) if levels else "low"
 
@@ -119,9 +125,9 @@ class Snapshot:
         trend = _trend(si.price_p50)
         msgs, level = [], "low"
         if fill < FILL_HIGH:
-            level = "high"; msgs.append(f"taux de service prévu {fill:.0%} (< {FILL_HIGH:.0%})")
+            level = "high"; msgs.append(f"taux de service prévu {fr(fill * 100, 0)} % (< {fr(FILL_HIGH * 100, 0)} %)")
         elif fill < FILL_MEDIUM:
-            level = worst(level, "medium"); msgs.append(f"taux de service prévu {fill:.0%}")
+            level = worst(level, "medium"); msgs.append(f"taux de service prévu {fr(fill * 100, 0)} %")
         if d50 > DELAY_RISK_DAYS:
             level = "high"; msgs.append(f"retard médian prévu {d50:.0f} j")
         elif d90 > DELAY_RISK_DAYS:
@@ -154,6 +160,32 @@ class Snapshot:
                 q += float(df.loc[df["material_id"] == material_id, "qty"].sum())
         return q
 
+    def projection(self, material_id: str) -> list[dict]:
+        """Weekly projected stock including open orders, executed POs and current proposals."""
+        n, weeks = self.need(material_id), self.weeks
+        incoming = pd.Series(0.0, index=weeks)
+
+        def add(week, qty):
+            w = max(week, weeks[0]) if weeks else None
+            if w in incoming.index:
+                incoming[w] += float(qty)
+
+        for df in (self.open_orders, self.committed):
+            for r in df[df["material_id"] == material_id].itertuples() if len(df) else []:
+                add(r.expected_week, r.qty)
+        props = self.proposals
+        mp = props[props["material_id"] == material_id] if len(props) else props
+        for r in mp.itertuples() if len(mp) else []:
+            if r.status == "rejected" or r.po_id:          # executed ones are already in `committed`
+                continue
+            add(r.delivery_week, r.qty_override if r.status == "modified" else r.qty)
+        stock, out = float(self.stock.get(material_id, 0.0)), []
+        for w in weeks:
+            stock += incoming[w] - float(n.loc[w, "need_p50"])
+            out.append({"week": w, "need_p50": float(n.loc[w, "need_p50"]), "need_p90": float(n.loc[w, "need_p90"]),
+                        "projected_stock": stock, "incoming": float(incoming[w])})
+        return out
+
     def material_status(self, m: config.Material) -> dict:
         n = self.need(m.material_id)
         stock = float(self.stock.get(m.material_id, 0.0))
@@ -165,13 +197,17 @@ class Snapshot:
         stats = {si.supplier_id: self.supplier_stats(si) for si in sis}
         level, msgs = "low", []
         fastest = min((si.lead(0) for si in sis), default=0)
-        if cover_all < fastest:
+        # only within the proposal window: later weeks are covered by future (re-planned) proposals
+        window = self.projection(m.material_id)[: procurement.PROPOSAL_WINDOW_WEEKS]
+        short = [p for p in window if p["projected_stock"] < 0]
+        if short:
             level = "high"
-            msgs.append(f"couverture {cover_all:.1f} sem. (stock + commandes) < délai du fournisseur le plus rapide "
-                        f"({fastest} sem.) : rupture possible")
-        elif cover_all < fastest + 2:
+            msgs.append(f"rupture prévue dès la semaine du {short[0]['week']:%d/%m/%Y} malgré les commandes proposées "
+                        f"(jusqu'à {fr(-min(p['projected_stock'] for p in short), 0)} {m.unit} manquants)")
+        elif cover_all < fastest:
             level = "medium"
-            msgs.append(f"couverture {cover_all:.1f} sem. proche du délai d'approvisionnement ({fastest} sem.)")
+            msgs.append(f"couverture {fr(cover_all)} sem. (stock + commandes) < délai du fournisseur le plus rapide "
+                        f"({fastest} sem.) : commande à passer maintenant")
         reliable = [si for si in sis if stats[si.supplier_id]["fill"] >= FILL_HIGH]
         if sis and not reliable:
             level = "high"; msgs.append("aucun fournisseur avec un taux de service prévu ≥ 70 %")
@@ -263,32 +299,9 @@ def material_detail(snap: Snapshot, material_id: str) -> dict | None:
     if not m:
         return None
     status = snap.material_status(m)
-    n = snap.need(material_id)
-    weeks = snap.weeks
-    incoming = pd.Series(0.0, index=weeks)
-
-    def add(week, qty):
-        if not weeks:
-            return
-        w = max(week, weeks[0])
-        if w in incoming.index:
-            incoming[w] += float(qty)
-
-    for df in (snap.open_orders, snap.committed):
-        for r in df[df["material_id"] == material_id].itertuples() if len(df) else []:
-            add(r.expected_week, r.qty)
+    weekly = snap.projection(material_id)
     props = snap.proposals
     mp = props[props["material_id"] == material_id] if len(props) else props
-    for r in mp.itertuples() if len(mp) else []:
-        if r.status == "rejected" or r.po_id:          # executed ones are already in `committed`
-            continue
-        add(r.delivery_week, r.qty_override if r.status == "modified" else r.qty)
-    stock = float(snap.stock.get(material_id, 0.0))
-    weekly = []
-    for w in weeks:
-        stock += incoming[w] - float(n.loc[w, "need_p50"])
-        weekly.append({"week": w, "need_p50": float(n.loc[w, "need_p50"]), "need_p90": float(n.loc[w, "need_p90"]),
-                       "projected_stock": stock, "incoming": float(incoming[w])})
     sups = []
     for si in snap.suppliers.get(material_id, []):
         s = config.SUPPLIERS_BY_ID[si.supplier_id]

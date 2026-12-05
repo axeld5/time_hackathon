@@ -117,6 +117,7 @@ def test_materials_shape(client):
     assert set(j[0]) == {"material_id", "name", "unit", "need_horizon_p50", "need_horizon_p90", "stock", "on_order",
                          "cover_weeks", "risk", "pending_proposals"}
     assert all(m["risk"] in ("low", "medium", "high") for m in j)
+    assert any(m["risk"] == "low" for m in j)        # pending proposals count as incoming in the projection
 
 
 def test_material_detail_shape(client):
@@ -144,6 +145,7 @@ def test_suppliers_shape(client):
 def test_proposals_shape_and_filter(client):
     allp = client.get("/api/proposals").json()
     assert allp and PROPOSAL_KEYS <= set(allp[0])
+    assert all(p["po_id"] is None or p["po_id"].startswith("PO-") for p in allp)
     assert allp[0]["langfuse_url"] is None or allp[0]["langfuse_url"].startswith("https://")
     pend = client.get("/api/proposals", params={"status": "pending"}).json()
     assert all(p["status"] == "pending" for p in pend) and len(pend) < len(allp)
