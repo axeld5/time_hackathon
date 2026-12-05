@@ -27,6 +27,152 @@ used to live in `real_data/` stay in git history: `make data-snapshot` restores 
 
 `make` lists every command (install, load, pipeline, serve, schema, push-cloud, docker, ...).
 
+## How the project answers the judging criteria
+
+The jury scores five things. For each one this section says what the repository contains, where to check
+it, and what is still missing. The figures come from the files in `reports/`, generated on 5 December 2026.
+
+| Criterion | Points | Check first | Still missing |
+|---|---:|---|---|
+| Forecast and prescription quality | 25 | The holdout backtest in [`reports/backtests.csv`](reports/backtests.csv), charted below | The naive forecast wins on demand; the configurations frozen last are not scored on the holdout |
+| Multi-agent design | 25 | The tuning agent's calls to the web agent in [`reports/variables.md`](reports/variables.md); the approval gate in [`approvals.py`](backend/biscuitpilot/prescribe/approvals.py) | An agent that plans the run |
+| Observability and evaluation | 20 | [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from Langfuse alone | A cost per run; more than one Langfuse score |
+| Using ClickHouse at scale | 15 | 25 tables, 746 candidate series, the Cloud push in [`docs/operations.md`](docs/operations.md) | Error metrics computed in SQL |
+| Decision and impact | 15 | `/procurement`: approve, modify, reject, execute | A range on the proposal itself |
+
+### Forecast and prescription quality (25 points)
+
+The last six months of data, March to August 2026, were kept out of tuning. The tuning agent cannot score
+on that window ([`forecast/folds.py`](backend/biscuitpilot/forecast/folds.py) refuses it), and `bp backtest`
+runs once per window unless someone passes `--force`. The run counter in `reports/variables.md` reads 1.
+On that window Timestral-209M was compared with a seasonal naive forecast, the value of the same month one
+year earlier.
+
+![Forecast error on the final holdout, by target and method](reports/holdout_backtest.png)
+
+| WAPE on the holdout, lower is better | Seasonal naive | Timestral, history only | Timestral with the agent's variables |
+|---|---:|---:|---:|
+| Company demand (synthetic) | 2.8 % | 5.4 % | 6.5 % |
+| Import price per origin country (Eurostat) | 32.4 % | 21.8 % | 21.8 % |
+| Import volume per origin country (Eurostat) | 40.9 % | 27.1 % | 27.1 % |
+
+Source: `reports/backtests.csv`, run `bt-20261205T125156-fe72f2`. On the two real series Timestral cuts
+the naive error by a third. Its P10–P90 band should contain 80 % of the actual values; with history only it
+contained 83 % for demand, 79 % for price and 76 % for volume.
+
+What the same backtest says against us:
+
+- On demand, the naive forecast wins: 2.8 % against 5.4 %.
+- The variables chosen by the tuning agent did not help on the holdout. Demand got worse with them, 6.5 %
+  against 5.4 %. For price and volume the agent had kept none when the backtest ran, so the two Timestral
+  columns are equal.
+- The configurations frozen last (two variables for demand, five for price, none for volume) came after
+  that backtest and are not scored on the holdout. On the validation folds they score 5.8 % against 6.5 %
+  for history only on demand, and 20.6 % against 21.0 % on price.
+
+Purchase proposals are computed by code, not by a language model
+([`prescribe/procurement.py`](backend/biscuitpilot/prescribe/procurement.py)). The planner applies a lead
+time per supplier and a safety stock sized on the gap between the P90 and the P50 need. It moves an order
+away from the cheapest origin when that origin's forecast availability falls under 70 %, and it buys ahead
+when the forecast price rise exceeds the holding cost by more than 1 %. Mistral Large 4 then writes the
+explanation from the planner's numbers. If that call fails, a template is used and marked as such.
+
+Missing: nobody outside the team has reviewed the proposals, and the plan has not been scored against a
+simpler ordering rule.
+
+### Multi-agent design (25 points)
+
+Three agents, each with one job:
+
+- **Tuning agent** (Mistral Vibe with Mistral Large 4, `tuner/`). It picks the covariates of each target by
+  running experiments on three validation folds, then freezes a configuration with its reasons.
+- **Web agent** (H Company `h/web-surfer-flash`, `discover/`). At the tuning agent's request it searches
+  the web for dated events and for extra data series.
+- **Explainer** (Mistral Large 4, `prescribe/explain.py`). It writes the reason for each proposal.
+
+The planner between them is plain code, and the last step belongs to a person.
+
+The handoff from the tuning agent to the web agent is recorded. In its latest run on import volumes the
+tuning agent called the web agent twice (`reports/variables.md`, "Web agent (H) calls by the tuner"): a
+search that returned four dated events, and a request for a French business-confidence series that failed
+on answer validation. On import volumes it tested four discovered events (the 2022 drought, the 2022 energy
+crisis, Indonesia's palm oil export ban, the war in Ukraine) and dropped them, because the validation
+score did not improve. Two series fetched by the web agent, a US producer price index for raw cane sugar
+and NASA's global temperature anomaly, were tested and dropped the same way. Every web-agent call is a row
+in the `agent_calls` table with its Langfuse trace id.
+
+Where the agents are stopped:
+
+- Spending money needs a person. `approvals.execute` raises `NotApprovedError` unless the latest human
+  decision is "approved" or "modified". Even then it writes one row to the `purchase_orders` outbox and
+  sends nothing.
+- The tuning agent cannot reach the holdout. After each run an audit reads its shell commands for five
+  things it must not touch: the simulator source, the raw data, the backtest, the database files and `.env`.
+- An event found on the web changes the live plan only after a source check (`bp verify-signals`: the page
+  exists, it is about the event, its date matches), and every proposal it changes is tagged.
+
+Missing: no agent plans the run. The order of the steps is fixed (see "A planning run" below) and only the
+tuning agent chooses its own next action. Nothing the web agent found has entered a frozen configuration
+so far.
+
+### Observability and evaluation (20 points)
+
+Each tuning run is one Langfuse trace, `vibe-tuner:<target>`, with the agent's reasoning, one span per tool
+call and what the tool printed. Experiments, backtests, forecasts, explanations, web-agent calls and freezes
+are traced too, and a human decision is attached to the trace of the explanation it answers. The API returns
+the trace link with every proposal, experiment and frozen configuration (`langfuse_url`).
+
+[`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md) is rebuilt from the Langfuse API
+alone, without reading our database: 11 tuning runs on 5 December, 246 experiments and 2 web-agent calls,
+each run with its trace link. The same script checks our own rule that a kept variable must improve the
+score by a minimum margin. It found 14 cases over the 11 runs where the agent kept a variable under that
+margin, and it lists them.
+
+Scored evaluation: one Langfuse score per tuning run, `tuner_audit_clean`, true when the audit of the
+agent's commands finds nothing. Forecast accuracy (WAPE, WQL, MASE, coverage) is stored in ClickHouse and
+printed in the reports. It is not posted to Langfuse as scores.
+
+Missing: a cost per run. Token counts are recorded for each Vibe run and each explanation, and nothing in
+this repository turns them into a cost.
+
+### Using ClickHouse at scale (15 points)
+
+Everything the pipeline reads or writes is in ClickHouse: 25 tables defined in
+[`backend/biscuitpilot/migrations/`](backend/biscuitpilot/migrations), on embedded chDB in development and
+on ClickHouse Cloud in production. The repository versions no data file.
+
+- **Series.** The candidate catalogue holds 746 monthly series: 277 import volumes, 207 import unit values,
+  247 production indices, 13 commodity prices and exchange rates, and 2 fetched by the web agent.
+- **SQL.** What the model may see at a decision date is cut in the query, series by series, by publication
+  lag: one month for Eurostat production indices, two for Comext imports
+  ([`forecast/features.py`](backend/biscuitpilot/forecast/features.py)). The API reads the latest backtest
+  of each target and method with `argMax` ([`api/views.py`](backend/biscuitpilot/api/views.py)).
+- **Forecasts kept.** Each forecast row stores the run id, the decision month, P10, P50 and P90, the model
+  and the variables it used (table `forecasts`). Experiments, frozen configurations, backtests and
+  proposals are kept too. The push to ClickHouse Cloud only adds rows to these tables, and it is checked
+  table by table with `count()` and a hash of all rows on both sides
+  ([`docs/operations.md`](docs/operations.md)).
+
+Missing: the error metrics are computed in Python (`forecast/metrics.py`) once SQL has selected the data,
+and the volume is modest, hundreds of monthly series.
+
+### Decision and impact (15 points)
+
+A proposal names a material, a supplier, a quantity, the month to order and the month of delivery, the
+expected price and the total cost. It carries one of four reasons (`replenish`, `safety_stock`,
+`supplier_switch`, `forward_buy`) and a paragraph of explanation. On `/procurement` the buyer approves it,
+changes the quantity or rejects it, and an approved proposal is then executed into the `purchase_orders`
+outbox.
+
+The uncertainty feeds the decision. Every forecast is stored with its P10, P50 and P90, and the demand
+chart draws the band. The safety stock grows with the gap between the P90 and the P50 need, and with the
+gap between the P50 and the P10 of a supplier's availability.
+
+Missing: the proposal shows one quantity. It does not say "order 420 to cover the P90, or 310 at the
+median"; the range is in the charts and inside the safety-stock formula. The Control Tower screen
+(`/control-tower`) runs on sample data from `frontend/lib/intel/`, and its approve, defer and reject
+buttons do not call the API yet.
+
 ## Backend architecture
 
 ```mermaid
