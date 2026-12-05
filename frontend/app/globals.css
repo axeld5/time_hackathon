@@ -43,6 +43,8 @@
   --color-mid: var(--mid);
   --color-watch: var(--watch);
   --color-ok: var(--ok);
+  --color-act-tint: #fbdccf;
+  --color-watch-tint: #fcecc0;
 
   --color-bg: var(--paper-2);
   --color-surface: var(--paper);

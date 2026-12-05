@@ -263,7 +263,7 @@ export function Section({
 }) {
   return (
     <section className={cx("min-w-0 border-t border-ink pt-3", className)}>
-      <header className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+      <header className="mb-2 flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="label">{label}</h2>
         {aside && <div className="text-[12px] text-muted">{aside}</div>}
       </header>
@@ -468,7 +468,7 @@ export function SignalRow({
     <button
       type="button"
       onClick={onClick}
-      className="grid w-full grid-cols-[44px_1fr_auto] items-baseline gap-3 border-b border-line py-3.5 text-left transition-colors hover:bg-paper-2"
+      className="grid w-full grid-cols-[36px_1fr_auto] items-baseline gap-3 border-b border-line py-2 text-left transition-colors hover:bg-paper-2"
     >
       <span className="font-mono text-[11px] text-muted">
         {KIND_TAG[signal.kind]}
@@ -481,12 +481,12 @@ export function SignalRow({
             · {fmtDate(signal.detected_at)}
           </Label>
         </span>
-        <span className="mt-1 block text-[15px] leading-snug text-ink">
+        <span className="mt-0.5 block text-[13px] leading-snug text-ink">
           {signal.title}
         </span>
       </span>
       {signal.impact_eur > 0 && (
-        <span className="text-right font-mono text-[13px] tabular text-ink">
+        <span className="text-right font-mono text-[12px] tabular text-ink">
           {signal.effect === "opportunity" ? "+" : "−"}
           {fmtEurCompact(signal.impact_eur)}
         </span>
@@ -579,10 +579,10 @@ export function IndicatorRow({
     <button
       type="button"
       onClick={onClick}
-      className="grid w-full grid-cols-[1fr_96px_auto] items-center gap-4 border-b border-line py-3.5 text-left transition-colors hover:bg-paper-2"
+      className="grid w-full grid-cols-[1fr_72px_auto] items-center gap-3 border-b border-line py-2 text-left transition-colors hover:bg-paper-2"
     >
       <span className="min-w-0">
-        <span className="block text-[15px] text-ink">{indicator.label}</span>
+        <span className="block text-[13px] leading-snug text-ink">{indicator.label}</span>
         <span className="mt-0.5 block font-mono text-[11px] text-muted">
           {indicator.found_by} · leads {indicator.lag_months} mo · r{" "}
           {indicator.correlation.toFixed(2)}
@@ -596,7 +596,7 @@ export function IndicatorRow({
       </span>
       <span
         className={cx(
-          "w-28 text-right font-mono text-[12px] tabular",
+          "w-24 text-right font-mono text-[11px] tabular",
           indicator.delta_wape != null && indicator.delta_wape > 0
             ? "text-act"
             : "text-ink",
@@ -680,11 +680,11 @@ export function SupplierBench({
       </p>
     );
   const cols =
-    "grid-cols-[minmax(180px,1.6fr)_minmax(140px,1fr)_88px_72px_72px_52px_88px]";
+    "grid-cols-[minmax(150px,1.5fr)_minmax(110px,1fr)_62px_56px_56px_40px_72px]";
   return (
     <div className="-mx-1 overflow-x-auto px-1">
-      <div className="min-w-[760px]">
-        <div className={cx("grid gap-4 border-b border-line pb-2", cols)}>
+      <div className="min-w-[600px]">
+        <div className={cx("grid gap-3 border-b border-line pb-1.5", cols)}>
           {[
             "Supplier",
             "Delivered vs contract",
@@ -712,16 +712,16 @@ export function SupplierBench({
               key={r.supplier_id}
               onClick={onSelect ? () => onSelect(r.supplier_id) : undefined}
               className={cx(
-                "grid items-center gap-4 border-b border-line py-3.5 transition-colors",
+                "grid items-center gap-3 border-b border-line py-2 transition-colors",
                 cols,
                 r.supplier_id === highlight && "bg-paper-2",
                 onSelect && "cursor-pointer hover:bg-paper-2",
               )}
             >
-              <span className="flex min-w-0 items-center gap-3">
+              <span className="flex min-w-0 items-center gap-2.5">
                 <Grade grade={r.grade} size="sm" />
                 <span className="min-w-0">
-                  <span className="block truncate text-[14px] font-medium text-ink">
+                  <span className="block truncate text-[13px] font-medium leading-tight text-ink">
                     {r.company}
                   </span>
                   <span className="block font-mono text-[11px] text-muted">
@@ -733,13 +733,13 @@ export function SupplierBench({
                 <RateBar
                   value={r.fill_12m}
                   target={r.fill_contract}
-                  width={84}
+                  width={64}
                 />
                 <span className="font-mono text-[12px] tabular">
                   {Math.round(r.fill_12m * 100)}%
                 </span>
               </span>
-              <span className="font-mono text-[12px] tabular">
+              <span className="whitespace-nowrap font-mono text-[12px] tabular">
                 <span
                   className={r.delay_12m_days > 6 ? "text-act" : "text-ink"}
                 >
@@ -761,14 +761,14 @@ export function SupplierBench({
                 min={0.4}
                 max={1}
                 refLine={r.fill_contract}
-                width={84}
+                width={72}
                 height={22}
                 level={bad ? "act" : "ok"}
               />
             </div>
           );
         })}
-        <p className="mt-3 font-mono text-[11px] text-muted">
+        <p className="mt-2 font-mono text-[10.5px] text-muted">
           Delivered = share of ordered volume received over 12 months; tick =
           contract (95%). Market = Eurostat import unit value. Late = days /
           nominal lead time.
@@ -1127,7 +1127,7 @@ export function DecisionDetail({
     .map((n) => INDICATORS_BY_NAME[n])
     .filter(Boolean);
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
       <div className="grid gap-8 sm:grid-cols-3">
         {(
           [
@@ -1145,7 +1145,7 @@ export function DecisionDetail({
         ))}
       </div>
       {(signals.length > 0 || indicators.length > 0) && (
-        <div className="grid gap-10 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2">
           {signals.length > 0 && (
             <Section label={`Market signals · ${signals.length}`}>
               <div className="-mt-3">
