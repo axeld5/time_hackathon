@@ -1,68 +1,81 @@
 # BiscuitPilot — frontend
 
-Interface (en français) de BiscuitPilot : prévoir la demande, puis prescrire les achats de matières premières.
-Next.js (App Router, TypeScript, Tailwind v4), graphiques **recharts**, carte **react-leaflet** + tuiles OpenStreetMap.
+English UI for BiscuitPilot: forecast demand, then prescribe raw-material purchases for a biscuit maker.
+Next.js (App Router, TypeScript, Tailwind v4), **recharts** charts, **react-leaflet** map with OpenStreetMap tiles.
 
-> Données synthétiques — cas d'usage inspiré de la Biscuiterie de Quimper.
+> Supply and national production data: Eurostat (public). Company sales, stocks and supplier terms are synthetic.
+> Use case inspired by the Biscuiterie de Quimper.
+
+The time step is **monthly**: every period is the first day of its month (`YYYY-MM-01`), shown as "Dec 2026".
+The live decision looks 6 months ahead; biscuit demand is in tonnes (t), ingredient quantities in kg, lead times in days,
+stock cover in months.
 
 ## Pages
 
-| Route | Contenu |
+| Route | Content |
 |---|---|
-| `/` | Vue d'ensemble : KPI, demande totale P10–P90 vs N-1, demande par canal, risques matières |
-| `/approvisionnement` | Tableau des matières (besoin, stock, en commande, couverture, risque) + propositions d'achat |
-| `/approvisionnement/[materialId]` | Besoin vs stock projeté vs livraisons, prévisions fournisseurs (prix, retard, taux de service), propositions (Approuver / Modifier / Refuser, puis Exécuter → outbox) |
-| `/fournisseurs` | Carte France/Europe colorée par risque + tableau (tendance prix, retard P50, taux de service P50) |
-| `/backtest` | WAPE des 4 méthodes sur le holdout + courbe réel vs méthodes (Noël surligné) |
-| `/experiences` | Par cible : configuration gelée, essais Vibe, variables retenues/écartées/jamais testées/découvertes, « Réintégrer », « Lancer une découverte (agent H) » |
+| `/` | Overview: KPIs, total demand P10–P90 vs last year, demand per channel, material risks |
+| `/procurement` | Recipe ingredients table (need, stock, on order, months of cover, risk) + purchase proposals |
+| `/procurement/[materialId]` | Need vs projected stock vs deliveries per month, forecasts per import origin (price, delay, fill rate), proposals (Approve / Modify / Reject, then Execute → outbox) |
+| `/suppliers` | Map of import origins (Europe / World framing) coloured by risk + table (price trend, delay P50, fill rate P50) |
+| `/backtest` | WAPE / WQL / MASE / bias / coverage of the 4 methods on a past 6-month holdout + actual vs methods chart (Christmas highlighted) |
+| `/experiments` | Per target: frozen configuration, Vibe runs, variables kept / dropped / never tried / discovered, "Add back", "Run a discovery (H agent)" |
 
-Toutes les pages sont des composants client qui lisent l'API via `lib/api.ts` (SWR) ; l'UI ne suppose rien au-delà des formes JSON
-de `CONTRACTS.md` (section « API HTTP »).
+Every page is a client component reading the API through `lib/api.ts` (SWR); the UI assumes nothing beyond the JSON shapes
+of the HTTP contract (`CONTRACTS.md`, "API HTTP" section). `lib/types.ts` mirrors the monthly contract: `period`,
+`decision_period`, `horizon_months`, `order_period`, `delivery_period`, `cover_months`, `nominal_lead_days`,
+`demand_next_horizon_t`, and a `country` (ISO2) on suppliers. The per-month flows of `GET /api/materials/{id}` keep the
+contract key `weekly`; `monthly` is accepted as an alias.
 
-## Variables d'environnement
+Suppliers are import flows: `supplier_id = "<material>__<ISO2>"` (e.g. `hazelnuts__TR`, "Hazelnuts — Turkey (import flow)"),
+located at the country centroid. The map groups flows sharing an origin into one dot.
 
-| Variable | Rôle |
+## Environment variables
+
+| Variable | Role |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | Base de l'API FastAPI, ex. `http://localhost:8000` (le client ajoute `/api/...`). |
-| `NEXT_PUBLIC_USE_MOCKS` | `1` force les mocks même si l'URL est définie. |
+| `NEXT_PUBLIC_API_URL` | Base URL of the FastAPI backend, e.g. `http://localhost:8000` (the client appends `/api/...`). |
+| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mocks even if the URL is set. |
 
-Sans `NEXT_PUBLIC_API_URL` (ou avec `NEXT_PUBLIC_USE_MOCKS=1`), l'application sert les **mocks** de `lib/mocks/` (mêmes formes
-que le contrat) et affiche le badge « données de démonstration (mock) ». Les mutations (approuver, modifier, refuser, exécuter,
-réintégrer une variable, découverte agent H) modifient un état en mémoire dans le navigateur : il est conservé pendant la
-navigation, et réinitialisé au rechargement de la page. Les chiffres des mocks sont illustratifs.
+Without `NEXT_PUBLIC_API_URL` (or with `NEXT_PUBLIC_USE_MOCKS=1`), the app serves the **mocks** in `lib/mocks/` (same shapes
+as the contract) and shows the "demo data (mock)" badge. Mutations (approve, modify, reject, execute, add a variable back,
+H agent discovery) change an in-memory state in the browser: it survives navigation and resets on page reload. Mock figures
+are illustrative. They follow the recipe (19 ingredients, shell 600 kg + filling 400 kg per tonne), the main import origins
+per ingredient, a live decision in Dec 2026 and a backtest holdout from Sep 2025 to Feb 2026. The story: Turkish hazelnut
+flows collapsed in 2025–26 while Italy grew (high risk); fat-reduced cocoa is under price pressure (medium risk).
 
-Les variables `NEXT_PUBLIC_*` sont figées au build : rebuild après les avoir changées.
+`NEXT_PUBLIC_*` variables are baked in at build time: rebuild after changing them.
 
-## Lancer
+## Run
 
 ```bash
 cd frontend
 npm install
 npm run dev                                          # mocks, http://localhost:3000
-NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev # contre l'API réelle
-npm run build && npm start                           # production locale
+NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev # against the real API
+npm run build && npm start                           # local production build
 npm run lint
 ```
 
-L'API doit autoriser l'origine du frontend (CORS) puisque les appels partent du navigateur.
+The API must allow the frontend origin (CORS) since calls are made from the browser.
 
 ## Vercel
 
-- Root directory : `frontend`, framework Next.js (détection auto), commande `npm run build`.
-- Définir `NEXT_PUBLIC_API_URL` (URL publique HTTPS de l'API) dans les variables du projet ; sans elle, le déploiement tourne en mocks.
-- Les tuiles OpenStreetMap ne nécessitent pas de clé (attribution affichée sur la carte) ; pour un trafic important, utiliser un fournisseur de tuiles dédié.
+- Root directory: `frontend`, framework Next.js (auto-detected), command `npm run build`.
+- Set `NEXT_PUBLIC_API_URL` (public HTTPS URL of the API) in the project variables; without it the deployment runs on mocks.
+- OpenStreetMap tiles need no key (attribution shown on the map); for heavy traffic, use a dedicated tile provider.
 
 ## Structure
 
 ```
-app/                    routes (pages minces qui montent les vues)
-components/views/       une vue par page
-components/charts/      graphiques recharts (palette validée daltonisme, légendes + tableau de données)
-components/             UI partagée (cartes, badges, ProposalCard, SupplierMap…)
-lib/types.ts            types miroir du contrat JSON + interface ApiClient
-lib/api.ts              client HTTP typé / bascule mocks
-lib/hooks.ts            hooks SWR + polling des jobs
-lib/mocks/              implémentation en mémoire du contrat
-lib/reference.ts        libellés FR et référentiel utilisé par les mocks
-lib/format.ts           formatage fr-FR (nombres, €, kg, dates)
+app/                    routes (thin pages that mount the views)
+components/views/       one view per page
+components/charts/      recharts charts (colour-blind-safe palette, legends + data table)
+components/             shared UI (cards, badges, ProposalCard, SupplierMap…)
+lib/types.ts            types mirroring the JSON contract + ApiClient interface
+lib/api.ts              typed HTTP client / mock switch
+lib/hooks.ts            SWR hooks + job polling
+lib/mocks/              in-memory implementation of the contract
+lib/reference.ts        English labels, recipe / BOM tree, import origins used by the mocks
+lib/format.ts           en-GB formatting (numbers, €, kg, t, periods)
 ```

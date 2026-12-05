@@ -11,7 +11,7 @@ import { TARGET_DESCRIPTION, TARGET_LABEL, VARIABLE_STATUS_LABEL } from "@/lib/r
 import type { ExperimentTarget, Job, Target, VariableInfo, VariableStatus } from "@/lib/types";
 
 const DEFAULT_QUERY =
-  "Signaux externes pouvant affecter la demande de biscuits ou l'approvisionnement en noisettes, cacao et beurre (récoltes, grèves, événements en Bretagne).";
+  "External signals that could affect biscuit demand or the supply of hazelnuts, cocoa, palm oil and sugar (harvests, strikes, events in Brittany).";
 
 interface TrackedJob {
   id: string;
@@ -34,7 +34,7 @@ function JobPanel({ job: tracked, onDismiss }: { job: TrackedJob; onDismiss: () 
     void refreshAll();
   });
   const status = job?.status ?? "queued";
-  const statusLabel: Record<Job["status"], string> = { queued: "En file", running: "En cours", done: "Terminé", failed: "Échec" };
+  const statusLabel: Record<Job["status"], string> = { queued: "Queued", running: "Running", done: "Done", failed: "Failed" };
   const langfuse = job?.result && typeof job.result.langfuse_url === "string" ? job.result.langfuse_url : null;
   return (
     <div className="rounded-lg border border-line bg-surface p-3 text-sm" aria-live="polite">
@@ -54,7 +54,7 @@ function JobPanel({ job: tracked, onDismiss }: { job: TrackedJob; onDismiss: () 
           </span>
           {(status === "done" || status === "failed" || error) && (
             <button type="button" onClick={onDismiss} className="text-xs text-muted underline underline-offset-2 hover:text-ink">
-              Fermer
+              Close
             </button>
           )}
         </div>
@@ -80,7 +80,7 @@ function JobPanel({ job: tracked, onDismiss }: { job: TrackedJob; onDismiss: () 
 }
 
 function VariableChip({ v, onRetune, busy }: { v: VariableInfo; onRetune: (v: VariableInfo) => void; busy: boolean }) {
-  const action = v.status === "dropped" ? "Réintégrer" : v.status === "never_tried" ? "Tester" : v.status === "discovered" && v.delta_wape == null ? "Évaluer" : null;
+  const action = v.status === "dropped" ? "Add back" : v.status === "never_tried" ? "Test" : v.status === "discovered" && v.delta_wape == null ? "Evaluate" : null;
   const improves = v.delta_wape != null && v.delta_wape < 0;
   return (
     <li className={cx("flex min-w-0 flex-col gap-1 rounded-lg border px-3 py-2", CHIP[v.status])}>
@@ -92,7 +92,7 @@ function VariableChip({ v, onRetune, busy }: { v: VariableInfo; onRetune: (v: Va
         <span className="sr-only">({VARIABLE_STATUS_LABEL[v.status]})</span>
         <span
           className={cx("tabular ml-auto rounded px-1.5 text-xs font-semibold", improves ? "bg-good-bg text-good-ink" : v.delta_wape != null ? "bg-crit-bg text-crit-ink" : "text-muted")}
-          title="Variation de WAPE quand la variable est ajoutée (négatif = amélioration)"
+          title="WAPE change when the variable is added (negative = improvement)"
         >
           ΔWAPE {fmtPoints(v.delta_wape)}
         </span>
@@ -121,7 +121,7 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
     setError(null);
     try {
       const { job_id } = await api.addVariable({ target: t.target, name: v.name });
-      onJob({ id: job_id, label: `Re-tuning ${label.toLowerCase()} avec « ${v.name} »` });
+      onJob({ id: job_id, label: `Re-tuning ${label.toLowerCase()} with “${v.name}”` });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -133,7 +133,7 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
     <div className="space-y-6">
       <p className="text-sm text-muted">{TARGET_DESCRIPTION[t.target as Target] ?? t.target}</p>
       <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-2" title="Configuration gelée" actions={t.frozen ? <TraceLink href={t.frozen.langfuse_url} /> : null}>
+        <Card className="lg:col-span-2" title="Frozen configuration" actions={t.frozen ? <TraceLink href={t.frozen.langfuse_url} /> : null}>
           {t.frozen ? (
             <div className="space-y-3 text-sm">
               <ul className="flex flex-wrap gap-1.5">
@@ -144,20 +144,20 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
                     </li>
                   ))
                 ) : (
-                  <li className="text-muted">historique seul</li>
+                  <li className="text-muted">history only</li>
                 )}
               </ul>
               <p className="text-ink">{t.frozen.rationale}</p>
-              <p className="text-xs text-muted">Gelée le {fmtDateTime(t.frozen.frozen_at)} par Mistral Vibe (Mistral Large 4).</p>
+              <p className="text-xs text-muted">Frozen on {fmtDateTime(t.frozen.frozen_at)} by Mistral Vibe (Mistral Large 4).</p>
             </div>
           ) : (
-            <p className="text-sm text-muted">Pas encore de configuration gelée pour cette cible.</p>
+            <p className="text-sm text-muted">No frozen configuration for this target yet.</p>
           )}
         </Card>
         <Card
           className="lg:col-span-3"
-          title="WAPE de validation par essai"
-          subtitle={`${t.experiments.length} essais${best != null ? ` · meilleur : ${fmtRatioPct(best)}` : ""} · point caramel = configuration gelée`}
+          title="Validation WAPE per run"
+          subtitle={`${t.experiments.length} runs${best != null ? ` · best: ${fmtRatioPct(best)}` : ""} · caramel dot = frozen configuration`}
         >
           <ExperimentTimeline experiments={t.experiments} frozenVars={t.frozen?.vars} />
         </Card>
@@ -165,7 +165,7 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
 
       <Card
         title="Variables"
-        subtitle="ΔWAPE = effet de l'ajout de la variable sur la WAPE de validation (négatif = amélioration). Réintégrer relance un tuning Vibe sur les plis de validation."
+        subtitle="ΔWAPE = effect of adding the variable on the validation WAPE (negative = improvement). Adding a variable back re-runs a Vibe tuning on the validation folds."
       >
         {error && (
           <p role="alert" className="mb-3 rounded-md bg-crit-bg px-3 py-2 text-sm text-crit-ink">
@@ -192,7 +192,7 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
         </div>
       </Card>
 
-      <Card title="Journal des essais">
+      <Card title="Run log">
         <ol className="divide-y divide-line">
           {[...t.experiments].reverse().map((e) => {
             const idx = t.experiments.indexOf(e) + 1;
@@ -203,7 +203,7 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
                 <span className="tabular font-semibold text-ink">{fmtRatioPct(e.wape)}</span>
                 <span className="min-w-0">
                   <span className="text-ink">{e.note}</span>
-                  <span className="mt-0.5 block break-words font-mono text-xs text-muted">{e.vars.length ? e.vars.join(" + ") : "historique seul"}</span>
+                  <span className="mt-0.5 block break-words font-mono text-xs text-muted">{e.vars.length ? e.vars.join(" + ") : "history only"}</span>
                 </span>
                 <TraceLink href={e.langfuse_url} label="Trace" />
               </li>
@@ -231,7 +231,7 @@ export function ExperimentsView() {
     setDiscoverError(null);
     try {
       const { job_id } = await api.discover({ query: query.trim() || DEFAULT_QUERY });
-      addJob({ id: job_id, label: "Découverte de signaux (agent H)" });
+      addJob({ id: job_id, label: "Signal discovery (H agent)" });
     } catch (e) {
       setDiscoverError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -242,18 +242,18 @@ export function ExperimentsView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Expériences"
-        subtitle="Mistral Vibe choisit les variables de chaque prévision Timestral sur des plis de validation ; l'agent H (computer use) découvre de nouveaux signaux externes."
+        title="Experiments"
+        subtitle="Mistral Vibe chooses the variables of each Timestral forecast on validation folds; the H agent (computer use) discovers new external signals."
       />
 
-      <Card title="Découvrir des signaux externes" subtitle="L'agent H navigue sur le web, extrait des signaux datés (récoltes, grèves, événements) et les enregistre comme variables candidates.">
+      <Card title="Discover external signals" subtitle="The H agent browses the web, extracts dated signals (harvests, strikes, events) and records them as candidate variables.">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
           <label className="min-w-0 flex-1 text-sm">
-            <span className="sr-only">Consigne pour l&apos;agent H</span>
+            <span className="sr-only">Instructions for the H agent</span>
             <textarea rows={2} value={query} onChange={(e) => setQuery(e.target.value)} className="w-full rounded-md border border-line px-2 py-1.5" />
           </label>
           <Button variant="accent" onClick={discover} disabled={discovering}>
-            {discovering ? "Lancement…" : "Lancer une découverte (agent H)"}
+            {discovering ? "Starting…" : "Run a discovery (H agent)"}
           </Button>
         </div>
         {discoverError && (
@@ -264,7 +264,7 @@ export function ExperimentsView() {
       </Card>
 
       {jobs.length > 0 && (
-        <section aria-label="Tâches en cours" className="space-y-2">
+        <section aria-label="Running jobs" className="space-y-2">
           {jobs.map((j) => (
             <JobPanel key={j.id} job={j} onDismiss={() => setJobs((js) => js.filter((x) => x.id !== j.id))} />
           ))}
@@ -278,7 +278,7 @@ export function ExperimentsView() {
       ) : (
         <>
           <Tabs
-            label="Cible de prévision"
+            label="Forecast target"
             value={t.target}
             onChange={setTarget}
             options={data.targets.map((x) => ({ value: x.target, label: TARGET_LABEL[x.target as Target] ?? x.target }))}
@@ -288,11 +288,11 @@ export function ExperimentsView() {
       )}
 
       <Note>
-        Toutes les exécutions (Vibe, agent H, explications Mistral Large 4) sont tracées dans Langfuse. Le tuning ne voit jamais le holdout du{" "}
+        Every run (Vibe, H agent, Mistral Large 4 explanations) is traced in Langfuse. Tuning never sees the{" "}
         <Link href="/backtest" className="font-medium underline underline-offset-2">
           backtest
-        </Link>
-        .
+        </Link>{" "}
+        holdout.
       </Note>
     </div>
   );

@@ -57,14 +57,14 @@ const RISK_STYLE: Record<RiskLevel, { cls: string; icon: string }> = {
 };
 
 /** Risk = status color + icon + label (never color alone). */
-export function RiskBadge({ level, prefix = "Risque" }: { level: RiskLevel; prefix?: string }) {
+export function RiskBadge({ level, prefix = "Risk" }: { level: RiskLevel; prefix?: string }) {
   const s = RISK_STYLE[level] ?? RISK_STYLE.low;
   return (
     <span className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", s.cls)}>
       <span aria-hidden className="text-[0.65rem]">
         {s.icon}
       </span>
-      {prefix ? `${prefix} ${RISK_LABEL[level].toLowerCase()}` : RISK_LABEL[level]}
+      {prefix ? `${RISK_LABEL[level]} ${prefix.toLowerCase()}` : RISK_LABEL[level]}
     </span>
   );
 }
@@ -92,7 +92,7 @@ export function ReasonBadge({ code }: { code: ReasonCode | string }) {
   );
 }
 
-export function TraceLink({ href, label = "Voir la trace Langfuse" }: { href?: string | null; label?: string }) {
+export function TraceLink({ href, label = "View Langfuse trace" }: { href?: string | null; label?: string }) {
   if (!href) return null;
   return (
     <a
@@ -103,12 +103,12 @@ export function TraceLink({ href, label = "Voir la trace Langfuse" }: { href?: s
     >
       {label}
       <span aria-hidden>↗</span>
-      <span className="sr-only">(nouvel onglet)</span>
+      <span className="sr-only">(new tab)</span>
     </a>
   );
 }
 
-export function Loading({ label = "Chargement…", height = 160 }: { label?: string; height?: number }) {
+export function Loading({ label = "Loading…", height = 160 }: { label?: string; height?: number }) {
   return (
     <div role="status" className="flex animate-pulse items-center justify-center rounded-lg bg-bg text-sm text-muted" style={{ minHeight: height }}>
       {label}
@@ -120,11 +120,11 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   const msg = error instanceof Error ? error.message : String(error);
   return (
     <div role="alert" className="rounded-lg border border-crit-ink/30 bg-crit-bg p-4 text-sm text-crit-ink">
-      <p className="font-medium">Impossible de charger les données.</p>
+      <p className="font-medium">Could not load the data.</p>
       <p className="mt-1 break-words opacity-90">{msg}</p>
       {onRetry && (
         <button type="button" onClick={onRetry} className="mt-2 font-medium underline underline-offset-2">
-          Réessayer
+          Retry
         </button>
       )}
     </div>

@@ -6,21 +6,21 @@ import { USE_MOCKS } from "@/lib/api";
 import { cx } from "./ui";
 
 const NAV = [
-  { href: "/", label: "Vue d'ensemble" },
-  { href: "/approvisionnement", label: "Approvisionnement" },
-  { href: "/fournisseurs", label: "Fournisseurs" },
+  { href: "/", label: "Overview" },
+  { href: "/procurement", label: "Procurement" },
+  { href: "/suppliers", label: "Suppliers" },
   { href: "/backtest", label: "Backtest" },
-  { href: "/experiences", label: "Expériences" },
+  { href: "/experiments", label: "Experiments" },
 ];
 
 export function MockBadge() {
   if (!USE_MOCKS) return null;
   return (
     <span
-      title="NEXT_PUBLIC_API_URL non défini (ou NEXT_PUBLIC_USE_MOCKS=1) : les chiffres affichés sont illustratifs."
+      title="NEXT_PUBLIC_API_URL is not set (or NEXT_PUBLIC_USE_MOCKS=1): the figures shown are illustrative."
       className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-caramel-100 px-2 py-0.5 text-xs font-medium text-caramel-700 ring-1 ring-inset ring-caramel-700/25"
     >
-      <span aria-hidden>◌</span> données de démonstration (mock)
+      <span aria-hidden>◌</span> demo data (mock)
     </span>
   );
 }
@@ -37,7 +37,7 @@ export function SiteHeader() {
             Biscuit<span className="text-caramel-300">Pilot</span>
           </span>
         </Link>
-        <nav aria-label="Navigation principale" className="order-3 -mx-1 w-full overflow-x-auto md:order-2 md:w-auto">
+        <nav aria-label="Main navigation" className="order-3 -mx-1 w-full overflow-x-auto md:order-2 md:w-auto">
           <ul className="flex gap-1 px-1">
             {NAV.map((n) => (
               <li key={n.href}>

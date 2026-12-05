@@ -17,7 +17,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { asRatio, fmtDate, fmtDateShort, fmtDateTime, fmtPct, fmtRatioPct } from "@/lib/format";
+import { asRatio, fmtDateTime, fmtNumber, fmtPct, fmtPeriod, fmtRatioPct } from "@/lib/format";
 import { METHOD_LABEL } from "@/lib/reference";
 import type { BacktestMethod, BacktestMethodScore, BacktestPoint, Experiment } from "@/lib/types";
 import { CHRISTMAS_FILL, ChartLegend, DataTable, GRID, INK, METHOD_COLOR, NEUTRAL, SERIES, axisProps, makeTooltip, yAxisProps } from "./common";
@@ -29,17 +29,17 @@ export function WapeBars({ methods, height }: { methods: BacktestMethodScore[]; 
   const tooltip = makeTooltip<(typeof rows)[number]>(
     (d) => [
       { label: "WAPE", value: fmtPct(d.pct) },
-      { label: "Biais", value: fmtRatioPct(d.bias, true) },
-      ...(d.method !== "seasonal_naive" ? [{ label: "Couverture P10–P90", value: fmtRatioPct(d.coverage) }] : []),
+      { label: "Bias", value: fmtRatioPct(d.bias, true) },
+      ...(d.method !== "seasonal_naive" ? [{ label: "P10–P90 coverage", value: fmtRatioPct(d.coverage) }] : []),
     ],
     (d) => d.label,
   );
   return (
-    <div style={{ height: height ?? rows.length * 52 + 30 }} role="img" aria-label="WAPE par méthode sur le holdout (plus bas = meilleur)">
+    <div style={{ height: height ?? rows.length * 52 + 30 }} role="img" aria-label="WAPE per method on the holdout (lower is better)">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 56, bottom: 4, left: 0 }} barCategoryGap={10}>
           <CartesianGrid horizontal={false} stroke={GRID} />
-          <XAxis type="number" {...axisProps} tickFormatter={(v: number) => `${v} %`} domain={[0, "auto"]} />
+          <XAxis type="number" {...axisProps} tickFormatter={(v: number) => `${v}%`} domain={[0, "auto"]} />
           <YAxis type="category" dataKey="label" tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} width={170} />
           <Tooltip content={tooltip} cursor={{ fill: "rgba(22,32,46,0.04)" }} />
           <Bar dataKey="pct" maxBarSize={24} radius={[0, 4, 4, 0]} isAnimationActive={false}>
@@ -76,7 +76,7 @@ export function HoldoutChart({
   const rows = series.map((d) => ({ ...d, band: d.p10 != null && d.p90 != null ? ([d.p10, d.p90] as [number, number]) : null }));
   const hasBand = rows.some((r) => r.band);
   const tooltip = makeTooltip<(typeof rows)[number]>((d) => [
-    { label: "Réel", value: valueFmt(d.actual), color: INK },
+    { label: "Actual", value: valueFmt(d.actual), color: INK },
     ...METHODS.filter((m) => visible[m]).map((m) => ({
       label: methodLabel(m),
       value: valueFmt(d[m]),
@@ -90,7 +90,7 @@ export function HoldoutChart({
     <div>
       <ChartLegend
         items={[
-          { label: "Réel", color: INK },
+          { label: "Actual", color: INK },
           ...METHODS.map((m) => ({
             label: methodLabel(m),
             color: METHOD_COLOR[m],
@@ -98,14 +98,14 @@ export function HoldoutChart({
             active: visible[m],
             onToggle: () => toggle(m),
           })),
-          ...(hasBand ? [{ label: "P10–P90 (Timestral enrichi)", color: SERIES[0], kind: "band" as const }] : []),
+          ...(hasBand ? [{ label: "P10–P90 (enriched Timestral)", color: SERIES[0], kind: "band" as const }] : []),
         ]}
       />
-      <div style={{ height }} role="img" aria-label="Holdout : réel contre prévisions des quatre méthodes">
+      <div style={{ height }} role="img" aria-label="Holdout: actuals against the forecasts of the four methods">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={rows} margin={{ top: 18, right: 12, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke={GRID} />
-            <XAxis dataKey="week" {...axisProps} tickFormatter={fmtDateShort} minTickGap={28} />
+            <XAxis dataKey="period" {...axisProps} tickFormatter={fmtPeriod} minTickGap={16} />
             <YAxis {...yAxisProps} domain={["auto", "auto"]} />
             <Tooltip content={tooltip} cursor={{ stroke: "#9aa1ab", strokeWidth: 1 }} />
             {highlight && (
@@ -137,9 +137,9 @@ export function HoldoutChart({
         </ResponsiveContainer>
       </div>
       <DataTable
-        caption="Holdout : réel et prévisions"
-        columns={["Semaine", "Réel", ...METHODS.map(methodLabel)]}
-        rows={series.map((d) => [fmtDateShort(d.week), valueFmt(d.actual), ...METHODS.map((m) => valueFmt(d[m]))])}
+        caption="Holdout: actuals and forecasts"
+        columns={["Month", "Actual", ...METHODS.map(methodLabel)]}
+        rows={series.map((d) => [fmtPeriod(d.period), valueFmt(d.actual), ...METHODS.map((m) => valueFmt(d[m]))])}
       />
     </div>
   );
@@ -156,19 +156,19 @@ export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { 
   const tooltip = makeTooltip<(typeof rows)[number]>(
     (d) => [
       { label: "WAPE (validation)", value: fmtPct(d.pct) },
-      { label: "Variables", value: d.vars.length ? String(d.vars.length) : "aucune" },
-      ...(d.frozen ? [{ label: "Configuration", value: "gelée" }] : []),
+      { label: "Variables", value: d.vars.length ? String(d.vars.length) : "none" },
+      ...(d.frozen ? [{ label: "Configuration", value: "frozen" }] : []),
     ],
     (d) => `${d.idx} · ${fmtDateTime(d.ts)}`,
   );
   if (!rows.length) return null;
   return (
-    <div style={{ height }} role="img" aria-label="WAPE de validation par essai, dans l'ordre chronologique">
+    <div style={{ height }} role="img" aria-label="Validation WAPE per run, in chronological order">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={rows} margin={{ top: 16, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis dataKey="idx" {...axisProps} />
-          <YAxis {...yAxisProps} tickFormatter={(v: number) => `${v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`} domain={["auto", "auto"]} />
+          <YAxis {...yAxisProps} tickFormatter={(v: number) => `${fmtNumber(v, 1)}%`} domain={["auto", "auto"]} />
           <Tooltip content={tooltip} cursor={{ stroke: "#9aa1ab", strokeWidth: 1 }} />
           <Line
             dataKey="pct"
@@ -196,4 +196,3 @@ export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { 
   );
 }
 
-export const fmtWeekRange = (a: string, b: string) => `${fmtDate(a)} → ${fmtDate(b)}`;
