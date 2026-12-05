@@ -14,6 +14,7 @@ stock cover in months.
 
 | Route | Content |
 |---|---|
+| `/control-tower` | Control Tower: ingredients × risk heat grid, material file (decide, stock vs need, supplier benchmark, market watch, agent indicators), decision queue, supplier / signal / indicator drawers. Intelligence layer mocked in `lib/intel` |
 | `/` | Overview: KPIs, total demand P10–P90 vs last year, demand per channel, material risks |
 | `/procurement` | Recipe ingredients table (need, stock, on order, months of cover, risk) + purchase proposals |
 | `/procurement/[materialId]` | Need vs projected stock vs deliveries per month, forecasts per import origin (price, delay, fill rate), proposals (Approve / Modify / Reject, then Execute → outbox) |
@@ -79,3 +80,8 @@ lib/mocks/              in-memory implementation of the contract
 lib/reference.ts        English labels, recipe / BOM tree, import origins used by the mocks
 lib/format.ts           en-GB formatting (numbers, €, kg, t, periods)
 ```
+
+## Demo
+
+`npm run demo` frees port 3077, rebuilds with demo data and serves `/control-tower`; `npm run demo -- --fast` relaunches in seconds.
+Runbook, troubleshooting and the 3-minute walkthrough: [`DEMO.md`](DEMO.md).
