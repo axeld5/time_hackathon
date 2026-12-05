@@ -17,8 +17,7 @@ FROM python:3.12-slim
 RUN useradd --create-home --uid 1000 bp
 WORKDIR /app
 COPY --from=build /app/backend /app/backend
-# offline fallback of `bp load-eurostat` and the committed variables report
-COPY datasets/ /app/datasets/
+# the committed variables report (bp variables-report)
 COPY reports/ /app/reports/
 ENV PATH=/app/backend/.venv/bin:$PATH \
     BP_STORAGE=cloud \

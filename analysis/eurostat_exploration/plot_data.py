@@ -1,6 +1,6 @@
-"""Draw the charts in img/ from the CSV files next to this script.
+"""Draw the charts in img/ from the CSV files next to this script (`make data-snapshot` restores them).
 
-    uv run --no-project --with matplotlib --with pandas python real_data/plot_data.py
+    uv run --no-project --with matplotlib --with pandas python analysis/eurostat_exploration/plot_data.py
 """
 from pathlib import Path
 

@@ -7,6 +7,9 @@
                                                 database (--check: exit 1 if the committed file differs)
     bp db push [--database NAME] [--tables a,b] [--dry-run]
                                                 copy the local database to ClickHouse Cloud
+    bp db pull [--database NAME] [--tables a,b] [--dry-run]
+                                                copy ClickHouse Cloud into the local database (dev setup:
+                                                the real data without the public APIs; no data is committed)
 
 Dev runs the pipeline on local chDB; prod (the API in front of the UI) reads ClickHouse Cloud. `push`
 publishes what was computed locally, table by table, following PUSH_POLICY:
@@ -21,6 +24,7 @@ publishes what was computed locally, table by table, following PUSH_POLICY:
   only; a push must never overwrite them.
 
 Every table of the schema must have a policy (a test checks it): a new table needs a decision here.
+`pull` applies the same policies in the other direction: prod decisions (`skip`) stay in prod.
 """
 
 from __future__ import annotations
@@ -166,7 +170,9 @@ def push(
             target.command(f"EXCHANGE TABLES {staging} AND {target_db}.{name}")
             target.command(f"DROP TABLE IF EXISTS {staging}")
         report.append({"table": name, "policy": policy, "source_rows": source_rows, "written": written})
-        log(f"  {name:<22} {policy:<8} {source_rows:>8} rows local, {'would write' if dry_run else 'wrote'} {written}")
+        log(
+            f"  {name:<22} {policy:<8} {source_rows:>8} rows in source, {'would write' if dry_run else 'wrote'} {written}"
+        )
     return report
 
 
@@ -220,6 +226,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--database", default=None, help="cloud database (default: the local one's name)")
     p.add_argument("--tables", default="", help="comma-separated subset")
     p.add_argument("--dry-run", action="store_true")
+    q = sub.add_parser("pull", help="copy ClickHouse Cloud into the local database")
+    q.add_argument("--database", default=None, help="cloud database (default: the local one's name)")
+    q.add_argument("--tables", default="", help="comma-separated subset")
+    q.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
 
     if a.cmd == "migrate":
@@ -252,4 +262,16 @@ def main(argv: list[str] | None = None) -> int:
         target_db = a.database or config.DATABASE
         print(f"push local {config.DATABASE} -> cloud {target_db}{' (dry run)' if a.dry_run else ''}")
         push(source_db=config.DATABASE, target_db=target_db, tables=tables, dry_run=a.dry_run)
+    elif a.cmd == "pull":
+        tables = [t.strip() for t in a.tables.split(",") if t.strip()] or None
+        source_db = a.database or config.DATABASE
+        print(f"pull cloud {source_db} -> local {config.DATABASE}{' (dry run)' if a.dry_run else ''}")
+        push(
+            source=db.cloud_client(),
+            target=db.local_client(),
+            source_db=source_db,
+            target_db=config.DATABASE,
+            tables=tables,
+            dry_run=a.dry_run,
+        )
     return 0

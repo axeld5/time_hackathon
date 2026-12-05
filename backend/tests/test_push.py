@@ -126,3 +126,12 @@ def test_unknown_table_is_refused(dbs):
             dbadmin.push(dbs, dbs, SRC, DST, log=lambda *_: None)
     finally:
         dbs.command(f"DROP TABLE {SRC}.mystery")
+
+
+def test_pull_is_push_in_reverse(dbs):
+    """`bp db pull` = push(cloud -> local): a fresh local database gets the data, never prod decisions."""
+    fresh = "bp_test_pull_local"
+    dbs.command(f"DROP DATABASE IF EXISTS {fresh}")
+    dbadmin.push(dbs, dbs, DST, fresh, log=lambda *_: None)
+    assert dbs.command(f"SELECT count() FROM {fresh}.forecasts") == dbs.command(f"SELECT count() FROM {DST}.forecasts")
+    assert dbs.command(f"SELECT count() FROM {fresh}.approvals") == 0

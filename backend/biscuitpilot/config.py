@@ -30,7 +30,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
 DATA_DIR = BACKEND_DIR / "data"  # local cache (gitignored)
 AGENT_WORKSPACE = BACKEND_DIR / "agent_workspace"
-DATASETS_DIR = REPO_ROOT / "datasets" / "eurostat"  # CSV snapshots of the public data (offline fallback)
 
 
 def load_env() -> None:

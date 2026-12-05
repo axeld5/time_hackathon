@@ -83,12 +83,8 @@ def test_company_demand_follows_the_index():
     assert need["hazelnuts"] == pytest.approx(d.iloc[-12:].mean() * 52, rel=1e-6)  # kg
 
 
-@pytest.mark.skipif(not (config.DATASETS_DIR / "observations_imports.csv").exists(), reason="no real_data CSVs")
-def test_offline_build_from_csv_snapshots():
-    t = publicdata.build(offline=True)
-    assert t["_comext_cutoff"] is not None
-    ri = t["real_indices"]
-    assert config.DEMAND_INDEX_ID in set(ri["index_id"])
-    sup = t["suppliers"].set_index("supplier_id")
-    assert "hazelnuts__TR" in sup.index and sup.loc["hazelnuts__TR", "source"] == "comext"
-    assert t["supply_flows"]["unit_price"].isna().all()  # CSV snapshot: tonnes only, no euros
+def test_offline_without_cache_stops_with_a_hint(tmp_path, monkeypatch):
+    """No data snapshot is committed: offline with an empty cache must fail clearly, never invent data."""
+    monkeypatch.setattr(publicdata, "RAW_DIR", tmp_path)
+    with pytest.raises(publicdata.DataUnavailable, match="pull-cloud"):
+        publicdata.build(offline=True)
