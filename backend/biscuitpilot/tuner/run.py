@@ -69,7 +69,7 @@ Protocol:
    and the final mean WAPE vs the baseline. Freezing the empty set ("") is allowed if nothing helps.
 
 Budget: at most {max_turns} turns in total. To save turns, chain 2-4 experiments in one shell command
-separated by `;`. Keep the last turns for `./bp freeze`: a run that does not freeze is a failure.
+separated by `;`. Freeze no later than turn {freeze_by}: a run that does not freeze is a failure.
 Rules: use only `./bp` in this directory; do not read files elsewhere, do not query databases, do not try
 to evaluate on the test period. End with a short summary of the frozen set and the WAPE gain."""
 
@@ -86,7 +86,7 @@ def ensure_workspace() -> None:
 
 
 def build_prompt(target: str, max_turns: int, min_gain: float) -> str:
-    return PROMPT.format(target=target, max_turns=max_turns, min_gain=min_gain)
+    return PROMPT.format(target=target, max_turns=max_turns, min_gain=min_gain, freeze_by=max(3, max_turns - 2))
 
 
 def audit(tool_calls: list[dict]) -> list[dict]:
@@ -160,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
     }
     if not fresh:
         summary["error"] = "Vibe did not freeze a config in this run"
+    elif res["returncode"] != 0:      # e.g. 3 = turn limit reached right after the freeze
+        summary["note"] = f"vibe exited with {res['returncode']} after freezing; the frozen config is valid"
     print(json.dumps(summary, ensure_ascii=False, default=str))
     print(f"Langfuse trace: {res['trace_url']}")
-    return 0 if fresh and res["returncode"] == 0 else 1
+    return 0 if fresh else 1
