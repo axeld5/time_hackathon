@@ -177,6 +177,10 @@ export interface BacktestMethodScore {
   wape: number;
   bias: number;
   coverage: number;
+  /** Weighted quantile loss over P10/P50/P90 (ratio, lower is better). */
+  wql: number | null;
+  /** Mean absolute scaled error vs seasonal naive (< 1 beats it). */
+  mase: number | null;
   vars: string[];
 }
 
@@ -216,6 +220,8 @@ export interface Experiment {
   fold: string;
   vars: string[];
   wape: number;
+  wql?: number | null;
+  mase?: number | null;
   note: string;
   langfuse_url: string;
 }

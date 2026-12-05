@@ -104,9 +104,13 @@ function buildTarget(target: string, seed: number): BacktestTarget {
   const lo = best.map((p, i) => p * (1 - 0.02 - 0.002 * i) - Math.abs(best[i] - actual[i]) * (i % 5 === 0 ? 0 : 1.15));
   const hi = best.map((p, i) => p * (1 + 0.025 + 0.002 * i) + Math.abs(best[i] - actual[i]) * (i % 5 === 0 ? 0 : 1.15));
 
+  const naiveWape = wapeOf(actual, preds.seasonal_naive) || 1;
   const methods: BacktestMethodScore[] = METHODS.map((m) => ({
     method: m,
     wape: round(wapeOf(actual, preds[m]), 4),
+    // illustrative: a calibrated band lowers the quantile loss below the point error
+    wql: round(wapeOf(actual, preds[m]) * (m === "seasonal_naive" ? 1 : 0.8), 4),
+    mase: round(wapeOf(actual, preds[m]) / naiveWape, 3),
     bias: round(biasOf(actual, preds[m]), 4),
     coverage: m === "timestral_enriched" ? round(coverageOf(actual, lo, hi), 3) : (COVERAGE[m] ?? 0),
     vars: METHOD_VARS[target][m],

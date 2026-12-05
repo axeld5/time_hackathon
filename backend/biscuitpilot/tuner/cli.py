@@ -81,8 +81,9 @@ def evaluate(target: str, variables: list[str], model: str | None = None,
         act = inputs["actuals"]
         if act is None:
             raise RuntimeError(f"no actuals for fold {fold}")
-        m = metrics.summarize(act, preds["p10"], preds["p50"], preds["p90"])
-        row = {"fold": str(fold), "wape": _r(m["wape"]), "bias": _r(m["bias"]), "coverage": _r(m["coverage"], 3)}
+        m = metrics.summarize(act, preds["p10"], preds["p50"], preds["p90"], history=metrics.context_history(inputs))
+        row = {"fold": str(fold), "wape": _r(m["wape"]), "bias": _r(m["bias"]), "coverage": _r(m["coverage"], 3),
+               "wql": _r(m["wql"]), "mase": _r(m["mase"], 3)}
         if used != variables:
             row["vars_used"] = used
         per_fold.append(row)
@@ -93,6 +94,8 @@ def evaluate(target: str, variables: list[str], model: str | None = None,
         "mean_wape": _r(np.mean([f["wape"] for f in per_fold])),
         "bias": _r(np.mean([f["bias"] for f in per_fold])),
         "coverage": _r(np.mean([f["coverage"] for f in per_fold]), 3),
+        "mean_wql": _r(np.nanmean([f["wql"] for f in per_fold])),
+        "mean_mase": _r(np.nanmean([f["mase"] for f in per_fold]), 3),
         "per_fold": per_fold,
     }
 
@@ -104,6 +107,7 @@ def _write_rows(run_id: str, target: str, variables: list[str], res: dict, note:
         "run_id": run_id, "ts": ts, "target": target, "fold": folds.as_date(f["fold"]),
         "vars": list(variables), "wape": float(f["wape"]), "bias": float(f["bias"]),
         "coverage": float(f["coverage"]), "note": note, "agent": agent, "langfuse_trace_id": trace_id or "",
+        "wql": float(f.get("wql", float("nan"))), "mase": float(f.get("mase", float("nan"))),
     } for f in res["per_fold"]]))
 
 
@@ -163,7 +167,8 @@ def run_experiment(target: str, variables: list[str], note: str = "") -> dict:
             out = {"run_id": run_id, "target": target, "vars": variables, "mean_wape": res["mean_wape"],
                    "baseline_wape_history_only": base,
                    "delta_vs_baseline": _r(res["mean_wape"] - base) if base is not None else None,
-                   "bias": res["bias"], "coverage": res["coverage"], "per_fold": res["per_fold"]}
+                   "bias": res["bias"], "coverage": res["coverage"], "mean_wql": res["mean_wql"],
+                   "mean_mase": res["mean_mase"], "per_fold": res["per_fold"]}
             span.update(output=out)
     lf.flush()
     out["langfuse_trace_id"] = trace_id

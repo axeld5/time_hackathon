@@ -158,7 +158,7 @@ def test_backtest_shape(client):
     assert t["decision_week"] == config.HOLDOUT_DECISION.isoformat()
     assert {m["method"] for m in t["methods"]} == {"seasonal_naive", "timestral_history_only", "timestral_vibe",
                                                     "timestral_enriched"}
-    assert set(t["methods"][0]) == {"method", "wape", "bias", "coverage", "vars"}
+    assert set(t["methods"][0]) == {"method", "wape", "bias", "coverage", "wql", "mase", "vars"}
     assert set(t["series"][0]) == {"week", "actual", "seasonal_naive", "timestral_history_only", "timestral_vibe",
                                    "timestral_enriched", "p10", "p90"}
     assert t["series"][0]["actual"] > 0
@@ -169,7 +169,8 @@ def test_experiments_shape(client):
     t = next(t for t in j["targets"] if t["target"] == "demand")
     assert set(t) == {"target", "frozen", "experiments", "variables"}
     assert set(t["frozen"]) == {"vars", "rationale", "frozen_at", "langfuse_url"}
-    assert set(t["experiments"][0]) == {"run_id", "ts", "fold", "vars", "wape", "note", "langfuse_url"}
+    assert set(t["experiments"][0]) == {"run_id", "ts", "fold", "vars", "wape", "wql", "mase", "note",
+                                       "langfuse_url"}
     st = {v["name"]: v for v in t["variables"]}
     assert st["christmas_season"]["status"] == "kept" and st["christmas_season"]["delta_wape"] < 0
     assert st["social_mentions"]["status"] == "dropped"

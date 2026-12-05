@@ -337,10 +337,20 @@ def _actuals(target: str, start: date, end: date) -> dict:
     return dict(zip(pd.to_datetime(df["week"]).dt.date, df["v"].astype(float))) if len(df) else {}
 
 
+def _num(x) -> float | None:
+    """JSON-safe float: NaN/inf/None -> None."""
+    try:
+        x = float(x)
+    except (TypeError, ValueError):
+        return None
+    return x if np.isfinite(x) else None
+
+
 def backtest() -> dict:
     bt = db.query_df("""
         SELECT target, method, argMax(decision_week, created_at) AS decision_week, argMax(wape, created_at) AS wape,
                argMax(bias, created_at) AS bias, argMax(coverage, created_at) AS coverage,
+               argMax(wql, created_at) AS wql, argMax(mase, created_at) AS mase,
                argMax(vars, created_at) AS vars
         FROM {db}.backtests GROUP BY target, method""")
     out = []
@@ -351,7 +361,8 @@ def backtest() -> dict:
         rows = bt[bt["target"] == target]
         dw = max(rows["decision_week"])
         order = {m: i for i, m in enumerate(METHODS)}
-        methods = [{"method": r.method, "wape": r.wape, "bias": r.bias, "coverage": r.coverage, "vars": list(r.vars)}
+        methods = [{"method": r.method, "wape": _num(r.wape), "bias": _num(r.bias), "coverage": _num(r.coverage),
+                    "wql": _num(r.wql), "mase": _num(r.mase), "vars": list(r.vars)}
                    for r in sorted(rows.itertuples(), key=lambda r: order.get(r.method, 99))]
         fc = data.backtest_forecasts(target, dw)
         series = []
@@ -377,7 +388,7 @@ def backtest() -> dict:
 
 
 def experiments() -> dict:
-    exps = db.query_df("SELECT run_id, ts, target, fold, vars, wape, note, langfuse_trace_id "
+    exps = db.query_df("SELECT run_id, ts, target, fold, vars, wape, wql, mase, note, langfuse_trace_id "
                        "FROM {db}.forecast_experiments ORDER BY ts")
     frozen = db.query_df("SELECT target, vars, rationale, frozen_at, langfuse_trace_id FROM {db}.frozen_configs FINAL")
     signals = db.query_df("SELECT name, scope, description, discovered_by FROM {db}.external_signals FINAL")
@@ -393,7 +404,8 @@ def experiments() -> dict:
                           "langfuse_url": approvals.safe_trace_url(r["langfuse_trace_id"])}
         ex = exps[exps["target"] == target] if len(exps) else exps
         ex_list = [{"run_id": r.run_id, "ts": pd.Timestamp(r.ts).isoformat(), "fold": pd.Timestamp(r.fold).date(),
-                    "vars": list(r.vars), "wape": r.wape, "note": r.note,
+                    "vars": list(r.vars), "wape": _num(r.wape), "wql": _num(r.wql), "mase": _num(r.mase),
+                    "note": r.note,
                     "langfuse_url": approvals.safe_trace_url(r.langfuse_trace_id)} for r in ex.itertuples()]
         tried = set(v for vs in ex["vars"] for v in vs) if len(ex) else set()
         catalog = {v.name: v.description for v in config.BASE_VARIABLES if target in v.targets}

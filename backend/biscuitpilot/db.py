@@ -108,7 +108,8 @@ CREATE TABLE IF NOT EXISTS {DB}.external_signals (
 CREATE TABLE IF NOT EXISTS {DB}.forecast_experiments (
     run_id String, ts DateTime64(3, 'UTC'), target LowCardinality(String), fold Date,
     vars Array(String), wape Float64, bias Float64, coverage Float64,
-    note String, agent String, langfuse_trace_id String
+    note String, agent String, langfuse_trace_id String,
+    wql Float64 DEFAULT nan, mase Float64 DEFAULT nan
 ) ENGINE = MergeTree ORDER BY (target, ts);
 
 CREATE TABLE IF NOT EXISTS {DB}.frozen_configs (
@@ -128,7 +129,7 @@ CREATE TABLE IF NOT EXISTS {DB}.forecasts (
 CREATE TABLE IF NOT EXISTS {DB}.backtests (
     run_id String, target LowCardinality(String), method LowCardinality(String),
     decision_week Date, wape Float64, bias Float64, coverage Float64, vars Array(String),
-    created_at DateTime64(3, 'UTC')
+    created_at DateTime64(3, 'UTC'), wql Float64 DEFAULT nan, mase Float64 DEFAULT nan
 ) ENGINE = MergeTree ORDER BY (target, method, created_at);
 
 CREATE TABLE IF NOT EXISTS {DB}.procurement_proposals (

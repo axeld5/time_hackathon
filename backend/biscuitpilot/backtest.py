@@ -79,8 +79,10 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf) -> dict:
                 preds, used_model = seasonal_naive(inputs, target), "seasonal_naive"
             else:
                 preds, used_model = runner.predict(inputs, model), model
-            m = metrics.summarize(inputs["actuals"], preds["p10"], preds["p50"], preds["p90"])
-            res = {"method": method, "wape": m["wape"], "bias": m["bias"], "coverage": m["coverage"], "vars": vars_}
+            m = metrics.summarize(inputs["actuals"], preds["p10"], preds["p50"], preds["p90"],
+                                  history=metrics.context_history(inputs))
+            res = {"method": method, "wape": m["wape"], "bias": m["bias"], "coverage": m["coverage"],
+                   "wql": m["wql"], "mase": m["mase"], "vars": vars_}
             span.update(output=res)
             results.append(res)
             df = runner.to_frame(inputs, preds)
@@ -90,16 +92,18 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf) -> dict:
     db.insert_df("backtests", pd.DataFrame([{
         "run_id": run_id, "target": target, "method": r["method"], "decision_week": d,
         "wape": float(r["wape"]), "bias": float(r["bias"]), "coverage": float(r["coverage"]),
+        "wql": float(r["wql"]), "mase": float(r["mase"]),
         "vars": list(r["vars"]), "created_at": now} for r in results]))
     return {"target": target, "decision_week": str(d), "frozen_vars": frozen, "methods": results}
 
 
 def print_table(out: list[dict]) -> None:
     print(f"\nBacktest — decision {config.HOLDOUT_DECISION}, horizon {config.HORIZON_WEEKS} weeks (holdout)")
-    print(f"{'target':<8} {'method':<24} {'WAPE':>7} {'bias':>7} {'cov80':>6}  vars")
+    print(f"{'target':<8} {'method':<24} {'WAPE':>7} {'WQL':>7} {'MASE':>6} {'bias':>7} {'cov80':>6}  vars")
     for t in out:
         for r in t["methods"]:
-            print(f"{t['target']:<8} {r['method']:<24} {r['wape']:>7.3f} {r['bias']:>+7.3f} {r['coverage']:>6.2f}  "
+            print(f"{t['target']:<8} {r['method']:<24} {r['wape']:>7.3f} {r['wql']:>7.3f} {r['mase']:>6.2f} "
+                  f"{r['bias']:>+7.3f} {r['coverage']:>6.2f}  "
                   f"{','.join(r['vars']) or '-'}")
 
 

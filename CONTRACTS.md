@@ -46,6 +46,10 @@ class HoldoutAccessError(Exception)
 def assert_tuning_allowed(decision_week)            # lève si decision_week + horizon touche le holdout
 # forecast/metrics.py
 def wape(actual, pred) -> float; def bias(actual, pred) -> float; def coverage(actual, p10, p90) -> float
+def weighted_quantile_loss(actual, p10, p50, p90) -> float   # WQL, pinball over P10/P50/P90 / sum|a|
+def mase(actual, pred, history, season) -> float              # per series, scaled by seasonal naive
+# bom.py — the BOM is data (tables items + bom: output_code, input_code, ratio)
+def explode(demand: dict[item_code, qty|array], edges=None) -> dict[item_code, qty|array]  # back-propagation
 # prescribe/needs.py
 def material_needs(demand_forecast: pd.DataFrame) -> pd.DataFrame   # week, material_id, need_p50, need_p90
 # prescribe/procurement.py
@@ -105,14 +109,14 @@ POST /api/proposals/{id}/execute                                                
 
 GET /api/backtest
 { "targets": [{"target":"demand","decision_week":"2025-09-01",
-   "methods":[{"method":"seasonal_naive","wape":0,"bias":0,"coverage":0,"vars":[]}],
+   "methods":[{"method":"seasonal_naive","wape":0,"bias":0,"coverage":0,"wql":0,"mase":0,"vars":[]}],
    "series":[{"week":"...","actual":0,"seasonal_naive":0,"timestral_history_only":0,
               "timestral_vibe":0,"timestral_enriched":0,"p10":0,"p90":0}] }] }
 
 GET /api/experiments
 { "targets": [{"target":"demand",
    "frozen": {"vars":[],"rationale":"...","frozen_at":"...","langfuse_url":"..."} | null,
-   "experiments": [{"run_id":"...","ts":"...","fold":"...","vars":[],"wape":0,"note":"...","langfuse_url":"..."}],
+   "experiments": [{"run_id":"...","ts":"...","fold":"...","vars":[],"wape":0,"wql":0,"mase":0,"note":"...","langfuse_url":"..."}],
    "variables": [{"name":"...","description":"...","status":"kept|dropped|never_tried|discovered",
                   "delta_wape": 0, "note":"..."}] }] }
 

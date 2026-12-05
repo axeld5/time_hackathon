@@ -101,11 +101,13 @@ export function BacktestView() {
 
             <Card className="lg:col-span-3" title="Détail par méthode">
               <div className="-mx-4 overflow-x-auto sm:mx-0">
-                <table className="tabular w-full min-w-[520px] text-left text-sm">
+                <table className="tabular w-full min-w-[640px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
                       <th scope="col" className="px-4 py-2 font-medium sm:pl-0">Méthode</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">WAPE</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">WQL</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">MASE</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">Biais</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">Couverture P10–P90</th>
                       <th scope="col" className="px-3 py-2 font-medium">Variables</th>
@@ -121,6 +123,10 @@ export function BacktestView() {
                           </span>
                         </th>
                         <td className="px-3 py-2.5 text-right font-semibold">{fmtRatioPct(m.wape)}</td>
+                        <td className="px-3 py-2.5 text-right">{m.wql == null ? "—" : fmtRatioPct(m.wql)}</td>
+                        <td className="px-3 py-2.5 text-right">
+                          {m.mase == null ? "—" : m.mase.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
                         <td className="px-3 py-2.5 text-right">{fmtRatioPct(m.bias, true)}</td>
                         <td className="px-3 py-2.5 text-right">{m.method === "seasonal_naive" && !m.coverage ? "—" : fmtRatioPct(m.coverage)}</td>
                         <td className="px-3 py-2.5 text-xs text-muted">{m.vars.length ? m.vars.join(", ") : "historique seul"}</td>
@@ -130,7 +136,9 @@ export function BacktestView() {
                 </table>
               </div>
               <p className="mt-2 text-xs text-muted">
-                WAPE = Σ|réel − prévu| / Σ réel. Biais &gt; 0 : surprévision. Couverture : part des semaines où le réel tombe dans l&apos;intervalle
+                WAPE = Σ|réel − prévu| / Σ réel (médiane). WQL : perte par quantiles sur P10/P50/P90 rapportée à Σ réel — note
+                toute la distribution, base du plan d&apos;achat sur P90. MASE : erreur rapportée à celle du naïf saisonnier, série par
+                série (&lt; 1 = mieux que le naïf). Biais &gt; 0 : surprévision. Couverture : part des semaines où le réel tombe dans l&apos;intervalle
                 P10–P90 (cible 80 %).
               </p>
             </Card>

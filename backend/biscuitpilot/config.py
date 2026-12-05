@@ -55,6 +55,7 @@ def weeks(start: date, n: int) -> list[date]:
 HISTORY_START = date(2023, 1, 2)          # Monday
 HISTORY_END = date(2026, 11, 30)          # last week (Monday) with data
 HORIZON_WEEKS = 26
+SEASON_LENGTH = 52                        # periods per year (MASE seasonal-naive scale)
 
 LIVE_DECISION = date(2026, 12, 7)         # first forecast week of the live run
 HOLDOUT_DECISION = date(2025, 9, 1)       # frozen backtest: 26 weeks incl. Christmas 2025
