@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from biscuitpilot import config, publicdata, refdata
+from biscuitpilot import config, refdata
+from biscuitpilot.ingest import eurostat as publicdata
 from biscuitpilot.simulate import company
 
 
@@ -71,7 +72,7 @@ def test_company_demand_follows_the_index():
     assert need["hazelnuts"] == pytest.approx(d.iloc[-12:].mean() * 52, rel=1e-6)   # kg
 
 
-@pytest.mark.skipif(not (config.REAL_DATA_DIR / "observations_imports.csv").exists(), reason="no real_data CSVs")
+@pytest.mark.skipif(not (config.DATASETS_DIR / "observations_imports.csv").exists(), reason="no real_data CSVs")
 def test_offline_build_from_csv_snapshots():
     t = publicdata.build(offline=True)
     assert t["_comext_cutoff"] is not None

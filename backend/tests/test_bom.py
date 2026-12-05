@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from biscuitpilot import bom
+from biscuitpilot.prescribe import bom
 
 
 def edges(rows):

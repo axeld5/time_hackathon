@@ -22,7 +22,7 @@ the master data into the active database.
   supplier.
 
 Raw API answers are cached in backend/data/raw/ (gitignored). Without network the cache is used;
-without cache (or with --offline) the CSV snapshots in real_data/ are read (quantities only: prices
+without cache (or with --offline) the CSV snapshots in datasets/eurostat/ are read (quantities only: prices
 then fall back to the materials' synthetic reference price).
 """
 
@@ -40,7 +40,8 @@ import httpx
 import numpy as np
 import pandas as pd
 
-from . import bom, config, db, refdata
+from .. import config, db, refdata
+from ..prescribe import bom
 
 RAW_DIR = config.DATA_DIR / "raw"
 EUROSTAT = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/sts_inpr_m"
@@ -122,10 +123,10 @@ def production_indices(refresh: bool = False, offline: bool = False) -> pd.DataF
             return out.sort_values(["index_id", "period"]).reset_index(drop=True)
         except Exception as e:  # noqa: BLE001
             NOTES.append(f"Eurostat production API unavailable ({type(e).__name__}: {e}); CSV snapshot used")
-    csv = pd.read_csv(config.REAL_DATA_DIR / "observations_production.csv")
+    csv = pd.read_csv(config.DATASETS_DIR / "observations_production.csv")
     csv = csv[csv["series_id"].isin(wanted)]
     out = pd.DataFrame({"period": pd.to_datetime(csv["ts"]).dt.date, "index_id": csv["series_id"],
-                        "value": csv["value"].astype(float), "source": "eurostat:sts_inpr_m (real_data CSV)"})
+                        "value": csv["value"].astype(float), "source": "eurostat:sts_inpr_m (datasets/eurostat CSV)"})
     return out[out["period"] >= config.DATA_START].reset_index(drop=True)
 
 
@@ -199,7 +200,7 @@ def trade_flows(hs6_codes: list[str], refresh: bool = False, offline: bool = Fal
 
 
 def _trade_from_csv(hs6: str) -> pd.DataFrame:
-    csv = pd.read_csv(config.REAL_DATA_DIR / "observations_imports.csv")
+    csv = pd.read_csv(config.DATASETS_DIR / "observations_imports.csv")
     parts = csv["series_id"].str.split("/", expand=True)
     csv = csv[parts[1] == hs6]
     parts = parts[parts[1] == hs6]
@@ -448,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="bp load-eurostat", description="Load the real public data (Eurostat, FRED) "
                                 "and the master data")
     p.add_argument("--refresh", action="store_true", help="re-download instead of using the cache")
-    p.add_argument("--offline", action="store_true", help="read the CSV snapshots in real_data/ only")
+    p.add_argument("--offline", action="store_true", help="read the CSV snapshots in datasets/eurostat/ only")
     p.add_argument("--reset", action="store_true", help="drop and recreate the database (agent outputs too)")
     p.add_argument("--database", default=None, help="database name (default: BP_DATABASE)")
     a = p.parse_args(argv)

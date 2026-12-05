@@ -8,7 +8,8 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from biscuitpilot import approvals, config, db, refdata
+from biscuitpilot import config, db, refdata
+from biscuitpilot.prescribe import approvals
 from biscuitpilot.api import jobs
 from biscuitpilot.api.main import app
 

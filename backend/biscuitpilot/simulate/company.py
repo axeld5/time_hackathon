@@ -25,7 +25,8 @@ import zlib
 import numpy as np
 import pandas as pd
 
-from .. import bom, config, db, refdata
+from .. import config, db, refdata
+from ..prescribe import bom
 
 OWNED_TABLES = ["sales", "material_stock", "open_orders"]
 

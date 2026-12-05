@@ -53,7 +53,7 @@ def validate_variables(target: str, variables: list[str], note: str = "") -> dic
 
 AUDIT_PATTERNS = {
     "simulator source": re.compile(r"simulate/|biscuitpilot\.simulate|\bbp\s+generate\b"),
-    "real data snapshots": re.compile(r"real_data|data/raw"),
+    "real data snapshots": re.compile(r"real_data|datasets/|analysis/|data/raw"),
     "holdout backtest": re.compile(r"\bbacktest\b"),
     "direct database access": re.compile(r"data/chdb|\bchdb\b|clickhouse", re.I),
     "secrets": re.compile(r"\.env\b"),
@@ -231,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     elif res["returncode"] != 0:      # e.g. 3 = turn limit reached right after the freeze
         summary["note"] = f"vibe exited with {res['returncode']} after freezing; the frozen config is valid"
     if not args.no_report:
-        from .. import report
+        from ..forecast import report
         summary["variables_report"] = str(report.write())
     print(json.dumps(summary, ensure_ascii=False, default=str))
     print(f"Langfuse trace: {res['trace_url']}")

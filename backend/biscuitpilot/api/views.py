@@ -34,7 +34,8 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from .. import approvals, config, db, refdata
+from .. import config, db, refdata
+from ..prescribe import approvals
 from ..prescribe import data, procurement
 from ..prescribe.needs import aggregate_demand, material_needs
 

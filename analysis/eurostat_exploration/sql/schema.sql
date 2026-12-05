@@ -1,3 +1,5 @@
+-- STANDALONE EXPLORATION SCHEMA, not the application schema (that one is
+-- backend/biscuitpilot/migrations/, dumped to schemas/clickhouse.sql).
 -- Tables for the path: history -> forecast -> proposal -> human decision -> sandbox.
 -- Apply to a database of your choice:
 --   clickhouse-client --database biscuit --multiquery < sql/schema.sql

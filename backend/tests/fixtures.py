@@ -29,7 +29,8 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("BP_DATABASE", "bp_test_forecast")
 
-from biscuitpilot import config, db, publicdata, refdata  # noqa: E402
+from biscuitpilot import config, db, refdata  # noqa: E402
+from biscuitpilot.ingest import eurostat as publicdata  # noqa: E402
 from biscuitpilot.simulate import company  # noqa: E402
 
 START = config.HISTORY_START      # the whole model context

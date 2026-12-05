@@ -2,7 +2,8 @@
 
 import pandas as pd
 
-from biscuitpilot import config, report
+from biscuitpilot import config
+from biscuitpilot.forecast import report
 from biscuitpilot.tuner import cli
 
 

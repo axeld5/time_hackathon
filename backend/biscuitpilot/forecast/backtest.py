@@ -34,10 +34,9 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 
-from . import config, db, tracing
-from .forecast import features, metrics, runner
-from .forecast import folds
-from .forecast.folds import as_date
+from .. import config, db, tracing
+from . import features, folds, metrics, runner
+from .folds import as_date
 
 METHODS = ["seasonal_naive", "timestral_history_only", "timestral_vibe", "timestral_enriched"]
 

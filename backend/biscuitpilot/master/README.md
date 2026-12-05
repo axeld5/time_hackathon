@@ -16,7 +16,7 @@
 - `countries.csv`: ISO2 code, English name and approximate centroid of the origin countries (for the map
   and the synthetic lead time). A partner missing from this file is skipped by the loader (it says so).
 
-Material needs are computed by back-propagation through the tree (`biscuitpilot.bom.explode`), in tonnes of
+Material needs are computed by back-propagation through the tree (`biscuitpilot.prescribe.bom.explode`), in tonnes of
 finished product, then converted to each material's unit. These files seed the `items`, `bom` and
 `materials` tables; at run time the code reads the database.
 

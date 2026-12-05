@@ -23,9 +23,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import refdata
+from .. import refdata
 
-MASTER_DIR = Path(__file__).resolve().parent / "master"
+MASTER_DIR = Path(__file__).resolve().parents[1] / "master"
 EDGE_COLUMNS = ["output_code", "input_code", "ratio"]
 
 
@@ -51,7 +51,7 @@ def edges_from_csv() -> pd.DataFrame:
 
 def load_edges() -> pd.DataFrame:
     """BOM edges from the database (falls back to the CSV master data if the table is empty)."""
-    from . import db
+    from .. import db
 
     try:
         df = db.query_df("SELECT output_code, input_code, ratio FROM {db}.bom FINAL")

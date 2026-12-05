@@ -18,7 +18,8 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from .. import approvals, config, db, refdata
+from .. import config, db, refdata
+from ..prescribe import approvals
 from . import jobs, views
 
 

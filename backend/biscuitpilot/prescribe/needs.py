@@ -1,6 +1,6 @@
 """
 Material needs from the demand forecast, by back-propagating it through the bill-of-materials tree
-(`biscuitpilot.bom.explode`: finished good -> shell / filling -> purchased materials; ratios are mass
+(`biscuitpilot.prescribe.bom.explode`: finished good -> shell / filling -> purchased materials; ratios are mass
 fractions). The BOM is data (tables `items` / `bom`), never hard-coded here. Demand is in tonnes of
 finished product; needs are converted to each material's purchase unit (kg).
 
@@ -22,7 +22,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .. import bom, config, refdata
+from .. import config, refdata
+from . import bom
 
 
 def aggregate_demand(demand_forecast: pd.DataFrame) -> pd.DataFrame:

@@ -12,7 +12,8 @@ Two datasets, both monthly:
 - **Imports into France by country**, in tonnes, 191 flows, January 2010 to August 2026. One flow per
   ingredient of the recipe and per country, named `import/<HS6 code>/<country>`.
 
-Exact dataset ids, filters and codes are in [SOURCES.md](SOURCES.md).
+Exact dataset ids, filters and codes are in [SOURCES.md](../../datasets/eurostat/SOURCES.md). The two
+`observations_*.csv` files moved to `datasets/eurostat/`: `bp load-eurostat --offline` reads them.
 
 ## What the data shows
 
@@ -89,7 +90,7 @@ among them.
    oil, milk powder and cocoa powder, and none of those three. I did not touch `config.py`.
 
 One caution: this folder names the Turkish drop in plain words. If the discovery agent is meant to
-find that event by itself, keep `real_data/` out of what it can read.
+find that event by itself, keep `analysis/` and `datasets/` out of what it can read.
 
 ## Limits
 
@@ -146,5 +147,5 @@ not used.
 To redraw the charts from the CSV files:
 
 ```sh
-uv run --no-project --with matplotlib --with pandas python real_data/plot_data.py
+uv run --no-project --with matplotlib --with pandas python analysis/eurostat_exploration/plot_data.py
 ```

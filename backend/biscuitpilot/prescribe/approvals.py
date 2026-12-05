@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
-from . import db, refdata, tracing
+from .. import db, refdata, tracing
 
 STATUSES = ("approved", "rejected", "modified")
 

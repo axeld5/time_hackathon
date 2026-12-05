@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from biscuitpilot import bom, config, refdata
+from biscuitpilot import config, refdata
+from biscuitpilot.prescribe import bom
 from biscuitpilot.prescribe import procurement as P
 from biscuitpilot.prescribe.needs import aggregate_demand, material_needs
 

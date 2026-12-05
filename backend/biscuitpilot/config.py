@@ -8,7 +8,7 @@ of its first day (`datetime.date`), e.g. 2026-11-01 for November 2026.
 Data provenance
 - REAL (public): national production indices (Eurostat `sts_inpr_m`), French imports by product and
   origin country in tonnes and euros (Eurostat Comext `DS-045409`), commodity price indices (FRED), the
-  calendar. Loaded by `bp load-eurostat` (biscuitpilot/publicdata.py).
+  calendar. Loaded by `bp load-eurostat` (biscuitpilot/ingest/eurostat.py).
 - SYNTHETIC: the company's sales (anchored on the real French biscuit production index), stocks,
   open orders and supplier commercial terms (lead times, minimum orders). Built by `bp generate`
   (biscuitpilot/simulate/company.py).
@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
 DATA_DIR = BACKEND_DIR / "data"          # local cache (gitignored)
 AGENT_WORKSPACE = BACKEND_DIR / "agent_workspace"
-REAL_DATA_DIR = REPO_ROOT / "real_data"  # CSV snapshots of the public data (offline fallback)
+DATASETS_DIR = REPO_ROOT / "datasets" / "eurostat"  # CSV snapshots of the public data (offline fallback)
 
 
 def load_env() -> None:
