@@ -8,9 +8,12 @@ BP      := uv run --project backend bp
 IN_BACK := cd backend &&
 API_URL ?= http://127.0.0.1:8000
 ARGS    ?=
+# last commit of main that versioned the data files (real_data/*.csv); they stay in git history
+DATA_REF  ?= 195b38adead7f1f4840d1ca3b3feb482b9e6e3a9
+DATA_DIR  ?= analysis/eurostat_exploration
 
 .PHONY: help install lint format test check schema schema-check contract-frontend \
-        db-migrate db-status load pipeline push-cloud-dry push-cloud serve frontend-dev dev \
+        db-migrate db-status load pipeline push-cloud-dry push-cloud pull-cloud data-snapshot serve frontend-dev dev \
         docker-build up down clean
 
 help: ## List the targets
@@ -70,6 +73,16 @@ push-cloud-dry: ## Show what `make push-cloud` would write
 
 push-cloud: ## Publish the local database to ClickHouse Cloud (prod); approvals/POs are never touched
 	$(BP) db push $(ARGS)
+
+pull-cloud: ## Copy ClickHouse Cloud into the local database (dev setup: real data without the public APIs)
+	$(BP) db pull $(ARGS)
+
+data-snapshot: ## Restore the data CSVs removed from git (real_data/*.csv at DATA_REF) into DATA_DIR (ignored)
+	@git cat-file -e $(DATA_REF) 2>/dev/null || git fetch origin $(DATA_REF)
+	@mkdir -p $(DATA_DIR)
+	@for f in $$(git ls-tree --name-only $(DATA_REF) real_data/ | grep '\.csv$$'); do \
+		git show $(DATA_REF):$$f > $(DATA_DIR)/$$(basename $$f) && echo "restored $(DATA_DIR)/$$(basename $$f)"; \
+	done
 
 # ---------------------------------------------------------------- run
 serve: ## API on http://127.0.0.1:8000/api

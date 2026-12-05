@@ -18,3 +18,9 @@ out/
 .vercel/
 .DS_Store
 .claude/
+
+# data files are not versioned (ClickHouse is the source of truth); `make data-snapshot` restores the
+# exploration CSVs locally from git history
+real_data/
+datasets/
+analysis/**/*.csv
