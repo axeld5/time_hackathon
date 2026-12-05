@@ -181,7 +181,7 @@ const proposals: Proposal[] = [
   proposal(11, "hazelnuts", "hazelnuts__TR", "2026-12-01", 1.0, "replenish",
     "Replenishment from the usual origin (lowest price), despite a forecast fill rate of about 60%.", "rejected"),
   proposal(12, "honey", "honey__ES", "2026-12-01", 1.0, "supplier_switch",
-    "The H agent found a report of Ukrainian honey export disruption (Black Sea and Danube ports) announced on 18 Nov 2026. In the event scenario the Ukrainian flow's availability drops to ×0.70 until March, so the open January order may arrive short. One month of P90 need is ordered from the Spanish flow (about 9 days lead time) to cover the shortfall."),
+    "The H agent found a report of Ukrainian honey supply disruption (winter colony losses and hostilities; exports down 10-20% in 2026) announced on 15 Apr 2026. In the event scenario the Ukrainian flow's availability drops to ×0.70 for December, so the open order may arrive short. One month of P90 need is ordered from the Spanish flow (about 9 days lead time) to cover the shortfall."),
 ];
 
 const executed = new Map<string, string>();
