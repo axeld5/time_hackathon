@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from contextlib import asynccontextmanager
 from datetime import date
@@ -41,7 +42,8 @@ app = FastAPI(title="BiscuitPilot API", version=API_VERSION, lifespan=lifespan,
               description="Forecast, then prescribe. " + config.DISCLAIMER + " Nothing is ordered without approval.")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    # comma-separated UI origins (prod: the deployed frontend URL); *.vercel.app previews always allowed
+    allow_origins=[o.strip() for o in os.environ.get("BP_CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()],
     allow_origin_regex=r"https://.*\.vercel\.app",
     allow_methods=["*"],
     allow_headers=["*"],
@@ -210,6 +212,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--host", default="127.0.0.1")
     a = ap.parse_args(argv)
     import uvicorn
+
+    if db.STORAGE == "cloud":                 # fail fast: a prod API without its database is useless
+        try:
+            db.migrate()
+        except Exception as e:  # noqa: BLE001
+            print(f"cannot reach ClickHouse Cloud ({type(e).__name__}: {e})", file=sys.stderr)
+            return 2
 
     print(f"BiscuitPilot API on http://{a.host}:{a.port}/api  (database {config.DATABASE}, storage {db.STORAGE})")
     uvicorn.run(app, host=a.host, port=a.port, log_level="info")

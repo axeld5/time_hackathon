@@ -1,0 +1,32 @@
+# Backend + frontend. `make up` (reads .env). The backend reads ClickHouse Cloud by default: publish the
+# local data first with `make push-cloud`. DOCKER_BP_STORAGE=local uses an (empty) chDB volume instead.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    env_file: .env
+    environment:
+      BP_STORAGE: ${DOCKER_BP_STORAGE:-cloud}
+      BP_CORS_ORIGINS: ${PUBLIC_UI_URL:-http://localhost:3000}
+    ports:
+      - "8000:8000"
+    volumes:
+      - chdb:/app/backend/data
+      - hf-cache:/app/.cache/huggingface
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  chdb:
+  hf-cache:
