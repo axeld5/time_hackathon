@@ -22,6 +22,30 @@ from datetime import datetime, timezone
 
 from .. import config, tracing
 
+
+def validate_variables(target: str, variables: list[str], note: str = "") -> dict:
+    """Evaluate a variable set on the validation folds, for the dashboard's « Réintégrer » button.
+
+    Runs `bp experiment` in a SUBPROCESS (the API wraps this call in `jobs.db_released()` so the
+    subprocess can open the chDB directory). Returns {wape, baseline_wape, per_fold, trace_id}.
+    """
+    import subprocess
+    import sys
+
+    cmd = [sys.executable, "-m", "biscuitpilot.cli", "experiment", "--target", target,
+           "--vars", ",".join(variables), "--note", note or "réintégration manuelle depuis le tableau de bord"]
+    env = {**os.environ, "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1", "BP_DATABASE": config.DATABASE}
+    p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1800)
+    lines = [ln for ln in p.stdout.splitlines() if ln.strip().startswith("{")]
+    if p.returncode != 0 or not lines:
+        raise RuntimeError(f"bp experiment a échoué (code {p.returncode}) : {(p.stderr or p.stdout)[-400:]}")
+    res = json.loads(lines[-1])
+    if "error" in res:
+        raise RuntimeError(f"bp experiment : {res['error']}")
+    return {"wape": res.get("mean_wape"), "baseline_wape": res.get("baseline_wape_history_only"),
+            "per_fold": res.get("per_fold"), "trace_id": res.get("langfuse_trace_id", "")}
+
+
 AUDIT_PATTERNS = {
     "simulator source": re.compile(r"simulate/|biscuitpilot\.simulate|\bbp\s+generate\b"),
     "ground truth": re.compile(r"_truth"),
