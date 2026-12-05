@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+backend/data/
+*.db
+node_modules/
+.next/
+out/
+.vercel/
+.DS_Store
+.claude/
