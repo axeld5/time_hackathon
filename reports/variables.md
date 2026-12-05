@@ -1,6 +1,6 @@
 # Forecast covariates: variables studied and retained
 
-Generated 2026-12-05 14:19 UTC by `bp variables-report` from database `biscuitpilot`. Regenerated at the end of every `bp tune` and `bp backtest`.
+Generated 2026-12-05 14:44 UTC by `bp variables-report` from database `biscuitpilot`. Regenerated at the end of every `bp tune` and `bp backtest`.
 
 **Evaluation.** Variables are selected by the tuner on validation folds only (2024-09, 2025-03, 2025-09). The tuner never scores on the 2026-03 window (enforced in code). The final backtest uses frozen configurations and is run once.
 
@@ -17,7 +17,7 @@ Generated 2026-12-05 14:19 UTC by `bp variables-report` from database `biscuitpi
 
 | window | kind | runs |
 |---|---|---:|
-| 2026-03..2026-08 | final holdout | 2 |
+| 2026-03..2026-08 | final holdout | 3 |
 
 ### Current context: history from 2015-01
 
@@ -33,7 +33,7 @@ Generated 2026-12-05 14:19 UTC by `bp variables-report` from database `biscuitpi
 
 > KEPT: working_days_fr (French working days per month, known in advance) and de_biscuit_index (German rusks-and-biscuits production index, past) — together mean_wape 0.0579 vs 0.0653 history-only baseline (delta -0.0074), improving every fold (0.0486/0.0521/0.0730 vs 0.0581/0.0584/0.0794); adding weekdays on top worsens to 0.0610, so the pair is the minimal set. DROPPED: weekdays (redundant with working_days_fr, hurts when added: 0.0610); fr_bakery_index (alone 0.0661 worse than baseline; in combos adds nothing: dropping it from the 5-var set improved to 0.0599); fr_food_index (combo 0.0608-0.0630, no gain over core); fr_chocolate_index+imp_180310_es (0.0630, fold 2025-03 worse than baseline); prod_es_c107 (best use 0.0607 with calendar; gain over core only 0.0011 < 0.003 threshold); prod_es_c1072+prod_it_c1072 (0.0612); prod_it_c1072 added to core (0.0601, gain 0.0021 < 0.003); imp_283630_pl+imp_170199_all (0.0668 worse); imp_151190_be+imp_110100_pt (0.0657 worse); fred_exuseu screening score ~0.03, negligible. Final wape 0.0579 vs baseline 0.0653, gain -0.0074 (-11.3%); mean_wql 0.0391 vs 0.0427 and mean_mase 0.818 vs 0.924 also improve, so all metrics agree.
 
-#### Variables studied (16)
+#### Variables studied (14)
 
 Δ alone = the variable as the only covariate, on the tuning criterion `wape` (all three metrics in variables.csv).
 
@@ -53,19 +53,17 @@ Generated 2026-12-05 14:19 UTC by `bp variables-report` from database `biscuitpi
 | `imp_151190_be` | dropped | past |  |  | +0.0004 | +0.0005 | +0.005 | 1 | French imports of Palm oil and its fractions, whether or not refined (excl. chemicall... (HS6 151190) from Belgium (incl. Luxembourg 'LU' -> 1998), t (Comext) |
 | `imp_170199_all` | dropped | past |  |  | +0.0015 | +0.0009 | +0.020 | 1 | French imports of Cane or beet sugar and chemically pure sucrose, in solid form (excl... (HS6 170199) from all origin countries, t (Comext) |
 | `imp_283630_pl` | dropped | past |  |  | +0.0015 | +0.0009 | +0.020 | 1 | French imports of Sodium hydrogencarbonate "sodium bicarbonate" (HS6 283630) from Poland, t (Comext) |
-| `european_energy_crisis_2022` | discovered | known |  |  |  |  |  | 0 | The Russia-Ukraine war triggered a severe energy crisis in Europe, with natural gas prices spiking five-fold and European benchmark prices reaching €340/MWh in August 2022, dramatically increasing production and logistics costs for all European manufacturers. (external signal, 1 occurrence(s), scope=all, announced from 2022-02-24, source: h-agent) |
-| `russia_ukraine_war` | discovered | known |  |  |  |  |  | 0 | Russia's full-scale invasion of Ukraine on 24 February 2022 disrupted global grain and vegetable oil supplies, blocked Black Sea ports used by Ukraine, and triggered a European energy crisis with natural gas prices spiking five-fold, affecting wheat, sugar, palm oil, and all production costs. (external signal, 1 occurrence(s), scope=all, announced from 2022-02-24, source: h-agent) |
 
 #### Backtest (final holdout, never scored while tuning)
 
-**Decision 2026-03** (window 2026-03..2026-08, final holdout). 2 backtest run(s) in this context, 2 distinct frozen config(s); latest run 2026-12-05 14:19 UTC, [Langfuse](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/4699c3f53e62b60511fe4e059eb9885e).
+**Decision 2026-03** (window 2026-03..2026-08, final holdout). 3 backtest run(s) in this context, 2 distinct frozen config(s); latest run 2026-12-05 14:43 UTC, [Langfuse](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/b08ff669e64eac8874bb30ee6b88ede5).
 
 | method | WAPE | WQL | MASE | bias | coverage P10-P90 | variables |
 |---|---:|---:|---:|---:|---:|---|
 | seasonal_naive | 0.028 | 0.028 | 0.430 | -0.028 | 0.00 | - |
 | timestral_history_only | 0.054 | 0.031 | 0.839 | -0.025 | 0.83 | - |
 | timestral_vibe | 0.063 | 0.033 | 0.981 | -0.016 | 1.00 | working_days_fr, de_biscuit_index |
-| timestral_enriched | 0.062 | 0.033 | 0.956 | -0.013 | 1.00 | working_days_fr, de_biscuit_index, european_energy_crisis_2022, russia_ukraine_war |
+| timestral_enriched | 0.063 | 0.033 | 0.981 | -0.016 | 1.00 | working_days_fr, de_biscuit_index |
 
 
 #### Frozen configs of this context (validation folds; the latest is the current one)
@@ -120,7 +118,7 @@ Catalogue series tested by the tuner: 8 (0 retained).
 
 | window | kind | runs |
 |---|---|---:|
-| 2026-03..2026-08 | final holdout | 2 |
+| 2026-03..2026-08 | final holdout | 3 |
 
 ### Current context: history from 2015-01
 
@@ -128,7 +126,7 @@ Catalogue series tested by the tuner: 8 (0 retained).
 - **Tuning criterion**: `wape` (mean over the validation folds 2024-09, 2025-03, 2025-09), min gain 0.003
 - **Frozen on**: 2026-12-05 13:21 UTC
 - **Models**: tuner agent Mistral Vibe with `mistral-large-4-0`; forecasts while tuning `mistralai/Timestral-28M`, backtests `mistralai/Timestral-209M`
-- **Experiments**: 58 complete runs on the validation folds
+- **Experiments**: 66 complete runs on the validation folds
 - **History-only baseline (validation)**: WAPE 0.2104, WQL 0.1414, MASE 0.975
 - **Langfuse**: [frozen config](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/836cdb45a5063a43541748c3a4c1178e) · [tuner run (Vibe)](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6a668a99a8805f8f89921598102ac902)
 
@@ -142,11 +140,16 @@ Catalogue series tested by the tuner: 8 (0 retained).
 
 | variable | status | kind | per series | Δ alone (wape) | best Δ WAPE | best Δ WQL | best Δ MASE | experiments | description |
 |---|---|---|---|---:|---:|---:|---:|---:|---|
-| `cocoa_price` | retained | past |  | -0.0011 | -0.0043 | -0.0020 | -0.036 | 29 | Global cocoa price, USD/t (FRED PCOCOUSDM) |
-| `hs6_total_imports` | retained | past | yes | +0.0023 | -0.0043 | -0.0020 | -0.036 | 27 | Per flow: total French imports of the flow's product (HS6 code) from all origin countries, tonnes (market size and substitution between origins; Comext) |
-| `uv_040210_all@milk_powder` | retained | past | yes |  | -0.0043 | -0.0020 | -0.036 | 12 | Unit value of French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, EUR/kg (Comext) [only for the milk_powder series] |
-| `uv_151110_all@palm_oil` | retained | past | yes | -0.0012 | -0.0043 | -0.0020 | -0.036 | 15 | Unit value of French imports of Crude palm oil (HS6 151110) from all origin countries, EUR/kg (Comext) [only for the palm_oil series] |
-| `uv_180500_all@fat_reduced_cocoa` | retained | past | yes |  | -0.0043 | -0.0020 | -0.036 | 12 | Unit value of French imports of Cocoa powder, not containing added sugar or other sweetening matter (HS6 180500) from all origin countries, EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
+| `cocoa_price` | retained | past |  | -0.0011 | -0.0045 | -0.0027 | -0.036 | 37 | Global cocoa price, USD/t (FRED PCOCOUSDM) |
+| `hs6_total_imports` | retained | past | yes | +0.0023 | -0.0045 | -0.0027 | -0.036 | 34 | Per flow: total French imports of the flow's product (HS6 code) from all origin countries, tonnes (market size and substitution between origins; Comext) |
+| `uv_040210_all@milk_powder` | retained | past | yes |  | -0.0045 | -0.0027 | -0.036 | 19 | Unit value of French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, EUR/kg (Comext) [only for the milk_powder series] |
+| `uv_151110_all@palm_oil` | retained | past | yes | -0.0012 | -0.0045 | -0.0027 | -0.036 | 22 | Unit value of French imports of Crude palm oil (HS6 151110) from all origin countries, EUR/kg (Comext) [only for the palm_oil series] |
+| `uv_180500_all@fat_reduced_cocoa` | retained | past | yes |  | -0.0045 | -0.0027 | -0.036 | 19 | Unit value of French imports of Cocoa powder, not containing added sugar or other sweetening matter (HS6 180500) from all origin countries, EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
+| `cocoa_price_record_surge` | dropped | known |  |  | -0.0045 | -0.0027 | -0.034 | 2 | Cocoa prices surged to a record $10.75/kg in January 2025, the largest increase in over six decades, driven by poor weather in West Africa and Cacao swollen shoot virus, raising costs for European fat-reduced cocoa powder producers. (external signal, 1 occurrence(s), scope=fat_reduced_cocoa, announced from 2025-02-06, source: h-agent) |
+| `eu_wheat_production_decline_2024` | dropped | known |  |  | -0.0045 | -0.0027 | -0.033 | 3 | Copa-Cogeca forecast a 4.7% drop in EU cereals production for 2024, with wheat down 6.3%, due to adverse weather affecting the harvest. (external signal, 1 occurrence(s), scope=wheat_flour, announced from 2024-07-13, source: h-agent) |
+| `france_honey_production_plummet_2024` | dropped | known |  |  | -0.0045 | -0.0027 | -0.033 | 2 | France's 2024 honey production fell 20–80% depending on region; the spring harvest fell by as much as 80% in some parts due to cold temperatures and relentless rain that prevented foraging. (external signal, 1 occurrence(s), scope=honey, announced from 2024-09-09, source: h-agent) |
+| `palm_oil_supply_constraints_2025` | dropped | known |  |  | -0.0045 | -0.0027 | -0.033 | 2 | MARC Ratings forecast crude palm oil prices to rise to RM4,600/tonne in 2025 due to supply-side challenges including weather disruptions in Malaysia and reduced exports from Indonesia, affecting palm oil and palm kernel oil costs for European manufacturers. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2024-12-20, source: h-agent) |
+| `turkey_april_frost_hazelnut_crop_damage` | dropped | known |  |  | -0.0045 | -0.0027 | -0.033 | 2 | Severe frost in April 2025 devastated Turkey's hazelnut crops across 36 provinces, driving wholesale prices up 34% and disrupting global confectionery supply chains. (external signal, 1 occurrence(s), scope=hazelnuts, announced from 2025-08-10, source: h-agent) |
 | `ext_gistemp_v4_global_mean_surface_temperatu` | dropped | past |  |  | -0.0043 | -0.0020 | -0.034 | 1 | GISTEMP v4 - Global Mean Surface Temperature Anomaly (Land-Ocean Temperature Index) (NASA Goddard Institute for Space Studies (GISS)); Degrees Celsius (°C) — deviations fro...; monthly; fetched by the web agent from data.giss.nasa.gov |
 | `uv_170199_all@sugar` | dropped | past | yes |  | -0.0042 | -0.0019 | -0.036 | 2 | Unit value of French imports of Cane or beet sugar and chemically pure sucrose, in solid form (excl... (HS6 170199) from all origin countries, EUR/kg (Comext) [only for the sugar series] |
 | `ext_producer_price_index_by_commodity_proces@cane_sugar` | dropped | past | yes |  | -0.0040 | -0.0018 | -0.034 | 1 | Producer Price Index by Commodity: Processed Foods and Feeds: Raw Cane Sugar and Sugar... (U.S. Bureau of Labor Statistics (via FRED, Fede...); Index 1982=100, Not Seasonally Adjusted; monthly; fetched by the web agent from fred.stlouisfed.org [only for the cane_sugar series] |
@@ -167,27 +170,22 @@ Catalogue series tested by the tuner: 8 (0 retained).
 | `fr_grain_mill_index` | dropped | past |  | +0.0036 | +0.0021 | +0.0006 | -0.010 | 3 | Eurostat production index, France, grain mill and starch products (C106) |
 | `fred_pngaseuusdm` | dropped | past |  |  | +0.0022 | +0.0005 | -0.009 | 1 | Natural gas price, Europe, USD/MMBtu (FRED PNGASEUUSDM) |
 | `cocoa_price_shock_2024_25` | discovered | known |  |  |  |  |  | 0 | Cocoa futures surged to record levels above US$10,000–12,000/tonne in 2024–25 due to poor West African harvests, crop diseases (black pod, swollen shoot) and El Niño; manufacturers (Hershey, Mondelez, Barry Callebaut) cut cocoa content and reformulated products, with prices remaining historically elevated through 2026. (external signal, 1 occurrence(s), scope=fat_reduced_cocoa, announced from 2026-06-01, source: h-agent) |
-| `eu_breakfast_directive_honey_labeling` | discovered | known |  |  |  |  |  | 0 | EU Breakfast Directive (Directive 2024/1438) entered into force 14 June 2026, requiring honey blends to list each country of origin and exact percentage on labels, increasing compliance complexity for importers sourcing honey from multiple origins including Ukraine, Belgium, Germany and Spain. (external signal, 1 occurrence(s), scope=honey, announced from 2026-06-14, source: h-agent) |
-| `european_drought_2022` | discovered | known |  |  |  |  |  | 0 | Unprecedented drought across Europe in spring and summer 2022 significantly reduced crop yields for wheat and other cereals, with France, Italy, Spain, and Germany all affected, threatening wheat flour supply. (external signal, 1 occurrence(s), scope=wheat_flour, announced from 2022-05-11, source: h-agent) |
-| `european_energy_crisis_2022` | discovered | known |  |  |  |  |  | 0 | The Russia-Ukraine war triggered a severe energy crisis in Europe, with natural gas prices spiking five-fold and European benchmark prices reaching €340/MWh in August 2022, dramatically increasing production and logistics costs for all European manufacturers. (external signal, 1 occurrence(s), scope=all, announced from 2022-02-24, source: h-agent) |
 | `georgian_hazelnut_crop_damage` | discovered | known |  |  |  |  |  | 0 | Heavy August rainfall and brown marmorated stink bug damage cut Georgia's 2026 hazelnut crop by ~18–20% (below 40,000 t vs 49,300 t in 2025); kernel exports forecast at 10,000–12,000 t vs 18,500 t last season, tightening premium Georgian-origin supply for EU confectionery buyers. (external signal, 1 occurrence(s), scope=hazelnuts, announced from 2026-10-29, source: h-agent) |
 | `indonesia_palm_oil_b50_biodiesel_2027_supply_tightness` | discovered | known |  |  |  |  |  | 0 | Indonesia's B50 biodiesel mandate (from July 2026) is absorbing domestic palm oil supply, while El Niño-related yield losses are projected to cut 2027 production by 4–5 million tonnes (8.7% drop), tightening global palm oil availability from 2027. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2026-10-06, source: h-agent) |
-| `indonesia_palm_oil_export_ban` | discovered | known |  |  |  |  |  | 0 | Indonesia, the world's largest palm oil producer supplying about one-third of global supply, banned palm oil and palm kernel oil exports from 28 April to 22 May 2022, causing global vegetable oil prices to surge by over 200%. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2022-04-22, source: h-agent) |
 | `palm_oil_el_nino_2027` | discovered | known |  |  |  |  |  | 0 | El Niño-driven prolonged dry weather is projected to cut Indonesia and Malaysia palm oil production by ~3% in 2027; Indonesia's mandatory B50 biodiesel mandate (effective July 2026) further tightens available supply for food-grade palm oil imports into the EU. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2026-09-28, source: h-agent) |
-| `russia_ukraine_war` | discovered | known |  |  |  |  |  | 0 | Russia's full-scale invasion of Ukraine on 24 February 2022 disrupted global grain and vegetable oil supplies, blocked Black Sea ports used by Ukraine, and triggered a European energy crisis with natural gas prices spiking five-fold, affecting wheat, sugar, palm oil, and all production costs. (external signal, 1 occurrence(s), scope=all, announced from 2022-02-24, source: h-agent) |
 | `ukrainian_honey_shortage` | discovered | known |  |  |  |  |  | 0 | Ukraine faces a honey shortage due to spring frosts, war-related apiary losses, and the harsh winter of 2025–26, with exports expected to drop 10–20% in 2026 and procurement prices nearly doubling from 65–70 to 130 UAH/kg. (external signal, 1 occurrence(s), scope=honey, announced from 2026-04-18, source: h-agent) |
 | `ukrainian_honey_supply_disruption` | discovered | known |  |  |  |  |  | 0 | Harsh winter wiped out ~50% of bee colonies and ongoing hostilities disrupted acacia honey harvests; rising fuel costs and Middle East shipping disruptions (Strait of Hormuz) pushed Ukrainian honey export prices from €1.90/kg to nearly €3.20/kg, with exports down 10–20% in 2026. (external signal, 1 occurrence(s), scope=honey, announced from 2026-04-15, source: h-agent) |
 
 #### Backtest (final holdout, never scored while tuning)
 
-**Decision 2026-03** (window 2026-03..2026-08, final holdout). 2 backtest run(s) in this context, 2 distinct frozen config(s); latest run 2026-12-05 14:19 UTC, [Langfuse](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/4699c3f53e62b60511fe4e059eb9885e).
+**Decision 2026-03** (window 2026-03..2026-08, final holdout). 3 backtest run(s) in this context, 2 distinct frozen config(s); latest run 2026-12-05 14:43 UTC, [Langfuse](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/b08ff669e64eac8874bb30ee6b88ede5).
 
 | method | WAPE | WQL | MASE | bias | coverage P10-P90 | variables |
 |---|---:|---:|---:|---:|---:|---|
 | seasonal_naive | 0.324 | 0.324 | 1.259 | -0.101 | 0.00 | - |
 | timestral_history_only | 0.218 | 0.142 | 0.943 | -0.049 | 0.79 | - |
 | timestral_vibe | 0.216 | 0.140 | 0.941 | -0.058 | 0.80 | cocoa_price, hs6_total_imports, uv_151110_all@palm_oil, uv_180500_all@fat_reduced_cocoa, uv_040210_all@milk_powder |
-| timestral_enriched | 0.217 | 0.140 | 0.955 | -0.060 | 0.81 | cocoa_price, hs6_total_imports, uv_151110_all@palm_oil, uv_180500_all@fat_reduced_cocoa, uv_040210_all@milk_powder, european_drought_2022, european_energy_crisis_2022, indonesia_palm_oil_export_ban, russia_ukraine_war |
+| timestral_enriched | 0.216 | 0.142 | 0.953 | -0.087 | 0.82 | cocoa_price, hs6_total_imports, uv_151110_all@palm_oil, uv_180500_all@fat_reduced_cocoa, uv_040210_all@milk_powder, cocoa_price_record_surge, eu_wheat_production_decline_2024, france_honey_production_plummet_2024, palm_oil_supply_constraints_2025, turkey_april_frost_hazelnut_crop_damage |
 
 
 #### Frozen configs of this context (validation folds; the latest is the current one)
@@ -265,7 +263,7 @@ Catalogue series tested by the tuner: 14 (3 retained).
 
 | window | kind | runs |
 |---|---|---:|
-| 2026-03..2026-08 | final holdout | 2 |
+| 2026-03..2026-08 | final holdout | 3 |
 
 ### Current context: history from 2015-01
 
@@ -273,7 +271,7 @@ Catalogue series tested by the tuner: 14 (3 retained).
 - **Tuning criterion**: `mase` (mean over the validation folds 2024-09, 2025-03, 2025-09), min gain 0.01
 - **Frozen on**: 2026-12-05 13:25 UTC
 - **Models**: tuner agent Mistral Vibe with `mistral-large-4-0`; forecasts while tuning `mistralai/Timestral-28M`, backtests `mistralai/Timestral-209M`
-- **Experiments**: 47 complete runs on the validation folds
+- **Experiments**: 54 complete runs on the validation folds
 - **History-only baseline (validation)**: WAPE 0.2773, WQL 0.1801, MASE 1.061
 - **Langfuse**: [frozen config](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/4e89ea2ab9449fd99ccfeed36667bc69) · [tuner run (Vibe)](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6c83db3ef2af32429043e0ba88f750e7)
 
@@ -281,7 +279,7 @@ Catalogue series tested by the tuner: 14 (3 retained).
 
 > kept: none. No tested covariate lowered mean validation mase by >=0.01 vs the history-only baseline (1.061) with the gain holding on every fold; final mase 1.061 = baseline, gain 0.000 (wape 0.2773, wql 0.1801 unchanged). dropped (all tested, delta mase vs baseline): base vars from earlier runs - weekdays +0.001, working_days_fr +0.002, hs6_total_imports 0.000, own_unit_price +0.004, matched_sector_fr +0.005, matched_sector_origin +0.006, fr_oils_fats_index +0.005, fr_dairy_index +0.014, fr_grain_mill_index +0.003, best 5-var base combo (weekdays,working_days_fr,hs6_total_imports,own_unit_price,matched_sector_fr) -0.003 only, within noise and below the 0.01 threshold; catalogue commodity prices - fred_pcocousdm+fred_psugaisausdm+fred_psoybusdm+fred_pmaizmtusdm+fred_ppoilusdm+fred_pwheamtusdm +0.003, fred_pfoodindexm +0.004, fred_exuseu +0.002, fred_ppoilusdm@palm_oil+fred_ppoilusdm@palm_kernel_oil 0.000; unit-value candidates - uv_151190_se+uv_040510_dk+uv_040210_all 0.000, uv_151110_all+uv_040510_all+uv_110811_all +0.001, uv_170114_it@cane_sugar+uv_170114_it@sugar +0.001; substitution import flows imp_151110_nl@fat_reduced_cocoa+imp_250100_se@salt+imp_250100_in@hazelnuts 0.000; downstream food production prod_fr_c10+prod_de_c10+prod_it_c10+prod_es_c10 +0.002; top per-material screening hits fred_psugaisausdm@malted_barley_flour+fred_pmaizmtusdm@milk_powder+uv_180310_all@wheat_starch+uv_110811_nl@skimmed_milk_powder +0.004; discovered event signals russia_ukraine_war+european_drought_2022+european_energy_crisis_2022+indonesia_palm_oil_export_ban +0.009, and added to the best base set +0.002. Screening scores (0.15-0.37 over 744 candidates) were not predictive of validation gains - consistent with chance. History-only is the frozen choice for volume.
 
-#### Variables studied (51)
+#### Variables studied (55)
 
 Δ alone = the variable as the only covariate, on the tuning criterion `mase` (all three metrics in variables.csv).
 
@@ -299,9 +297,11 @@ Catalogue series tested by the tuner: 14 (3 retained).
 | `imp_151110_nl@fat_reduced_cocoa` | dropped | past | yes |  | -0.0014 | -0.0013 | +0.000 | 1 | French imports of Crude palm oil (HS6 151110) from Netherlands, t (Comext) [only for the fat_reduced_cocoa series] |
 | `imp_250100_in@hazelnuts` | dropped | past | yes |  | -0.0014 | -0.0013 | +0.000 | 1 | French imports of Salts, incl. table salt and denatured salt, and pure sodium chlorid... (HS6 250100) from India, t (Comext) [only for the hazelnuts series] |
 | `imp_250100_se@salt` | dropped | past | yes |  | -0.0014 | -0.0013 | +0.000 | 1 | French imports of Salts, incl. table salt and denatured salt, and pure sodium chlorid... (HS6 250100) from Sweden, t (Comext) [only for the salt series] |
+| `turkey_april_frost_hazelnut_crop_damage` | dropped | known |  | +0.000 | -0.0015 | +0.0000 | +0.000 | 2 | Severe frost in April 2025 devastated Turkey's hazelnut crops across 36 provinces, driving wholesale prices up 34% and disrupting global confectionery supply chains. (external signal, 1 occurrence(s), scope=hazelnuts, announced from 2025-08-10, source: h-agent) |
 | `uv_040210_all` | dropped | past |  |  | +0.0005 | -0.0006 | +0.000 | 1 | Unit value of French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, EUR/kg (Comext) |
 | `uv_040510_dk` | dropped | past |  |  | +0.0005 | -0.0006 | +0.000 | 1 | Unit value of French imports of Butter (excl. dehydrated butter and ghee) (HS6 040510) from Denmark, EUR/kg (Comext) |
 | `uv_151190_se` | dropped | past |  |  | +0.0005 | -0.0006 | +0.000 | 1 | Unit value of French imports of Palm oil and its fractions, whether or not refined (excl. chemicall... (HS6 151190) from Sweden, EUR/kg (Comext) |
+| `eu_wheat_production_decline_2024` | dropped | known |  | +0.001 | -0.0015 | -0.0002 | +0.001 | 2 | Copa-Cogeca forecast a 4.7% drop in EU cereals production for 2024, with wheat down 6.3%, due to adverse weather affecting the harvest. (external signal, 1 occurrence(s), scope=wheat_flour, announced from 2024-07-13, source: h-agent) |
 | `fr_dairy_index` | dropped | past |  | +0.014 | -0.0019 | -0.0036 | +0.001 | 3 | Eurostat production index, France, dairy products (C105) |
 | `fr_oils_fats_index` | dropped | past |  | +0.005 | -0.0019 | -0.0036 | +0.001 | 3 | Eurostat production index, France, vegetable and animal oils and fats (C104) |
 | `uv_040510_all` | dropped | past |  |  | -0.0011 | -0.0010 | +0.001 | 1 | Unit value of French imports of Butter (excl. dehydrated butter and ghee) (HS6 040510) from all origin countries, EUR/kg (Comext) |
@@ -309,21 +309,24 @@ Catalogue series tested by the tuner: 14 (3 retained).
 | `uv_151110_all` | dropped | past |  |  | -0.0011 | -0.0010 | +0.001 | 1 | Unit value of French imports of Crude palm oil (HS6 151110) from all origin countries, EUR/kg (Comext) |
 | `uv_170114_it@cane_sugar` | dropped | past | yes |  | -0.0005 | -0.0004 | +0.001 | 1 | Unit value of French imports of Raw cane sugar, in solid form, not containing added flavouring or c... (HS6 170114) from Italy (incl. San Marino 'SM' -> 1993), EUR/kg (Comext) [only for the cane_sugar series] |
 | `uv_170114_it@sugar` | dropped | past | yes |  | -0.0005 | -0.0004 | +0.001 | 1 | Unit value of French imports of Raw cane sugar, in solid form, not containing added flavouring or c... (HS6 170114) from Italy (incl. San Marino 'SM' -> 1993), EUR/kg (Comext) [only for the sugar series] |
-| `european_drought_2022` | dropped | known |  |  | -0.0052 | -0.0038 | +0.002 | 2 | Unprecedented drought across Europe in spring and summer 2022 significantly reduced crop yields for wheat and other cereals, with France, Italy, Spain, and Germany all affected, threatening wheat flour supply. (external signal, 1 occurrence(s), scope=wheat_flour, announced from 2022-05-11, source: h-agent) |
-| `european_energy_crisis_2022` | dropped | known |  |  | -0.0052 | -0.0038 | +0.002 | 2 | The Russia-Ukraine war triggered a severe energy crisis in Europe, with natural gas prices spiking five-fold and European benchmark prices reaching €340/MWh in August 2022, dramatically increasing production and logistics costs for all European manufacturers. (external signal, 1 occurrence(s), scope=all, announced from 2022-02-24, source: h-agent) |
+| `european_drought_2022` | dropped |  |  |  | -0.0052 | -0.0038 | +0.002 | 2 | (no longer in the registry) |
+| `european_energy_crisis_2022` | dropped |  |  |  | -0.0052 | -0.0038 | +0.002 | 2 | (no longer in the registry) |
 | `fred_exuseu` | dropped | past |  | +0.002 | +0.0005 | +0.0010 | +0.002 | 1 | Exchange rate, US dollars per euro (FRED EXUSEU) |
-| `indonesia_palm_oil_export_ban` | dropped | known |  |  | -0.0052 | -0.0038 | +0.002 | 2 | Indonesia, the world's largest palm oil producer supplying about one-third of global supply, banned palm oil and palm kernel oil exports from 28 April to 22 May 2022, causing global vegetable oil prices to surge by over 200%. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2022-04-22, source: h-agent) |
+| `indonesia_palm_oil_export_ban` | dropped |  |  |  | -0.0052 | -0.0038 | +0.002 | 2 | (no longer in the registry) |
+| `palm_oil_supply_constraints_2025` | dropped | known |  | +0.002 | -0.0015 | +0.0001 | +0.002 | 2 | MARC Ratings forecast crude palm oil prices to rise to RM4,600/tonne in 2025 due to supply-side challenges including weather disruptions in Malaysia and reduced exports from Indonesia, affecting palm oil and palm kernel oil costs for European manufacturers. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2024-12-20, source: h-agent) |
 | `prod_de_c10` | dropped | past |  |  | -0.0007 | -0.0029 | +0.002 | 1 | Eurostat production index, Germany (incl. German Democratic Republic 'DD' from 1991), Manufacture of food products (C10); 2021 = 100 |
 | `prod_es_c10` | dropped | past |  |  | -0.0007 | -0.0029 | +0.002 | 1 | Eurostat production index, Spain (incl. Canary Islands 'XB' from 1997), Manufacture of food products (C10); 2021 = 100 |
 | `prod_fr_c10` | dropped | past |  |  | -0.0007 | -0.0029 | +0.002 | 1 | Eurostat production index, France (incl. Saint Barthélemy 'BL' -> 2012; incl. French Guiana 'GF', Guadeloupe 'GP', Martinique 'MQ', Réunion 'RE' from 1997; incl. Mayotte 'YT' from 2014), Manufacture of food products (C10); 2021 = 100 |
 | `prod_it_c10` | dropped | past |  |  | -0.0007 | -0.0029 | +0.002 | 1 | Eurostat production index, Italy (incl. San Marino 'SM' -> 1993), Manufacture of food products (C10); 2021 = 100 |
-| `russia_ukraine_war` | dropped | known |  |  | -0.0052 | -0.0038 | +0.002 | 2 | Russia's full-scale invasion of Ukraine on 24 February 2022 disrupted global grain and vegetable oil supplies, blocked Black Sea ports used by Ukraine, and triggered a European energy crisis with natural gas prices spiking five-fold, affecting wheat, sugar, palm oil, and all production costs. (external signal, 1 occurrence(s), scope=all, announced from 2022-02-24, source: h-agent) |
+| `russia_ukraine_war` | dropped |  |  |  | -0.0052 | -0.0038 | +0.002 | 2 | (no longer in the registry) |
+| `france_honey_production_plummet_2024` | dropped | known |  | +0.003 | -0.0015 | +0.0001 | +0.003 | 2 | France's 2024 honey production fell 20–80% depending on region; the spring harvest fell by as much as 80% in some parts due to cold temperatures and relentless rain that prevented foraging. (external signal, 1 occurrence(s), scope=honey, announced from 2024-09-09, source: h-agent) |
 | `fred_pcocousdm` | dropped | past |  |  | -0.0005 | +0.0004 | +0.003 | 1 | Global cocoa price, USD/t (FRED PCOCOUSDM) |
 | `fred_pmaizmtusdm` | dropped | past |  |  | -0.0005 | +0.0004 | +0.003 | 1 | Global maize price, USD/t (FRED PMAIZMTUSDM) |
 | `fred_ppoilusdm` | dropped | past |  |  | -0.0005 | +0.0004 | +0.003 | 1 | Global palm oil price, USD/t (FRED PPOILUSDM) |
 | `fred_psoybusdm` | dropped | past |  |  | -0.0005 | +0.0004 | +0.003 | 1 | Global soybean price, USD/t (FRED PSOYBUSDM) |
 | `fred_psugaisausdm` | dropped | past |  |  | -0.0005 | +0.0004 | +0.003 | 1 | Global sugar price, USD/lb (FRED PSUGAISAUSDM) |
 | `fred_pwheamtusdm` | dropped | past |  |  | -0.0005 | +0.0004 | +0.003 | 1 | Global wheat price, USD/t (FRED PWHEAMTUSDM) |
+| `cocoa_price_record_surge` | dropped | known |  | +0.005 | -0.0015 | +0.0001 | +0.004 | 2 | Cocoa prices surged to a record $10.75/kg in January 2025, the largest increase in over six decades, driven by poor weather in West Africa and Cacao swollen shoot virus, raising costs for European fat-reduced cocoa powder producers. (external signal, 1 occurrence(s), scope=fat_reduced_cocoa, announced from 2025-02-06, source: h-agent) |
 | `fred_pfoodindexm` | dropped | past |  | +0.004 | +0.0012 | +0.0008 | +0.004 | 1 | Global food price index (FRED PFOODINDEXM) |
 | `fred_pmaizmtusdm@milk_powder` | dropped | past | yes |  | -0.0001 | -0.0002 | +0.004 | 1 | Global maize price, USD/t (FRED PMAIZMTUSDM) [only for the milk_powder series] |
 | `fred_psugaisausdm@malted_barley_flour` | dropped | past | yes |  | -0.0001 | -0.0002 | +0.004 | 1 | Global sugar price, USD/lb (FRED PSUGAISAUSDM) [only for the malted_barley_flour series] |
@@ -332,7 +335,6 @@ Catalogue series tested by the tuner: 14 (3 retained).
 | `ext_gistemp_v4_global_mean_surface_temperatu` | dropped | past |  | +0.008 | +0.0015 | +0.0019 | +0.008 | 1 | GISTEMP v4 - Global Mean Surface Temperature Anomaly (Land-Ocean Temperature Index) (NASA Goddard Institute for Space Studies (GISS)); Degrees Celsius (°C) — deviations fro...; monthly; fetched by the web agent from data.giss.nasa.gov |
 | `ext_producer_price_index_by_commodity_proces` | dropped | past |  | +0.010 | +0.0006 | -0.0001 | +0.010 | 1 | Producer Price Index by Commodity: Processed Foods and Feeds: Raw Cane Sugar and Sugar... (U.S. Bureau of Labor Statistics (via FRED, Fede...); Index 1982=100, Not Seasonally Adjusted; monthly; fetched by the web agent from fred.stlouisfed.org |
 | `cocoa_price_shock_2024_25` | discovered | known |  |  |  |  |  | 0 | Cocoa futures surged to record levels above US$10,000–12,000/tonne in 2024–25 due to poor West African harvests, crop diseases (black pod, swollen shoot) and El Niño; manufacturers (Hershey, Mondelez, Barry Callebaut) cut cocoa content and reformulated products, with prices remaining historically elevated through 2026. (external signal, 1 occurrence(s), scope=fat_reduced_cocoa, announced from 2026-06-01, source: h-agent) |
-| `eu_breakfast_directive_honey_labeling` | discovered | known |  |  |  |  |  | 0 | EU Breakfast Directive (Directive 2024/1438) entered into force 14 June 2026, requiring honey blends to list each country of origin and exact percentage on labels, increasing compliance complexity for importers sourcing honey from multiple origins including Ukraine, Belgium, Germany and Spain. (external signal, 1 occurrence(s), scope=honey, announced from 2026-06-14, source: h-agent) |
 | `georgian_hazelnut_crop_damage` | discovered | known |  |  |  |  |  | 0 | Heavy August rainfall and brown marmorated stink bug damage cut Georgia's 2026 hazelnut crop by ~18–20% (below 40,000 t vs 49,300 t in 2025); kernel exports forecast at 10,000–12,000 t vs 18,500 t last season, tightening premium Georgian-origin supply for EU confectionery buyers. (external signal, 1 occurrence(s), scope=hazelnuts, announced from 2026-10-29, source: h-agent) |
 | `indonesia_palm_oil_b50_biodiesel_2027_supply_tightness` | discovered | known |  |  |  |  |  | 0 | Indonesia's B50 biodiesel mandate (from July 2026) is absorbing domestic palm oil supply, while El Niño-related yield losses are projected to cut 2027 production by 4–5 million tonnes (8.7% drop), tightening global palm oil availability from 2027. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2026-10-06, source: h-agent) |
 | `palm_oil_el_nino_2027` | discovered | known |  |  |  |  |  | 0 | El Niño-driven prolonged dry weather is projected to cut Indonesia and Malaysia palm oil production by ~3% in 2027; Indonesia's mandatory B50 biodiesel mandate (effective July 2026) further tightens available supply for food-grade palm oil imports into the EU. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2026-09-28, source: h-agent) |
@@ -341,14 +343,14 @@ Catalogue series tested by the tuner: 14 (3 retained).
 
 #### Backtest (final holdout, never scored while tuning)
 
-**Decision 2026-03** (window 2026-03..2026-08, final holdout). 2 backtest run(s) in this context, 1 distinct frozen config(s); latest run 2026-12-05 14:19 UTC, [Langfuse](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/4699c3f53e62b60511fe4e059eb9885e).
+**Decision 2026-03** (window 2026-03..2026-08, final holdout). 3 backtest run(s) in this context, 1 distinct frozen config(s); latest run 2026-12-05 14:44 UTC, [Langfuse](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/b08ff669e64eac8874bb30ee6b88ede5).
 
 | method | WAPE | WQL | MASE | bias | coverage P10-P90 | variables |
 |---|---:|---:|---:|---:|---:|---|
 | seasonal_naive | 0.409 | 0.409 | 1.283 | +0.112 | 0.01 | - |
 | timestral_history_only | 0.271 | 0.177 | 0.932 | -0.010 | 0.76 | - |
 | timestral_vibe | 0.271 | 0.177 | 0.932 | -0.010 | 0.76 | - |
-| timestral_enriched | 0.271 | 0.175 | 0.925 | -0.021 | 0.77 | european_drought_2022, european_energy_crisis_2022, indonesia_palm_oil_export_ban, russia_ukraine_war |
+| timestral_enriched | 0.268 | 0.175 | 0.933 | -0.007 | 0.81 | cocoa_price_record_surge, eu_wheat_production_decline_2024, france_honey_production_plummet_2024, palm_oil_supply_constraints_2025, turkey_april_frost_hazelnut_crop_damage |
 
 
 #### Frozen configs of this context (validation folds; the latest is the current one)

@@ -19,6 +19,7 @@ METHODS = {
     "seasonal_naive": ("Seasonal naive (same month, one year earlier)", "#b9b2a6"),
     "timestral_history_only": ("Timestral, history only", "#6f675c"),
     "timestral_vibe": ("Timestral with the tuning agent's variables", "#16130f"),
+    "timestral_enriched": ("Same + verified dated events announced before the window", "#c8762b"),
 }
 
 
@@ -28,13 +29,13 @@ def main() -> None:
     window = pd.to_datetime(df["decision_period"]).max()
     end = window + pd.DateOffset(months=5)
 
-    fig, ax = plt.subplots(figsize=(9, 4.2), dpi=200)
-    width = 0.26
+    fig, ax = plt.subplots(figsize=(9.5, 4.4), dpi=200)
+    width = 0.8 / len(METHODS)
     for i, (method, (label, colour)) in enumerate(METHODS.items()):
         rows = df[df["method"] == method].set_index("target").reindex(list(TARGETS))
-        xs = [x + (i - 1) * width for x in range(len(TARGETS))]
+        xs = [x + (i - (len(METHODS) - 1) / 2) * width for x in range(len(TARGETS))]
         bars = ax.bar(xs, rows["wape"] * 100, width * 0.92, label=label, color=colour)
-        ax.bar_label(bars, fmt="%.1f %%", padding=2, fontsize=9)
+        ax.bar_label(bars, fmt="%.1f %%", padding=2, fontsize=8)
 
     ax.set_xticks(range(len(TARGETS)), list(TARGETS.values()), fontsize=11)
     ax.set_ylabel("WAPE on the holdout (lower is better)")

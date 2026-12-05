@@ -3,7 +3,8 @@
 What the tuning agent (Mistral Vibe + Mistral Large 4, `bp tune`) did run after run on 2026-12-05, and how
 the validation performance of each target moved. Built from the Langfuse traces (`python3
 backend/scripts/langfuse_summary.py --date 2026-12-05`); the run-by-run detail, every experiment and every
-freeze rationale are in [`vibe_choices_langfuse.md`](vibe_choices_langfuse.md).
+freeze rationale are in [`vibe_choices_langfuse.md`](vibe_choices_langfuse.md). How the agent works, the time and tokens
+it used, and what to improve: [`docs/vibe_agent.md`](../docs/vibe_agent.md).
 
 All scores below are **mean scores on the three validation folds** (decisions 2024-09, 2025-03, 2025-09,
 6-month horizon) unless stated otherwise. Lower is better. WAPE and WQL are comparable across runs; MASE is
@@ -92,15 +93,46 @@ that the pre-screening scores did not predict validation gains.
   `fetch-series`). The discovery window has since been moved to recent and forward-looking events, and
   `fetch-series` now downloads real files; see `reports/variables.md`.
 
-## Final backtest (run once, 2026-03..2026-08, Timestral-209M)
-Configurations frozen by runs 5–7 (2015 context); the configurations of runs 8–10 have not been backtested.
+## Backtest on 2026-03..2026-08 (Timestral-209M, history from 2015)
+The window was backtested three times (run counter), all runs kept in `reports/backtests.csv`: first with the configurations of
+runs 5–7 (`bt-20261205T125156-fe72f2`), then with `--force` for the configurations of runs 8–10
+(`bt-20261205T141909-fa700b`); the third run adds the verified dated events, see below. WAPE (WQL, MASE in the CSV):
 
-| Target | Method | WAPE | WQL | MASE |
+| Target | Seasonal naive | Timestral, history only | Runs 5–7 configuration | Runs 8–10 configuration |
+|---|---:|---:|---:|---:|
+| demand | 0.0278 | 0.0543 | 0.0648 (`working_days_fr`) | 0.0635 (`working_days_fr`, `de_biscuit_index`) |
+| price | 0.3237 | 0.2184 | 0.2184 (none) | 0.2162 (five catalogue variables) |
+| volume | 0.4087 | 0.2710 | 0.2710 (none) | 0.2710 (none) |
+
+## Dated events: verified only, and measured (2026-12-05, after run 10)
+Two findings fixed in `feat/dated-events`:
+- **One rule for event signals** (`discover/signals.py`): a signal is a covariate (`bp vars`, `search-vars`,
+  `experiment`, the backtest's `timestral_enriched`) only if `bp verify-signals` marked it `verified` and both
+  `announced_on` and the source page's date are on or before the decision — the rule the live-plan overlay
+  already used. The second backtest's enriched method had used the four 2022 events, which are unverified.
+- **Dated history** (`bp discover --history`): every event found so far was announced after all folds, so
+  none could be scored. Two H-agent runs asked for recurring events reported before each fold / the test
+  decision with an effect inside that window ([trace 1](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/b926ef0335bc13e56f04321fd3f65fc7),
+  [trace 2](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/37235f9c46baf0c9b2de98a67460fbe3)):
+  7 events, 5 verified (2 rejected: source page dated > 45 days after `announced_on`).
+
+| Event (scope) | Announced | Effect | Folds where usable (announced before + effect in window) |
+|---|---|---|---|
+| `eu_wheat_production_decline_2024` (wheat_flour) | 2024-07-13 | 2024-09..2025-02 | 2024-09 |
+| `france_honey_production_plummet_2024` (honey) | 2024-09-09 | 2025-03..2025-08 | 2025-03 |
+| `palm_oil_supply_constraints_2025` (palm_oil) | 2024-12-20 | 2025-01..2026-02 | 2025-03, 2025-09 |
+| `cocoa_price_record_surge` (fat_reduced_cocoa) | 2025-02-06 | 2024-12..2026-02 | 2025-03, 2025-09 |
+| `turkey_april_frost_hazelnut_crop_damage` (hazelnuts) | 2025-08-10 | 2025-04..2026-02 | 2025-09 |
+
+None has an effect inside the holdout 2026-03..2026-08. Measured on the validation folds (Timestral-28M,
+added to the frozen configurations; demand has no event, the scopes are materials):
+
+| Target | Set | Δ mean WAPE | Δ mean WQL | Δ mean MASE |
 |---|---|---:|---:|---:|
-| demand | seasonal naive | 0.0278 | 0.0278 | 0.430 |
-| demand | Timestral, history only | 0.0543 | 0.0311 | 0.839 |
-| demand | Timestral + `working_days_fr` | 0.0648 | 0.0345 | 1.001 |
-| price | seasonal naive | 0.3237 | 0.3237 | 1.259 |
-| price | Timestral (history only) | 0.2184 | 0.1418 | 0.943 |
-| volume | seasonal naive | 0.4087 | 0.4087 | 1.283 |
-| volume | Timestral (history only) | 0.2710 | 0.1770 | 0.932 |
+| price | frozen 5 + all 5 events | −0.0004 | −0.0008 | 0.000 |
+| volume | all 5 events | −0.0015 | +0.0001 | +0.004 |
+
+Each event alone moves mean WAPE by at most ±0.0015; nothing passes the 0.003 margin and no frozen
+configuration was changed. A third, counted backtest of the 2026-03 window (`bt-20261205T144341-caa6f7`,
+Timestral-209M) gives, enriched vs the frozen variables: price WAPE 0.2159 vs 0.2162 (WQL 0.1425 vs 0.1402),
+volume 0.2683 vs 0.2710, demand unchanged (no event).

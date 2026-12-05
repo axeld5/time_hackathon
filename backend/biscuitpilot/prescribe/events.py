@@ -9,7 +9,8 @@ The stored model forecasts are never modified.
 
 Rules (generic, nothing specific to any event):
 1. Usable signal: verification_status == 'verified' AND announced_on <= decision AND (the source page's
-   publication date, when known, <= decision). Unverified signals are shown but never applied.
+   publication date, when known, <= decision) -- discover/signals.py, the same rule as for the model
+   covariates. Unverified signals are shown but never applied.
 2. Overlap: [start_period, end_period] intersects the planning horizon; the adjustment applies only to the
    horizon months inside that window.
 3. Effect (`effect` column if set by the reviewer, else from `kind`):
@@ -31,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from .. import refdata
+from ..discover import signals as signal_rule
 
 DEFAULT_EFFECT = 0.30  # on/off event without a stated size: -30 % availability / +30 % price
 EFFECT_BY_KIND = {"supply_shock": "supply", "supply": "supply", "logistics": "supply", "price": "price"}
@@ -167,10 +169,9 @@ def evaluate(signals: list[Signal], decision: date, periods: list[date], supplie
         eff = sig.resolved_effect
         factor = (1 - sig.magnitude) if eff == "supply" else (1 + sig.magnitude) if eff == "price" else 1.0
         sids = target_suppliers(sig, suppliers)
-        if sig.verification_status != "verified":
-            status = "not_verified"
-        elif sig.announced_on > decision or (sig.source_published and sig.source_published > decision):
-            status = "announced_after_decision"
+        gate = signal_rule.status(sig.verification_status, sig.announced_on, sig.source_published, decision)
+        if gate != "usable":
+            status = gate  # not_verified | announced_after_decision
         elif not months:
             status = "outside_horizon"
         elif eff == "none":

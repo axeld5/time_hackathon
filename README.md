@@ -80,22 +80,24 @@ it, and what is still missing. The figures come from the files in `reports/`, ge
 
 The last six months of data, March to August 2026, were kept out of tuning. The tuning agent cannot score
 on that window ([`forecast/folds.py`](backend/biscuitpilot/forecast/folds.py) refuses it), and `bp backtest`
-runs once per window unless someone passes `--force`. The window was backtested twice: first with the
+runs once per window unless someone passes `--force`. The window was backtested three times: first with the
 configurations frozen at 12:44–12:51, then, with `--force`, after the tuning agent re-selected its variables
-on the screened catalogue. The run counter in `reports/variables.md` reads 2 and both runs are kept in
-`reports/backtests.csv`; the figures below are from the second run.
+on the screened catalogue, and a third time (same frozen configurations) to measure the verified dated
+events found by the web agent (the `timestral_enriched` method). The run counter in `reports/variables.md`
+reads 3 and every run is kept in `reports/backtests.csv`; the figures below are from the third run (the first
+three methods give the same scores as in the second run).
 On that window Timestral-209M was compared with a seasonal naive forecast, the value of the same month one
 year earlier.
 
 ![Forecast error on the final holdout, by target and method](reports/holdout_backtest.png)
 
-| WAPE on the holdout, lower is better | Seasonal naive | Timestral, history only | Timestral with the agent's variables |
-|---|---:|---:|---:|
-| Company demand (synthetic) | 2.8 % | 5.4 % | 6.3 % |
-| Import price per origin country (Eurostat) | 32.4 % | 21.8 % | 21.6 % |
-| Import volume per origin country (Eurostat) | 40.9 % | 27.1 % | 27.1 % |
+| WAPE on the holdout, lower is better | Seasonal naive | Timestral, history only | Timestral with the agent's variables | Same + verified dated events |
+|---|---:|---:|---:|---:|
+| Company demand (synthetic) | 2.8 % | 5.4 % | 6.3 % | 6.3 % (no event applies) |
+| Import price per origin country (Eurostat) | 32.4 % | 21.8 % | 21.6 % | 21.6 % |
+| Import volume per origin country (Eurostat) | 40.9 % | 27.1 % | 27.1 % | 26.8 % |
 
-Source: `reports/backtests.csv`, run `bt-20261205T141909-fa700b`. On the two real series Timestral cuts
+Source: `reports/backtests.csv`, run `bt-20261205T144341-caa6f7`. On the two real series Timestral cuts
 the naive error by a third. Its P10–P90 band should contain 80 % of the actual values; with history only it
 contained 83 % for demand, 79 % for price and 76 % for volume.
 
@@ -106,6 +108,14 @@ What the same backtest says against us:
   forecast worse: 6.3 % against 5.4 % with history only.
 - On price its five variables help slightly, 21.6 % against 21.8 %, in line with the gain it measured on the
   validation folds (20.6 % against 21.0 %). On volume it kept none, so the two Timestral columns are equal.
+- The verified dated events barely help. The web agent was asked for the dated history of recurring
+  events reported before each validation fold and before the holdout (`bp discover --history`); five
+  passed the source check (2024 EU wheat harvest forecast, 2024 French honey harvest, cocoa record prices,
+  palm-oil supply outlook, the April 2025 hazelnut crop damage in Türkiye). None of them has an effect inside
+  the holdout window, so they only describe the past. On the validation folds they changed WAPE by −0.0004
+  on price and −0.0015 on volume (MASE, the volume criterion, +0.004), under the 0.003 margin; on the holdout
+  they give 21.59 % against 21.62 % on price (WQL slightly worse) and 26.8 % against 27.1 % on volume.
+  The 2022 events of the second run are no longer used: they never passed the source check.
 - The first run on this window, with the configurations frozen earlier (`working_days_fr` alone for demand,
   nothing for price and volume), gave 6.5 % on demand and 21.8 % on price (run `bt-20261205T125156-fe72f2`).
 
@@ -305,7 +315,7 @@ the final holdout 2026-03..2026-08 is never scored while tuning; every backtest 
 (`bp backtest`, run counter per window; a re-run needs `--force`). `reports/variables.md` lists every variable studied, retained or dropped.
 
 Variables are selected by the tuner on validation folds only (2024-09, 2025-03, 2025-09). The tuner never
-scores on the 2026-03 window (enforced in code). The final backtest uses frozen configurations; each run of it is counted (two runs so far, see above).
+scores on the 2026-03 window (enforced in code). The final backtest uses frozen configurations; each run of it is counted (three runs so far, see above).
 
 ## Backend
 ```bash

@@ -5,7 +5,7 @@ import data: naming it would make discovery circular). The company lives in trac
 import re
 
 from biscuitpilot import context
-from biscuitpilot.discover.events import TASK_TEMPLATE, build_task
+from biscuitpilot.discover.events import HISTORY_TEMPLATE, TASK_TEMPLATE, build_history_task, build_task
 from biscuitpilot.discover.fetch import TASK_TEMPLATE as FETCH_TEMPLATE
 from biscuitpilot.prescribe.explain import SYSTEM_PROMPT
 from biscuitpilot.tuner.run import PROMPT as TUNER_PROMPT
@@ -21,6 +21,7 @@ FRENCH = re.compile(r"[éèàùç]|\b(les|des|une|pour|avec)\b", re.I)
 def test_templates_are_generic_and_english():
     for name, text in {
         "discover": TASK_TEMPLATE,
+        "discover-history": HISTORY_TEMPLATE,
         "tuner": TUNER_PROMPT,
         "explain": SYSTEM_PROMPT,
         "fetch-series": FETCH_TEMPLATE,
@@ -56,3 +57,16 @@ def test_discover_window_comes_from_config():
     first = min(config.VALIDATION_DECISIONS + config.TEST_DECISIONS)
     assert f"{first:%Y-%m}" in task and f"{config.LIVE_DECISION:%Y-%m}" in task
     assert f"{config.HISTORY_END:%Y-%m}" in task
+
+
+def test_history_windows_come_from_config():
+    from biscuitpilot import config
+
+    task = build_history_task()
+    name = context.business_context()["company_name"]
+    assert name not in task
+    for d in config.VALIDATION_DECISIONS + config.TEST_DECISIONS:
+        end = config.add_periods(d, config.HORIZON - 1)
+        assert f"decision {d:%Y-%m-%d}" in task and f"and {end:%Y-%m}" in task
+    one = build_history_task([config.HOLDOUT_DECISION])
+    assert "test window" in one and "validation fold" not in one
