@@ -42,12 +42,14 @@ schema: ## Regenerate schemas/: clickhouse.sql, openapi.json, api.gen.ts
 	$(BP) db dump-schema
 	$(BP) openapi
 	npm --prefix schemas run -s gen
+	cp schemas/api.gen.ts frontend/lib/contract/api.gen.ts
 
 schema-check: ## Fail if anything in schemas/ is stale
 	$(BP) db dump-schema --check
 	$(BP) openapi --check
 	npm --prefix schemas run -s gen
 	@git diff --exit-code -- schemas/api.gen.ts || (echo "schemas/api.gen.ts is stale: run make schema" && exit 1)
+	@cmp -s schemas/api.gen.ts frontend/lib/contract/api.gen.ts || (echo "frontend/lib/contract/api.gen.ts is stale: run make schema" && exit 1)
 
 contract-frontend: ## Type-check frontend/lib/types.ts against the generated API types
 	npm --prefix schemas run -s check-frontend

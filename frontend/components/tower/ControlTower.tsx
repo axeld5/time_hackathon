@@ -1,30 +1,36 @@
 "use client";
 
 // Control Tower: every ingredient × every risk dimension in one heat grid; the material file gathers
-// stock vs need, supplier benchmark, market watch and agent indicators for one ingredient; the
+// stock vs need, risks, supplier benchmark, market watch and agent indicators for one ingredient; the
 // decisions list is the director's queue. Compact layout, Riskstral design system: tinted cells carry
 // the risk level (Act / Watch), healthy cells stay neutral, columns are grouped by question.
+//
+// Data: the latest published plan of the company API (docs/API_CONTRACT.md): inventory projections,
+// risks and proposals computed and stored by the backend. Levels come from the backend's risks, never
+// from thresholds in the browser. Columns the backend does not produce yet (paid vs market, indicators,
+// supplier grades, renegotiation decisions) keep the concept data of lib/intel and are marked "demo".
 
 import { useMemo, useState, type ReactNode } from "react";
 import { MaterialFlowChart } from "@/components/charts/SupplyCharts";
 import { LiveSignalList } from "@/components/events";
-import { cx } from "@/components/ui";
+import { cx, ErrorState } from "@/components/ui";
+import { usePlanData, type PlanData } from "@/lib/contract/hooks";
+import { useLiveSignals } from "@/lib/hooks";
+import type { InventoryProjection, PlanRisk, ProposalResource, RiskKind } from "@/lib/contract/types";
+import { fmtEurCompact, fmtMonths, fmtPct, fmtPeriod, fmtQty } from "@/lib/format";
+import { DECISIONS, VALUE, indicatorsFor, scoresFor, signalsFor, type Decision } from "@/lib/intel/intel";
 import { companyOf } from "@/lib/intel/companies";
-import { DECISIONS, VALUE, decisionsFor, indicatorsFor, scoresFor, signalsFor, type Decision, type SupplierScore } from "@/lib/intel/intel";
-import { fmtEurCompact, fmtMonths, fmtPct, fmtQty } from "@/lib/format";
-import { useLiveSignals, useMaterial, useMaterials, useSuppliers } from "@/lib/hooks";
 import { materialName } from "@/lib/reference";
-import type { MaterialSummary, SupplierSummary } from "@/lib/types";
 import {
   DecisionActions,
   DecisionDetail,
   DecisionMeta,
   DecisionProvider,
   DrillDrawer,
-  Grade,
   IndicatorRow,
   Label,
   Section,
+  Sev,
   SignalRow,
   Square,
   SupplierBench,
@@ -32,76 +38,102 @@ import {
   type DrillTarget,
   type Level,
 } from "./parts";
+import { PlanProposal } from "./PlanProposal";
 
+// ---------------------------------------------------------------- rows
 interface Row {
-  m: MaterialSummary;
-  cover: Level;
-  price: { lvl: Level; pct: number | null };
-  supply: { lvl: Level; worst: SupplierScore | null };
-  premium: { lvl: Level; pct: number | null };
-  market: { lvl: Level; n: number; eur: number };
-  model: { lvl: Level; n: number };
+  id: string;
+  name: string;
+  unit: string;
+  needP50: number;
+  projection: InventoryProjection[];
+  risks: PlanRisk[];
+  proposals: ProposalResource[];
+  cover: { lvl: Level; months: number | null };
+  price: { lvl: Level; risk: PlanRisk | null };
+  supply: { lvl: Level; risk: PlanRisk | null };
+  premium: { lvl: Level; pct: number | null }; // demo
+  market: { lvl: Level; n: number };
+  model: { lvl: Level; n: number }; // demo
   decisions: { lvl: Level; n: number; eur: number };
   score: number;
   overall: Level;
 }
 
 const W: Record<Level, number> = { na: 0, ok: 1, watch: 2, act: 3 };
+const RISK_LEVEL: Record<PlanRisk["level"], Level> = { high: "act", medium: "watch", low: "ok" };
 
-function buildRows(materials: MaterialSummary[], suppliers: SupplierSummary[]): Row[] {
-  return materials.map((m) => {
-    const sc = scoresFor(m.material_id);
-    const sup = suppliers.filter((s) => s.material_id === m.material_id);
-    const trend = sup.length ? Math.max(...sup.map((s) => s.price_trend_pct)) : null;
-    const worst = sc.length ? sc[sc.length - 1] : null;
+/** Worst backend risk among `kinds`: its level and the risk itself ("ok" when there is none). */
+function worstOf(risks: PlanRisk[], kinds: RiskKind[]): { lvl: Level; risk: PlanRisk | null } {
+  const hits = risks.filter((r) => kinds.includes(r.kind)).sort((a, b) => W[RISK_LEVEL[b.level]] - W[RISK_LEVEL[a.level]]);
+  return hits.length ? { lvl: RISK_LEVEL[hits[0].level], risk: hits[0] } : { lvl: "ok", risk: null };
+}
+
+const effCost = (p: ProposalResource) => (p.status === "modified" && p.qty_override != null ? p.qty_override : p.qty) * p.expected_unit_price;
+const isOpen = (p: ProposalResource) => p.status === "pending";
+
+function buildRows(d: PlanData): Row[] {
+  return d.materials.map((m) => {
+    const projection = d.projections.filter((x) => x.product_id === m.product_id).sort((a, b) => a.period.localeCompare(b.period));
+    const risks = d.risks.filter((r) => r.product_id === m.product_id);
+    const proposals = d.proposals.filter((p) => p.material_id === m.product_id);
+    const open = proposals.filter(isOpen);
+    const highRisk = risks.some((r) => r.level === "high");
+    // demo columns (lib/intel concept data)
+    const sc = scoresFor(m.product_id);
     const spend = sc.reduce((a, s) => a + s.spend_12m_eur, 0);
     const prem = spend ? sc.reduce((a, s) => a + s.price_vs_market_pct * s.spend_12m_eur, 0) / spend : null;
-    const sigs = signalsFor(m.material_id).filter((s) => s.effect === "threat" && s.status !== "dismissed");
-    const inds = indicatorsFor(m.material_id).filter((i) => i.status === "kept");
-    const decs = decisionsFor(m.material_id);
+    const inds = indicatorsFor(m.product_id).filter((i) => i.status === "kept");
+    const events = risks.filter((r) => r.kind === "event");
     const r: Row = {
-      m,
-      cover: m.cover_months < 1 ? "act" : m.cover_months < 1.3 ? "watch" : "ok",
-      price: { lvl: trend == null ? "na" : trend > 10 ? "act" : trend > 4 ? "watch" : "ok", pct: trend },
-      supply: { lvl: !worst ? "na" : worst.grade === "D" || worst.grade === "E" ? "act" : worst.grade === "C" ? "watch" : "ok", worst },
+      id: m.product_id,
+      name: m.name,
+      unit: m.unit,
+      needP50: projection.reduce((a, x) => a + x.need_p50, 0),
+      projection,
+      risks,
+      proposals,
+      cover: { lvl: worstOf(risks, ["shortage", "unmet_need"]).lvl, months: projection[0]?.cover_months ?? null },
+      price: worstOf(risks, ["price_increase"]),
+      supply: worstOf(risks, ["no_reliable_supplier", "supplier_availability", "late_delivery"]),
       premium: { lvl: prem == null ? "na" : prem > 4 ? "act" : prem > 1.5 ? "watch" : "ok", pct: prem },
-      market: { lvl: !sigs.length ? "ok" : sigs.some((s) => s.severity === "high") ? "act" : "watch", n: sigs.length, eur: sigs.reduce((a, s) => a + s.impact_eur, 0) },
+      market: { lvl: worstOf(risks, ["event"]).lvl, n: events.length },
       model: { lvl: inds.length ? "ok" : "na", n: inds.length },
-      decisions: { lvl: !decs.length ? "ok" : decs.some((d) => d.severity === "high") ? "act" : "watch", n: decs.length, eur: decs.reduce((a, d) => a + d.at_stake_eur, 0) },
+      decisions: { lvl: !open.length ? "ok" : highRisk ? "act" : "watch", n: open.length, eur: open.reduce((a, p) => a + effCost(p), 0) },
       score: 0,
       overall: "ok",
     };
-    r.score = W[r.cover] * 3 + W[r.price.lvl] * 2 + W[r.supply.lvl] * 3 + W[r.premium.lvl] + W[r.market.lvl] * 2 + W[r.decisions.lvl] * 3;
-    r.overall = r.score >= 25 ? "act" : r.score >= 18 ? "watch" : "ok";
+    // overall and ranking use the backend's dimensions only, never the demo columns
+    const real = [r.cover.lvl, r.price.lvl, r.supply.lvl, r.market.lvl, r.decisions.lvl];
+    r.score = W[r.cover.lvl] * 3 + W[r.price.lvl] * 2 + W[r.supply.lvl] * 3 + W[r.market.lvl] * 2 + W[r.decisions.lvl] * 3;
+    r.overall = real.includes("act") ? "act" : real.includes("watch") ? "watch" : "ok";
     return r;
   });
 }
 
-/** The seven dimensions, grouped by the question they answer. Shared by the grid and the material file. */
-const GROUPS = [
-  { label: "Stock & price", cols: ["Cover", "Price outlook"] },
-  { label: "Suppliers", cols: ["Weakest supplier", "Paid vs market"] },
-  { label: "Agents", cols: ["Market signals", "Indicators"] },
-  { label: "Action", cols: ["Decisions"] },
-] as const;
+/** "Karadeniz Fındık İhracat A.Ş. — Turkey (fictional company)" -> "Karadeniz Fındık İhracat A.Ş." */
+const shortName = (name: string) => name.split(" — ")[0];
 
-function cells(r: Row): { lvl: Level; content: ReactNode }[] {
+/** The seven dimensions, grouped by the question they answer. Shared by the grid and the material file. */
+const GROUPS: { label: string; cols: { name: string; demo?: boolean }[] }[] = [
+  { label: "Stock & price", cols: [{ name: "Cover" }, { name: "Price outlook" }] },
+  { label: "Suppliers", cols: [{ name: "Weakest supplier" }, { name: "Paid vs market", demo: true }] },
+  { label: "Agents", cols: [{ name: "Market signals" }, { name: "Indicators", demo: true }] },
+  { label: "Action", cols: [{ name: "Decisions" }] },
+];
+const COLS = GROUPS.flatMap((g) => g.cols);
+
+function cells(r: Row, supplierName: (id: string) => string): { lvl: Level; content: ReactNode }[] {
+  const sup = (risk: PlanRisk | null) => (risk?.supplier_id ? shortName(supplierName(risk.supplier_id)) : null);
   return [
-    { lvl: r.cover, content: fmtMonths(r.m.cover_months) },
-    { lvl: r.price.lvl, content: r.price.pct == null ? "—" : fmtPct(r.price.pct, true) },
+    { lvl: r.cover.lvl, content: r.cover.months == null ? "—" : fmtMonths(r.cover.months) },
+    { lvl: r.price.lvl, content: r.price.risk ? `↑ ${sup(r.price.risk) ?? "rising"}` : "stable" },
     {
       lvl: r.supply.lvl,
-      content: r.supply.worst ? (
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <Grade grade={r.supply.worst.grade} size="sm" />
-          <span className="truncate font-sans">{r.supply.worst.company_short}</span>
-        </span>
-      ) : (
-        "no import flow"
-      ),
+      content: r.supply.risk ? <span className="truncate font-sans">{sup(r.supply.risk) ?? r.supply.risk.kind.replaceAll("_", " ")}</span> : "all reliable",
     },
     { lvl: r.premium.lvl, content: r.premium.pct == null ? "—" : fmtPct(r.premium.pct, true) },
-    { lvl: r.market.lvl, content: r.market.n ? `${r.market.n} · ${fmtEurCompact(r.market.eur)}` : "quiet" },
+    { lvl: r.market.lvl, content: r.market.n ? `${r.market.n} ${r.market.n === 1 ? "event" : "events"}` : "quiet" },
     { lvl: r.model.lvl, content: r.model.n ? `${r.model.n} in model` : "history only" },
     { lvl: r.decisions.lvl, content: r.decisions.n ? `${r.decisions.n} · ${fmtEurCompact(r.decisions.eur)}` : "—" },
   ];
@@ -115,6 +147,10 @@ const CELL: Record<Level, string> = {
   na: "bg-transparent text-muted-2 outline outline-1 -outline-offset-1 outline-line",
 };
 
+function Demo() {
+  return <span className="ml-1 font-mono text-[9px] uppercase tracking-[0.05em] text-muted-2">demo</span>;
+}
+
 export function ControlTower() {
   return (
     <DecisionProvider>
@@ -126,20 +162,23 @@ export function ControlTower() {
 type Screen = "grid" | "material" | "decisions";
 
 function Tower() {
-  const { data: materials } = useMaterials();
-  const { data: sup } = useSuppliers();
-  const { verdicts } = useDecisions();
+  const { data, error, noPlan } = usePlanData();
   const [screen, setScreen] = useState<Screen>("grid");
-  const [mat, setMat] = useState("hazelnuts");
+  const [mat, setMat] = useState<string | null>(null);
   const [drill, setDrill] = useState<DrillTarget>(null);
-  const rows = useMemo(() => (materials && sup ? buildRows(materials, sup.suppliers).sort((a, b) => b.score - a.score) : []), [materials, sup]);
-  const open = DECISIONS.filter((d) => !verdicts[d.id]).length;
+  const [who, setWho] = useState("Purchasing manager");
+  const rows = useMemo(() => (data ? buildRows(data).sort((a, b) => b.score - a.score) : []), [data]);
+  const supplierName = useMemo(() => {
+    const names = new Map((data?.suppliers ?? []).map((s) => [s.supplier_id, s.name]));
+    return (id: string) => names.get(id) ?? id;
+  }, [data]);
+  const open = (data?.proposals ?? []).filter(isOpen).length;
   const openMaterial = (id: string) => {
     setMat(id);
     setScreen("material");
     window.scrollTo({ top: 0 });
   };
-  const current = rows.find((r) => r.m.material_id === mat);
+  const current = rows.find((r) => r.id === mat) ?? rows[0];
   return (
     <div className="-mt-4">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line">
@@ -148,22 +187,32 @@ function Tower() {
             Grid
           </Tab>
           <Tab active={screen === "material"} onClick={() => setScreen("material")}>
-            {current?.m.name ?? "Material"} file
+            {current?.name ?? "Material"} file
           </Tab>
           <Tab active={screen === "decisions"} onClick={() => setScreen("decisions")}>
             Decisions <span className={cx("ml-1 font-mono text-[11px]", open ? "text-act" : "text-muted")}>{open}</span>
           </Tab>
         </nav>
-        <Legend />
+        <div className="flex flex-wrap items-center gap-5 pb-1">
+          <label className="flex items-center gap-2">
+            <Label>Signed as</Label>
+            <input value={who} onChange={(e) => setWho(e.target.value)} className="h-7 w-44 border-b border-line bg-transparent font-mono text-[12px] text-ink focus:border-ink focus:outline-none" />
+          </label>
+          <Legend />
+        </div>
       </div>
-      {!rows.length ? (
+      {error ? (
+        <ErrorState error={error} />
+      ) : noPlan ? (
+        <p className="font-mono text-[12px] text-muted">No published plan yet: run `bp propose` on the backend.</p>
+      ) : !data || !rows.length ? (
         <p className="font-mono text-[12px] text-muted">Loading…</p>
       ) : screen === "grid" ? (
-        <Grid rows={rows} onOpen={openMaterial} onDecisions={() => setScreen("decisions")} />
+        <Grid data={data} rows={rows} supplierName={supplierName} onOpen={openMaterial} onDecisions={() => setScreen("decisions")} />
       ) : screen === "material" && current ? (
-        <MaterialFile row={current} rows={rows} onPick={setMat} onDrill={setDrill} />
+        <MaterialFile data={data} row={current} rows={rows} who={who} supplierName={supplierName} onPick={setMat} onDrill={setDrill} />
       ) : (
-        <DecisionsScreen onDrill={setDrill} onMaterial={openMaterial} />
+        <DecisionsScreen data={data} who={who} onDrill={setDrill} onMaterial={openMaterial} />
       )}
       <DrillDrawer target={drill} onChange={setDrill} />
     </div>
@@ -185,7 +234,7 @@ function Tab({ active, onClick, children }: { active: boolean; onClick: () => vo
 
 function Legend() {
   return (
-    <div className="flex flex-wrap items-center gap-3 pb-1">
+    <div className="flex flex-wrap items-center gap-3">
       {(
         [
           ["act", "Act"],
@@ -236,18 +285,33 @@ function Headline({ label, title, figures }: { label: string; title: ReactNode; 
 }
 
 // ---------------------------------------------------------------- grid
-function Grid({ rows, onOpen, onDecisions }: { rows: Row[]; onOpen: (id: string) => void; onDecisions: () => void }) {
+function Grid({
+  data,
+  rows,
+  supplierName,
+  onOpen,
+  onDecisions,
+}: {
+  data: PlanData;
+  rows: Row[];
+  supplierName: (id: string) => string;
+  onOpen: (id: string) => void;
+  onDecisions: () => void;
+}) {
   const act = rows.filter((r) => r.overall === "act");
+  const open = data.proposals.filter(isOpen);
+  const high = data.risks.filter((r) => r.level === "high").length;
   const live = useLiveSignals();
   return (
     <div>
       <Headline
-        label="Control Tower · December 2026 · 6-month horizon"
+        label={`Control Tower · ${fmtPeriod(data.plan.decision_period)} · ${data.plan.horizon_months}-month horizon`}
         title={`${act.length} of ${rows.length} ingredients need a decision`}
         figures={[
-          { value: fmtEurCompact(VALUE.exposure_eur), label: "cost of inaction", act: true },
-          { value: fmtEurCompact(VALUE.renego_potential_eur), label: "recoverable by renegotiation" },
-          { value: DECISIONS.length, label: "decisions waiting →", onClick: onDecisions },
+          { value: high, label: "high risks in the plan", act: high > 0 },
+          { value: fmtEurCompact(open.reduce((a, p) => a + effCost(p), 0)), label: "purchases awaiting approval" },
+          { value: open.length, label: "decisions waiting →", onClick: onDecisions },
+          { value: fmtEurCompact(VALUE.renego_potential_eur), label: <>recoverable by renegotiation<Demo /></> },
         ]}
       />
       <div className="-mx-1 overflow-x-auto px-1">
@@ -263,24 +327,25 @@ function Grid({ rows, onOpen, onDecisions }: { rows: Row[]; onOpen: (id: string)
             </tr>
             <tr>
               <th className="label px-2 py-1 text-left !text-[10.5px] font-normal">Ingredient · worst first</th>
-              {GROUPS.flatMap((g) => g.cols).map((c) => (
-                <th key={c} className="label px-2 py-1 text-left !text-[10.5px] font-normal">
-                  {c}
+              {COLS.map((c) => (
+                <th key={c.name} className="label px-2 py-1 text-left !text-[10.5px] font-normal">
+                  {c.name}
+                  {c.demo && <Demo />}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.m.material_id} onClick={() => onOpen(r.m.material_id)} className="group cursor-pointer">
+              <tr key={r.id} onClick={() => onOpen(r.id)} className="group cursor-pointer">
                 <td className="border-b border-line px-2 py-1.5 group-hover:bg-paper-2">
                   <span className="flex items-center gap-2">
                     <Square level={r.overall} />
-                    <span className="text-[13px] font-medium text-ink group-hover:underline">{r.m.name}</span>
+                    <span className="text-[13px] font-medium text-ink group-hover:underline">{r.name}</span>
                   </span>
                 </td>
-                {cells(r).map((c, i) => (
-                  <td key={i} className={cx("max-w-[180px] truncate whitespace-nowrap px-2 py-1.5 font-mono tabular group-hover:brightness-[0.97]", CELL[c.lvl])}>
+                {cells(r, supplierName).map((c, i) => (
+                  <td key={i} className={cx("max-w-[180px] truncate whitespace-nowrap px-2 py-1.5 font-mono tabular group-hover:brightness-[0.97]", CELL[c.lvl], COLS[i].demo && "italic")}>
                     {c.content}
                   </td>
                 ))}
@@ -290,8 +355,8 @@ function Grid({ rows, onOpen, onDecisions }: { rows: Row[]; onOpen: (id: string)
         </table>
       </div>
       <p className="mt-3 max-w-5xl font-mono text-[10.5px] leading-relaxed text-muted">
-        Cover from stock (act &lt; 1 month). Price outlook = highest P50 change over 6 months across suppliers. Weakest supplier = lowest reliability grade (fictional companies, behaviour from the Eurostat import flow of their country). Paid vs market =
-        spend-weighted premium vs Eurostat unit value. Indicators = agent-found variables kept in the forecast.
+        Plan {data.plan.plan_id}, published {fmtPeriod(data.plan.decision_period)}. Levels are the plan&apos;s risks computed by the backend: cover = projected stock after the first month (shortage, unmet need); price outlook = supplier price
+        forecast rising &gt; 15 %; weakest supplier = lowest forecast availability; market signals = verified events applied to the plan. Columns marked demo (paid vs market, indicators) are concept data, not computed yet.
       </p>
       <Section
         className="mt-6 max-w-3xl"
@@ -311,32 +376,54 @@ function Grid({ rows, onOpen, onDecisions }: { rows: Row[]; onOpen: (id: string)
 }
 
 // ---------------------------------------------------------------- material file
-function MaterialFile({ row, rows, onPick, onDrill }: { row: Row; rows: Row[]; onPick: (id: string) => void; onDrill: (t: DrillTarget) => void }) {
-  const id = row.m.material_id;
-  const { data } = useMaterial(id);
+function MaterialFile({
+  data,
+  row,
+  rows,
+  who,
+  supplierName,
+  onPick,
+  onDrill,
+}: {
+  data: PlanData;
+  row: Row;
+  rows: Row[];
+  who: string;
+  supplierName: (id: string) => string;
+  onPick: (id: string) => void;
+  onDrill: (t: DrillTarget) => void;
+}) {
+  const id = row.id;
   const sigs = signalsFor(id);
   const inds = indicatorsFor(id);
-  const decs = decisionsFor(id);
-  const sc = scoresFor(id);
-  const strip = cells(row);
+  const strip = cells(row, supplierName);
+  const sups = data.suppliers.filter((s) => s.product_id === id);
+  const props = [...row.proposals].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || a.order_period.localeCompare(b.order_period));
+  const flows = row.projection.map((x) => ({
+    period: x.period,
+    need_p50: x.need_p50,
+    need_p90: x.need_p90,
+    projected_stock: x.projected_qty - x.shortfall_qty,
+    incoming: x.incoming_qty + x.planned_qty,
+  }));
   return (
     <div className="grid gap-6 lg:grid-cols-[180px_minmax(0,1fr)]">
       <aside className="min-w-0 lg:sticky lg:top-20 lg:self-start">
         {/* Below lg the picker is one scrolling row, so the file starts on the first screen. */}
         <ul className="flex overflow-x-auto border-t border-ink lg:block">
           {rows.map((r) => (
-            <li key={r.m.material_id} className="shrink-0">
+            <li key={r.id} className="shrink-0">
               <button
                 type="button"
-                onClick={() => onPick(r.m.material_id)}
-                aria-current={r.m.material_id === id ? "true" : undefined}
+                onClick={() => onPick(r.id)}
+                aria-current={r.id === id ? "true" : undefined}
                 className={cx(
                   "flex w-full items-center gap-2 whitespace-nowrap border-b border-line px-2 py-2.5 text-left text-[12.5px] transition-colors lg:py-1.5",
-                  r.m.material_id === id ? "bg-ink font-medium text-paper" : "text-ink-2 hover:bg-paper-2",
+                  r.id === id ? "bg-ink font-medium text-paper" : "text-ink-2 hover:bg-paper-2",
                 )}
               >
                 <Square level={r.overall} />
-                <span className="truncate">{r.m.name}</span>
+                <span className="truncate">{r.name}</span>
               </button>
             </li>
           ))}
@@ -348,39 +435,64 @@ function MaterialFile({ row, rows, onPick, onDrill }: { row: Row; rows: Row[]; o
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
             <h1 className="flex items-center gap-2.5 text-[28px] font-medium leading-tight tracking-[-0.03em] text-ink">
               <Square level={row.overall} size={10} />
-              {row.m.name}
+              {row.name}
             </h1>
             <p className="font-mono text-[11.5px] text-muted">
-              need {fmtQty(row.m.need_horizon_p50, row.m.unit)} over 6 months · {sc.length} suppliers: {sc.map((s) => s.company_short).join(", ") || "none"}
+              need {fmtQty(row.needP50, row.unit)} over {data.plan.horizon_months} months · {sups.length} suppliers: {sups.map((s) => shortName(s.name)).join(", ") || "none"}
             </p>
           </div>
           {/* Same cells as the grid row, labelled: the eye maps file ↔ grid at once. */}
           <div className="mt-3 grid grid-cols-2 gap-[3px] sm:grid-cols-4 xl:grid-cols-7">
-            {GROUPS.flatMap((g) => g.cols).map((c, i) => (
-              <div key={c} className={cx("min-w-0 px-2 py-1.5", CELL[strip[i].lvl])}>
-                <p className="label !text-[10px] !text-current opacity-75">{c}</p>
-                <p className="truncate font-mono text-[12px] tabular">{strip[i].content}</p>
+            {COLS.map((c, i) => (
+              <div key={c.name} className={cx("min-w-0 px-2 py-1.5", CELL[strip[i].lvl])}>
+                <p className="label !text-[10px] !text-current opacity-75">
+                  {c.name}
+                  {c.demo && <Demo />}
+                </p>
+                <p className={cx("truncate font-mono text-[12px] tabular", c.demo && "italic")}>{strip[i].content}</p>
               </div>
             ))}
           </div>
         </header>
 
-        {decs.length > 0 && (
-          <Section label={`Decide · ${decs.length}`}>
-            {decs.map((d) => (
-              <ProposalRow key={d.id} decision={d} onDrill={onDrill} />
+        {props.length > 0 && (
+          <Section label={`Decide · ${props.filter(isOpen).length} open`}>
+            {props.map((p) => (
+              <PlanProposal key={p.proposal_id} proposal={p} companyId={data.companyId} decidedBy={who} />
             ))}
           </Section>
         )}
 
         <div className="grid gap-6 xl:grid-cols-[5fr_7fr]">
-          <Section label="Stock vs need · with open orders">
-            {data ? <MaterialFlowChart periods={data.weekly ?? data.monthly ?? []} unit={data.material.unit} height={210} /> : <p className="font-mono text-[12px] text-muted">Loading…</p>}
+          <Section label="Stock vs need · with open orders and planned receipts">
+            <MaterialFlowChart periods={flows} unit={row.unit} height={210} />
           </Section>
-          <Section label="Supplier benchmark" aside={<span className="font-mono text-[10.5px]">fictional companies · Eurostat behaviour</span>}>
+          <Section label={`Risks · ${row.risks.length}`}>
+            {row.risks.length ? (
+              <ul className="-mt-1">
+                {row.risks.map((r) => (
+                  <li key={r.risk_id} className="flex items-baseline gap-3 border-b border-line py-1.5 last:border-b-0">
+                    <Sev level={r.level} />
+                    <span className="min-w-0 text-[12.5px] leading-snug text-ink-2">
+                      {r.supplier_id ? (
+                        <button type="button" onClick={() => onDrill({ type: "supplier", id: r.supplier_id! })} className="text-left hover:underline">
+                          {r.message}
+                        </button>
+                      ) : (
+                        r.message
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[12.5px] text-muted">No risk on this ingredient in the plan.</p>
+            )}
+          </Section>
+          <Section label={<>Supplier benchmark<Demo /></>} aside={<span className="font-mono text-[10.5px]">fictional companies · concept scores</span>} className="xl:col-span-2">
             <SupplierBench materialId={id} onSelect={(x) => onDrill({ type: "supplier", id: x })} />
           </Section>
-          <Section label={`Market watch · ${sigs.length}`}>
+          <Section label={<>Market watch · {sigs.length}<Demo /></>}>
             {sigs.length ? (
               <div className="-mt-1">
                 {sigs.map((s) => (
@@ -391,7 +503,7 @@ function MaterialFile({ row, rows, onPick, onDrill }: { row: Row; rows: Row[]; o
               <p className="text-[12.5px] text-muted">No signal on this ingredient this month.</p>
             )}
           </Section>
-          <Section label={`Indicators in its forecast · ${inds.length}`}>
+          <Section label={<>Indicators in its forecast · {inds.length}<Demo /></>}>
             {inds.length ? (
               <div className="-mt-1">
                 {inds.map((i) => (
@@ -409,8 +521,8 @@ function MaterialFile({ row, rows, onPick, onDrill }: { row: Row; rows: Row[]; o
 }
 
 // ---------------------------------------------------------------- decisions
-/** Compact proposal row: meta + title + recommendation | amount | actions; diagnosis unfolds below. */
-function ProposalRow({ decision: d, onDrill, onMaterial }: { decision: Decision; onDrill: (t: DrillTarget) => void; onMaterial?: (id: string) => void }) {
+/** Concept decision (renegotiate, comply, batch): local to the browser, demo data. */
+function ConceptDecisionRow({ decision: d, onDrill, onMaterial }: { decision: Decision; onDrill: (t: DrillTarget) => void; onMaterial?: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const decided = !!useDecisions().verdicts[d.id];
   return (
@@ -440,7 +552,7 @@ function ProposalRow({ decision: d, onDrill, onMaterial }: { decision: Decision;
         </div>
         <div className="md:text-right">
           <p className="figure text-[18px] text-ink">{d.at_stake_eur > 0 ? fmtEurCompact(d.at_stake_eur) : "—"}</p>
-          <p className="text-[11px] text-muted">{d.kind === "renegotiate" ? "recoverable / 12 mo" : "cost of inaction"}</p>
+          <p className="text-[11px] text-muted">{d.kind === "renegotiate" ? "recoverable / 12 mo" : "at stake"}</p>
         </div>
         <DecisionActions decision={d} />
       </div>
@@ -453,25 +565,34 @@ function ProposalRow({ decision: d, onDrill, onMaterial }: { decision: Decision;
   );
 }
 
-function DecisionsScreen({ onDrill, onMaterial }: { onDrill: (t: DrillTarget) => void; onMaterial: (id: string) => void }) {
-  const { verdicts } = useDecisions();
-  const pending = DECISIONS.filter((d) => !verdicts[d.id]);
-  const atStake = pending.filter((d) => d.kind !== "renegotiate").reduce((s, d) => s + d.at_stake_eur, 0);
+function DecisionsScreen({ data, who, onDrill, onMaterial }: { data: PlanData; who: string; onDrill: (t: DrillTarget) => void; onMaterial: (id: string) => void }) {
+  const props = [...data.proposals].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || effCost(b) - effCost(a));
+  const pending = props.filter(isOpen);
+  const ordered = props.filter((p) => p.purchase_order_id).length;
+  const concept = DECISIONS.filter((d) => d.kind === "renegotiate" || d.kind === "comply"); // purchases (buy, batch) come from the plan above
   return (
     <div>
       <Headline
-        label="Decisions · worst first · nothing is ordered without your approval"
+        label="Decisions · nothing is ordered without your approval"
         title={`${pending.length} ${pending.length === 1 ? "decision" : "decisions"} waiting for you`}
         figures={[
-          { value: fmtEurCompact(atStake), label: "cost of inaction still open", act: atStake > 0 },
-          { value: `${DECISIONS.length - pending.length}/${DECISIONS.length}`, label: "decided in this session" },
+          { value: fmtEurCompact(pending.reduce((a, p) => a + effCost(p), 0)), label: "purchases awaiting approval", act: pending.length > 0 },
+          { value: `${props.length - pending.length}/${props.length}`, label: "decided" },
+          { value: ordered, label: "orders in the outbox" },
         ]}
       />
-      <Section label="Queue">
-        {DECISIONS.map((d) => (
-          <ProposalRow key={d.id} decision={d} onDrill={onDrill} onMaterial={onMaterial} />
+      <Section label={`Plan ${data.plan.plan_id} · purchase proposals`}>
+        {props.map((p) => (
+          <PlanProposal key={p.proposal_id} proposal={p} companyId={data.companyId} decidedBy={who} onMaterial={onMaterial} />
         ))}
       </Section>
+      {concept.length > 0 && (
+        <Section label={<>Supplier actions · concept<Demo /></>} aside="kept in this browser, nothing is sent" className="mt-8">
+          {concept.map((d) => (
+            <ConceptDecisionRow key={d.id} decision={d} onDrill={onDrill} onMaterial={onMaterial} />
+          ))}
+        </Section>
+      )}
     </div>
   );
 }

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated from the backend OpenAPI by `make schema`:
+    "lib/contract/api.gen.ts",
   ]),
 ]);
 
