@@ -9,8 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from biscuitpilot import catalogue, config, db, publicdata, refdata, screening
-from biscuitpilot.forecast import features, folds
+from biscuitpilot import catalogue, config, db, screening
+from biscuitpilot.forecast import features
+from biscuitpilot.ingest import eurostat as publicdata
 from biscuitpilot.tuner import cli, run
 
 D = date(2025, 9, 1)
@@ -41,22 +42,26 @@ def test_publication_lag_follows_the_dataset():
 
 def test_catalogue_build_keeps_covered_series_with_metadata():
     ms = config.periods(config.DATA_START, 100)
-    ri = pd.concat([
-        pd.DataFrame({"period": ms, "index_id": "IT/C1082", "value": 100.0, "source": "t"}),
-        pd.DataFrame({"period": ms[:50], "index_id": "IT/C1081", "value": 100.0, "source": "t"}),   # 50 %: dropped
-        pd.DataFrame({"period": ms, "index_id": "COMEXT/080222/IT", "value": [0.0] * 30 + [5.0] * 70, "source": "t"}),
-    ])
+    ri = pd.concat(
+        [
+            pd.DataFrame({"period": ms, "index_id": "IT/C1082", "value": 100.0, "source": "t"}),
+            pd.DataFrame({"period": ms[:50], "index_id": "IT/C1081", "value": 100.0, "source": "t"}),  # 50 %: dropped
+            pd.DataFrame(
+                {"period": ms, "index_id": "COMEXT/080222/IT", "value": [0.0] * 30 + [5.0] * 70, "source": "t"}
+            ),
+        ]
+    )
     cat = catalogue.build(ri).set_index("name")
-    assert set(cat.index) == {"prod_it_c1082"}                     # imports: 70 % non-zero months < 80 %
+    assert set(cat.index) == {"prod_it_c1082"}  # imports: 70 % non-zero months < 80 %
     r = cat.loc["prod_it_c1082"]
     assert r["publication_lag"] == 1 and r["n_points"] == 100 and "Italy" in r["description"]
-    assert "fat_reduced_cocoa" in r["materials"]                   # C1082 is that material's NACE code
+    assert "fat_reduced_cocoa" in r["materials"]  # C1082 is that material's NACE code
 
 
 def test_partner_series_fill_zero_months_and_unit_values():
     ms = config.periods(config.DATA_START, 60)
     flows = pd.DataFrame({"period": ms, "hs6": "080222", "partner": "IT", "qty_t": 10.0, "value_eur": 60000.0})
-    flows = flows.drop(index=5)                                    # a month without trade
+    flows = flows.drop(index=5)  # a month without trade
     out = publicdata.partner_series(flows, ms[-1])
     t = out[out["index_id"] == "COMEXT/080222/IT"].set_index("period")["value"]
     assert len(t) == 60 and t.loc[ms[5]] == 0.0
@@ -73,16 +78,16 @@ def test_catalogue_variable_scoped_to_one_material(loaded_db):
     hz = [i for i, s in enumerate(ids) if s.startswith("hazelnuts__")]
     other = [i for i, s in enumerate(ids) if not s.startswith("hazelnuts__")]
     assert hz and other
-    assert np.isfinite(pc[hz, 0]).all() and np.isnan(pc[other, 0]).all()     # other flows: masked row
-    assert np.isfinite(pc[:, 1]).all()                                         # unscoped: every series
+    assert np.isfinite(pc[hz, 0]).all() and np.isnan(pc[other, 0]).all()  # other flows: masked row
+    assert np.isfinite(pc[:, 1]).all()  # unscoped: every series
     np.testing.assert_allclose(pc[hz[0], 1], pc[other[0], 1])
 
 
 def test_catalogue_variable_validation(loaded_db):
     assert features.catalogue_variable("imp_080222_it", "volume", D)["scope"] == "all"
     assert features.catalogue_variable("imp_080222_it@not_a_material", "volume", D) is None
-    assert features.catalogue_variable("imp_080222_it@hazelnuts", "demand", D) is None    # no scope for demand
-    assert features.catalogue_variable("prod_fr_c1072", "demand", D) is None             # demand anchor excluded
+    assert features.catalogue_variable("imp_080222_it@hazelnuts", "demand", D) is None  # no scope for demand
+    assert features.catalogue_variable("prod_fr_c1072", "demand", D) is None  # demand anchor excluded
     assert features.catalogue_variable("prod_fr_c1072", "price", D) is not None
     assert features.catalogue_variable("nope_series", "price", D) is None
     with pytest.raises(ValueError):
@@ -107,8 +112,20 @@ def test_catalogue_variable_respects_publication_lag(loaded_db, monkeypatch):
 
 def test_experiment_accepts_catalogue_names(loaded_db, capsys, monkeypatch):
     monkeypatch.delenv("BP_METRIC", raising=False)
-    assert cli.main(["experiment", "--target", "volume", "--vars", "imp_080222_it@hazelnuts",
-                     "--note", "substitution between origins"]) == 0
+    assert (
+        cli.main(
+            [
+                "experiment",
+                "--target",
+                "volume",
+                "--vars",
+                "imp_080222_it@hazelnuts",
+                "--note",
+                "substitution between origins",
+            ]
+        )
+        == 0
+    )
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert out["vars"] == ["imp_080222_it@hazelnuts"] and len(out["per_fold"]) == len(config.VALIDATION_DECISIONS)
     assert cli.main(["experiment", "--target", "volume", "--vars", "imp_999999_xx"]) == 1
@@ -148,13 +165,15 @@ def test_screening_ignores_values_after_the_cutoff(loaded_db):
     ent = catalogue.entries()
     ent = ent[ent["index_id"].isin(["DE/C105", "COMEXT/080222/IT"])]
     before = screening.screen("price", entries=ent).sort_values(["scope", "name"]).reset_index(drop=True)
-    orig = db.query_df("SELECT period, index_id, value, source FROM {db}.real_indices FINAL "
-                       "WHERE index_id IN ('DE/C105', 'COMEXT/080222/IT')")
+    orig = db.query_df(
+        "SELECT period, index_id, value, source FROM {db}.real_indices FINAL "
+        "WHERE index_id IN ('DE/C105', 'COMEXT/080222/IT')"
+    )
     cut = orig["index_id"].map(lambda i: config.add_periods(fold, -config.index_lag(i)))
-    late = orig[pd.to_datetime(orig["period"]).dt.date >= cut].copy()       # not published at the fold
+    late = orig[pd.to_datetime(orig["period"]).dt.date >= cut].copy()  # not published at the fold
     assert len(late)
     try:
-        db.insert_df("real_indices", late.assign(value=late["value"] * 50 + 1e6))   # FINAL: latest insert wins
+        db.insert_df("real_indices", late.assign(value=late["value"] * 50 + 1e6))  # FINAL: latest insert wins
         after = screening.screen("price", entries=ent).sort_values(["scope", "name"]).reset_index(drop=True)
         pd.testing.assert_frame_equal(before, after)
     finally:
@@ -182,7 +201,7 @@ def test_search_vars_output(loaded_db, capsys):
     assert set(c) >= {"name", "description", "score", "r", "lag", "n", "tried"}
     assert all(x["name"].endswith("@hazelnuts") for x in out["candidates"])
     assert out["screened_before"] == str(min(config.VALIDATION_DECISIONS))
-    assert any(s["name"] == "hazelnut_frost" for s in out.get("signals", []))     # discovered signals too
+    assert any(s["name"] == "hazelnut_frost" for s in out.get("signals", []))  # discovered signals too
     assert screening.main(["search-vars", "--target", "volume", "--query", "germany dairy"]) == 0
     q = json.loads(capsys.readouterr().out)
     assert q["candidates"] and all("germany" in x["description"].lower() for x in q["candidates"])
@@ -198,5 +217,5 @@ def test_wrapper_allows_search_vars_but_not_backtest(loaded_db):
     r = subprocess.run([str(wrapper), "backtest", "--target", "demand"], capture_output=True, text=True)
     assert r.returncode == 2 and "only" in r.stdout
     r = subprocess.run([str(wrapper), "search-vars", "--target", "nope"], capture_output=True, text=True)
-    assert "only" not in r.stdout                                   # reached the bp command (argparse error)
+    assert "only" not in r.stdout  # reached the bp command (argparse error)
     assert "search-vars" in (config.AGENT_WORKSPACE / "README.md").read_text()

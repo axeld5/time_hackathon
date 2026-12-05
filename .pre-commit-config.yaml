@@ -1,0 +1,29 @@
+# pre-commit install   (uv run --project backend pre-commit install)
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: end-of-file-fixer
+        exclude: ^(schemas/|reports/|analysis/)
+      - id: trailing-whitespace
+        exclude: ^(schemas/|reports/|analysis/)
+      - id: check-yaml
+      - id: check-added-large-files
+        args: [--maxkb=3000]
+      - id: detect-private-key
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.12.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+  - repo: local
+    hooks:
+      - id: no-env-files
+        name: no .env files (only .env.example)
+        entry: .env files hold secrets and must never be committed
+        language: fail
+        files: (^|/)\.env(\..*)?$
+        exclude: (^|/)\.env\.example$

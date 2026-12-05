@@ -4,10 +4,10 @@
 > times, minimum orders) are **invented**. The use case is *inspired* by the Biscuiterie de Quimper; no
 > figure comes from the company. The supply side (import volumes and prices by origin country) and the
 > national production indices are **real** public data (Eurostat), loaded by `bp load-eurostat`
-> (`biscuitpilot/publicdata.py`).
+> (`biscuitpilot/ingest/eurostat.py`).
 
 ```
-uv run bp load-eurostat [--refresh] [--offline] [--reset]   # real data first
+uv run bp load-eurostat [--refresh] [--offline] [--reset]   # real data first (or `make pull-cloud`)
 uv run bp generate                                          # then the company layer
 ```
 

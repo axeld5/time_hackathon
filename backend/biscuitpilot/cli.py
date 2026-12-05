@@ -9,8 +9,10 @@ import importlib
 import sys
 
 COMMANDS = {
+    # database
+    "db": ("biscuitpilot.dbadmin", "Schema migrations, status, schema dump, push local -> ClickHouse Cloud"),
     # data
-    "load-eurostat": ("biscuitpilot.publicdata", "Load the real public data (Eurostat, FRED) + master data"),
+    "load-eurostat": ("biscuitpilot.ingest.eurostat", "Load the real public data (Eurostat, FRED) + master data"),
     "generate": ("biscuitpilot.simulate.company", "Generate the synthetic company layer (sales, stock, orders)"),
     # forecasting + tuning
     "vars": ("biscuitpilot.tuner.cli", "List the candidate variables of a target"),
@@ -20,17 +22,18 @@ COMMANDS = {
     "history": ("biscuitpilot.tuner.cli", "Experiment history"),
     "freeze": ("biscuitpilot.tuner.cli", "Freeze the configuration of a target"),
     "tune": ("biscuitpilot.tuner.run", "Run Vibe (Mistral Large 4) to tune a target"),
-    "backtest": ("biscuitpilot.backtest", "Frozen backtest on the holdout (never seen while tuning)"),
+    "backtest": ("biscuitpilot.forecast.backtest", "Frozen backtest on the holdout (never seen while tuning)"),
     "forecast": ("biscuitpilot.forecast.runner", "Live forecast with the frozen configurations"),
-    "variables-report": ("biscuitpilot.report", "Write reports/variables.md: variables studied and retained"),
+    "variables-report": ("biscuitpilot.forecast.report", "Write reports/variables.md: variables studied and retained"),
     # discovery
     "discover": ("biscuitpilot.discover.events", "H agent: discover external signals"),
     "fetch-series": ("biscuitpilot.discover.fetch", "H agent: find, download and register a public series"),
     "verify-signals": ("biscuitpilot.discover.verify", "Check the source pages of external signals (event overlay)"),
     # prescription + approvals
     "propose": ("biscuitpilot.prescribe.procurement", "Purchase proposals + Mistral explanations"),
-    "approve": ("biscuitpilot.approvals", "Approve / modify / reject / execute a proposal"),
+    "approve": ("biscuitpilot.prescribe.approvals", "Approve / modify / reject / execute a proposal"),
     "serve": ("biscuitpilot.api.main", "Start the FastAPI backend"),
+    "openapi": ("biscuitpilot.api.main", "Write the API contract to schemas/openapi.json"),
 }
 
 

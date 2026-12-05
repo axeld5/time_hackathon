@@ -25,7 +25,8 @@ import zlib
 import numpy as np
 import pandas as pd
 
-from .. import bom, config, db, refdata
+from .. import config, db, refdata
+from ..prescribe import bom
 
 OWNED_TABLES = ["sales", "material_stock", "open_orders"]
 
@@ -36,8 +37,10 @@ def rng_for(name: str, seed: int = config.SEED) -> np.random.Generator:
 
 
 def demand_index() -> pd.Series:
-    df = db.query_df("SELECT period, value FROM {db}.real_indices FINAL WHERE index_id = {i:String} ORDER BY period",
-                     {"i": config.DEMAND_INDEX_ID})
+    df = db.query_df(
+        "SELECT period, value FROM {db}.real_indices FINAL WHERE index_id = {i:String} ORDER BY period",
+        {"i": config.DEMAND_INDEX_ID},
+    )
     if df.empty:
         raise RuntimeError(f"no {config.DEMAND_INDEX_ID} in real_indices: run `bp load-eurostat` first")
     return pd.Series(df["value"].astype(float).values, index=pd.to_datetime(df["period"]).dt.date)
@@ -62,16 +65,23 @@ def list_price(period) -> float:
 
 def sales_frame(demand: pd.Series) -> pd.DataFrame:
     price = [list_price(p) for p in demand.index]
-    return pd.DataFrame({"period": list(demand.index), "site_id": config.MAIN_SITE,
-                         "channel_id": next(iter(config.CHANNELS)), "product_id": config.PRODUCT_ID,
-                         "qty_t": demand.values, "list_price_eur_kg": price,
-                         "revenue_eur": (demand.values * 1000 * np.array(price)).round(2)})
+    return pd.DataFrame(
+        {
+            "period": list(demand.index),
+            "site_id": config.MAIN_SITE,
+            "channel_id": next(iter(config.CHANNELS)),
+            "product_id": config.PRODUCT_ID,
+            "qty_t": demand.values,
+            "list_price_eur_kg": price,
+            "revenue_eur": (demand.values * 1000 * np.array(price)).round(2),
+        }
+    )
 
 
 def average_need(demand: pd.Series) -> dict[str, float]:
     """Mean monthly need per material over the last 12 periods, in material unit."""
     per_t = bom.unit_requirements(config.PRODUCT_ID, bom.edges_from_csv())
-    mean_t = float(demand.iloc[-config.PERIODS_PER_YEAR:].mean())
+    mean_t = float(demand.iloc[-config.PERIODS_PER_YEAR :].mean())
     mats = refdata.materials_by_id()
     return {m: refdata.convert(mean_t * r, config.PRODUCT_UNIT, mats[m].unit) for m, r in per_t.items()}
 
@@ -81,17 +91,30 @@ def stock_and_orders(need: dict[str, float], suppliers: list[refdata.Supplier]) 
     stock, orders = [], []
     for m in refdata.materials():
         avg = need.get(m.material_id, 0.0)
-        stock.append({"period": config.HISTORY_END, "site_id": config.MAIN_SITE, "material_id": m.material_id,
-                      "qty": round(avg * rng.uniform(0.8, 2.2), 1)})
+        stock.append(
+            {
+                "period": config.HISTORY_END,
+                "site_id": config.MAIN_SITE,
+                "material_id": m.material_id,
+                "qty": round(avg * rng.uniform(0.8, 2.2), 1),
+            }
+        )
         sups = [s for s in suppliers if s.material_id == m.material_id]
         if sups and rng.random() < 0.5:
             s = sups[int(rng.integers(len(sups)))]
             due = config.add_periods(config.LIVE_DECISION, int(rng.integers(2)))
-            orders.append({"order_id": f"OO-{config.HISTORY_END:%Y%m}-{m.material_id}", "supplier_id": s.supplier_id,
-                           "material_id": m.material_id, "qty": float(max(s.min_order, round(avg * rng.uniform(0.5, 1.0), -1))),
-                           "expected_period": due})
-    return pd.DataFrame(stock), pd.DataFrame(orders, columns=["order_id", "supplier_id", "material_id", "qty",
-                                                              "expected_period"])
+            orders.append(
+                {
+                    "order_id": f"OO-{config.HISTORY_END:%Y%m}-{m.material_id}",
+                    "supplier_id": s.supplier_id,
+                    "material_id": m.material_id,
+                    "qty": float(max(s.min_order, round(avg * rng.uniform(0.5, 1.0), -1))),
+                    "expected_period": due,
+                }
+            )
+    return pd.DataFrame(stock), pd.DataFrame(
+        orders, columns=["order_id", "supplier_id", "material_id", "qty", "expected_period"]
+    )
 
 
 def build() -> dict[str, pd.DataFrame]:
@@ -119,8 +142,10 @@ def main(argv: list[str] | None = None) -> int:
         db.insert_df(t, tables[t])
     s = tables["sales"]
     print(f"Database '{config.DATABASE}': SYNTHETIC company layer on the real {config.DEMAND_INDEX_ID} index")
-    print(f"  sales           {len(s):>5} periods  {min(s['period'])} -> {max(s['period'])}, "
-          f"last 12 months {s['qty_t'].tail(12).sum():,.0f} t, max month {s['qty_t'].max():,.0f} t")
+    print(
+        f"  sales           {len(s):>5} periods  {min(s['period'])} -> {max(s['period'])}, "
+        f"last 12 months {s['qty_t'].tail(12).sum():,.0f} t, max month {s['qty_t'].max():,.0f} t"
+    )
     print(f"  material_stock  {len(tables['material_stock']):>5} rows (snapshot {config.HISTORY_END})")
     print(f"  open_orders     {len(tables['open_orders']):>5} rows")
     return 0

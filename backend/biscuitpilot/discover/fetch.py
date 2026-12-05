@@ -32,7 +32,7 @@ import json
 import os
 import re
 import uuid
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import httpx
@@ -74,19 +74,34 @@ class FoundSeries(BaseModel):
     frequency: str = Field(default="", description="monthly | daily | weekly | quarterly | annual")
     unit: str = Field(default="", description="unit of the values")
     licence: str = Field(default="", description="licence or terms of reuse")
-    publication_lag_months: int | None = Field(default=None, description="months after the end of a period "
-                                               "until its value is published, if stated by the publisher")
+    publication_lag_months: int | None = Field(
+        default=None,
+        description="months after the end of a period until its value is published, if stated by the publisher",
+    )
     publication_info: str = Field(default="", description="what the publisher says about release timing")
     date_column: str = Field(default="", description="name of the date column in the file")
     value_column: str = Field(default="", description="name of the value column in the file")
     series_filter: str = Field(default="", description="column=value selecting the series, if several")
     description: str = Field(default="", description="one sentence: what the series measures")
 
-    @field_validator("dataset_name", "publisher", "source_url", "download_url", "file_format", "frequency", "unit",
-                     "licence", "publication_info", "date_column", "value_column", "series_filter", "description",
-                     mode="before")
+    @field_validator(
+        "dataset_name",
+        "publisher",
+        "source_url",
+        "download_url",
+        "file_format",
+        "frequency",
+        "unit",
+        "licence",
+        "publication_info",
+        "date_column",
+        "value_column",
+        "series_filter",
+        "description",
+        mode="before",
+    )
     @classmethod
-    def _none_is_empty(cls, v):          # the agent answers null for what it did not find
+    def _none_is_empty(cls, v):  # the agent answers null for what it did not find
         return "" if v is None else v
 
 
@@ -136,8 +151,9 @@ def download(url: str, max_bytes: int = FETCH_MAX_BYTES) -> tuple[bytes, str, st
     if urlparse(url).scheme not in ("http", "https"):
         raise FetchError(f"only http(s) links are accepted, got {urlparse(url).scheme or 'none'!r}")
     chunks, size = [], 0
-    with httpx.stream("GET", url, timeout=60, follow_redirects=True,
-                      headers={"User-Agent": "Mozilla/5.0 (data download)"}) as r:
+    with httpx.stream(
+        "GET", url, timeout=60, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (data download)"}
+    ) as r:
         if urlparse(str(r.url)).scheme not in ("http", "https"):
             raise FetchError("redirected to a non-http(s) location")
         r.raise_for_status()
@@ -227,19 +243,40 @@ def _year_by_month(df: pd.DataFrame) -> pd.DataFrame | None:
             month_cols[k] = c
     if len(month_cols) < 12:
         return None
-    ycol = next((c for c in df.columns if c not in month_cols.values()
-                 and pd.to_numeric(df[c], errors="coerce").between(1800, 2100).mean() >= 0.8), None)
+    ycol = next(
+        (
+            c
+            for c in df.columns
+            if c not in month_cols.values() and pd.to_numeric(df[c], errors="coerce").between(1800, 2100).mean() >= 0.8
+        ),
+        None,
+    )
     if ycol is None:
         return None
     years = pd.to_numeric(df[ycol], errors="coerce")
-    rows = [(f"{int(y)}-{i + 1:02d}", v) for y, (_, r) in zip(years, df.iterrows()) if pd.notna(y)
-            for i, v in enumerate(r[month_cols[m]] for m in _MONTHS)]
+    rows = [
+        (f"{int(y)}-{i + 1:02d}", v)
+        for y, (_, r) in zip(years, df.iterrows())
+        if pd.notna(y)
+        for i, v in enumerate(r[month_cols[m]] for m in _MONTHS)
+    ]
     return pd.DataFrame(rows, columns=["date", "value"])
 
 
 def _full_month(k: str) -> str:
-    return {"jan": "january", "feb": "february", "mar": "march", "apr": "april", "jun": "june", "jul": "july",
-            "aug": "august", "sep": "september", "oct": "october", "nov": "november", "dec": "december"}.get(k, k)
+    return {
+        "jan": "january",
+        "feb": "february",
+        "mar": "march",
+        "apr": "april",
+        "jun": "june",
+        "jul": "july",
+        "aug": "august",
+        "sep": "september",
+        "oct": "october",
+        "nov": "november",
+        "dec": "december",
+    }.get(k, k)
 
 
 def table_to_series(df: pd.DataFrame, date_column: str = "", value_column: str = "", filters: str = "") -> pd.Series:
@@ -258,14 +295,16 @@ def table_to_series(df: pd.DataFrame, date_column: str = "", value_column: str =
             if d.notna().mean() >= 0.8 and d.nunique() >= MIN_POINTS // 2:
                 dcol = c
                 break
-    if dcol is None:                                      # wide: one column per period
+    if dcol is None:  # wide: one column per period
         heads = pd.Series([str(c) for c in df.columns])
         d, step = to_dates(heads)
         if d.notna().sum() >= MIN_POINTS:
             num = df[[c for c, ok in zip(df.columns, d.notna()) if ok]].apply(_numeric)
             if len(num) != 1:
-                raise FetchError(f"the file holds {len(num)} series (one per row); add --filter col=value. "
-                                 f"Columns: {', '.join(map(str, df.columns[:8]))}")
+                raise FetchError(
+                    f"the file holds {len(num)} series (one per row); add --filter col=value. "
+                    f"Columns: {', '.join(map(str, df.columns[:8]))}"
+                )
             return monthly(pd.Series(num.iloc[0].values, index=d[d.notna()].values), step)
         raise FetchError(f"no date column found. Columns: {', '.join(map(str, df.columns[:10]))}")
     dates, step = to_dates(df[dcol])
@@ -282,8 +321,10 @@ def table_to_series(df: pd.DataFrame, date_column: str = "", value_column: str =
     per_period = s.groupby(s.index.to_period("M")).nunique()
     if step in (1, 3, 12) and (per_period > 1).mean() > 0.5:
         cats = [str(c) for c in df.columns if c not in (dcol, vcol) and df[c].dtype == object][:5]
-        raise FetchError(f"several values per period (several series in one file); add --filter col=value "
-                         f"using one of the columns {cats}")
+        raise FetchError(
+            f"several values per period (several series in one file); add --filter col=value "
+            f"using one of the columns {cats}"
+        )
     return monthly(s, step)
 
 
@@ -324,11 +365,12 @@ def _delimiter(data: bytes) -> str:
 def parse(data: bytes, fmt: str, date_column: str = "", value_column: str = "", filters: str = "") -> pd.Series:
     if fmt == "json":
         obj = json.loads(data.decode("utf-8", errors="replace"))
-        if isinstance(obj, dict) and "dimension" in obj and "value" in obj:      # JSON-stat
-            from ..publicdata import jsonstat_frame
+        if isinstance(obj, dict) and "dimension" in obj and "value" in obj:  # JSON-stat
+            from ..ingest.eurostat import jsonstat_frame
+
             return table_to_series(jsonstat_frame(obj), date_column or "time", value_column or "value", filters)
         rows = obj
-        for _ in range(3):                                   # unwrap {"data": [...]}, [meta, [...]] ...
+        for _ in range(3):  # unwrap {"data": [...]}, [meta, [...]] ...
             if isinstance(rows, list) and rows and isinstance(rows[0], dict):
                 break
             if isinstance(rows, dict):
@@ -347,8 +389,15 @@ def parse(data: bytes, fmt: str, date_column: str = "", value_column: str = "", 
             if fmt == "xlsx":
                 df = pd.read_excel(io.BytesIO(data), header=header)
             else:
-                df = pd.read_csv(io.BytesIO(data), header=header, sep=sep, engine="python",
-                                 encoding_errors="replace", on_bad_lines="skip", skip_blank_lines=True)
+                df = pd.read_csv(
+                    io.BytesIO(data),
+                    header=header,
+                    sep=sep,
+                    engine="python",
+                    encoding_errors="replace",
+                    on_bad_lines="skip",
+                    skip_blank_lines=True,
+                )
             return table_to_series(df, date_column, value_column, filters)
         except FetchError as e:
             errors.append(str(e))
@@ -360,9 +409,17 @@ def parse(data: bytes, fmt: str, date_column: str = "", value_column: str = "", 
 
 
 # --------------------------------------------------------------------------- register
-def register(series: pd.Series, found: FoundSeries, lag: int, material: str | None = None,
-             query: str = "", file_path: str = "", sha: str = "", trace_id: str | None = None,
-             session_id: str = "") -> dict:
+def register(
+    series: pd.Series,
+    found: FoundSeries,
+    lag: int,
+    material: str | None = None,
+    query: str = "",
+    file_path: str = "",
+    sha: str = "",
+    trace_id: str | None = None,
+    session_id: str = "",
+) -> dict:
     """Store the series in real_indices and the catalogue; returns the catalogue row."""
     from .. import db
 
@@ -375,27 +432,69 @@ def register(series: pd.Series, found: FoundSeries, lag: int, material: str | No
         name = f"ext_{base}"
     index_id = f"EXT/{base}/lag{lag}"
     periods = pd.DatetimeIndex(series.index).date
-    db.insert_df("real_indices", pd.DataFrame({"period": periods, "index_id": index_id,
-                                               "value": series.astype(float).values,
-                                               "source": f"external:{found.download_url[:300]}"}))
+    db.insert_df(
+        "real_indices",
+        pd.DataFrame(
+            {
+                "period": periods,
+                "index_id": index_id,
+                "value": series.astype(float).values,
+                "source": f"external:{found.download_url[:300]}",
+            }
+        ),
+    )
     domain = urlparse(found.source_url or found.download_url).netloc
-    desc = (f"{_flat(found.dataset_name, 90)} ({_flat(found.publisher, 50)}); {_flat(found.unit, 40) or 'unit n/a'}; "
-            f"{_flat(found.frequency, 15) or 'frequency n/a'}; fetched by the web agent from {domain}")
-    row = {"name": name, "index_id": index_id, "dataset": "external", "country": "", "code": base,
-           "label": _flat(found.dataset_name, 90), "unit": _flat(found.unit, 40), "first_period": min(periods),
-           "last_period": max(periods), "n_points": len(series), "publication_lag": lag,
-           "materials": [material] if material else [], "description": desc}
+    desc = (
+        f"{_flat(found.dataset_name, 90)} ({_flat(found.publisher, 50)}); {_flat(found.unit, 40) or 'unit n/a'}; "
+        f"{_flat(found.frequency, 15) or 'frequency n/a'}; fetched by the web agent from {domain}"
+    )
+    row = {
+        "name": name,
+        "index_id": index_id,
+        "dataset": "external",
+        "country": "",
+        "code": base,
+        "label": _flat(found.dataset_name, 90),
+        "unit": _flat(found.unit, 40),
+        "first_period": min(periods),
+        "last_period": max(periods),
+        "n_points": len(series),
+        "publication_lag": lag,
+        "materials": [material] if material else [],
+        "description": desc,
+    }
     db.insert_df("catalogue", pd.DataFrame([row]).astype({"n_points": "uint32", "publication_lag": "uint8"}))
-    db.insert_df("fetched_series", pd.DataFrame([{
-        "fetch_id": f"fx-{uuid.uuid4().hex[:10]}", "ts": datetime.now(timezone.utc).replace(tzinfo=None),
-        "session_id": session_id, "agent": hagent.agent_name(), "query": query[:1000], "name": name,
-        "index_id": index_id, "dataset_name": _flat(found.dataset_name, 200), "publisher": _flat(found.publisher, 100),
-        "source_url": found.source_url[:500], "download_url": found.download_url[:500],
-        "licence": _flat(found.licence, 100), "frequency": _flat(found.frequency, 30), "unit": _flat(found.unit, 60),
-        "publication_lag": lag, "lag_stated": int(found.publication_lag_months is not None),
-        "first_period": min(periods), "last_period": max(periods), "n_points": len(series),
-        "file_path": file_path, "sha256": sha, "trace_id": trace_id or ""}]).astype(
-        {"publication_lag": "uint8", "lag_stated": "uint8", "n_points": "uint32"}))
+    db.insert_df(
+        "fetched_series",
+        pd.DataFrame(
+            [
+                {
+                    "fetch_id": f"fx-{uuid.uuid4().hex[:10]}",
+                    "ts": datetime.now(timezone.utc).replace(tzinfo=None),
+                    "session_id": session_id,
+                    "agent": hagent.agent_name(),
+                    "query": query[:1000],
+                    "name": name,
+                    "index_id": index_id,
+                    "dataset_name": _flat(found.dataset_name, 200),
+                    "publisher": _flat(found.publisher, 100),
+                    "source_url": found.source_url[:500],
+                    "download_url": found.download_url[:500],
+                    "licence": _flat(found.licence, 100),
+                    "frequency": _flat(found.frequency, 30),
+                    "unit": _flat(found.unit, 60),
+                    "publication_lag": lag,
+                    "lag_stated": int(found.publication_lag_months is not None),
+                    "first_period": min(periods),
+                    "last_period": max(periods),
+                    "n_points": len(series),
+                    "file_path": file_path,
+                    "sha256": sha,
+                    "trace_id": trace_id or "",
+                }
+            ]
+        ).astype({"publication_lag": "uint8", "lag_stated": "uint8", "n_points": "uint32"}),
+    )
     return row
 
 
@@ -414,24 +513,49 @@ def _screen(row: dict, target: str | None) -> dict | None:
     if df.empty:
         return {"note": "too few overlapping points before the first validation fold to score it"}
     best = df.sort_values("score", ascending=False)
-    return {"all": next(({"score": r.score, "lag": int(r.best_lag), "r": r.mean_r}
-                         for r in best[best["scope"] == "all"].itertuples()), None),
-            "best_materials": [{"material": r.scope, "score": r.score, "lag": int(r.best_lag)}
-                               for r in best[best["scope"] != "all"].head(3).itertuples()]}
+    return {
+        "all": next(
+            (
+                {"score": r.score, "lag": int(r.best_lag), "r": r.mean_r}
+                for r in best[best["scope"] == "all"].itertuples()
+            ),
+            None,
+        ),
+        "best_materials": [
+            {"material": r.scope, "score": r.score, "lag": int(r.best_lag)}
+            for r in best[best["scope"] != "all"].head(3).itertuples()
+        ],
+    }
 
 
-def fetch(query: str, target: str | None = None, material: str | None = None, filters: str = "",
-          max_time_s: float = 200, dry_run: bool = False, echo: bool = False) -> dict:
+def fetch(
+    query: str,
+    target: str | None = None,
+    material: str | None = None,
+    filters: str = "",
+    max_time_s: float = 200,
+    dry_run: bool = False,
+    echo: bool = False,
+) -> dict:
     log = (lambda *a: print(*a, flush=True)) if echo else (lambda *a: None)
     lf = tracing.langfuse()
     sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("fetch")
     task = build_task(query)
     out: dict = {}
-    with tracing.session(sid, "h-agent-fetch-series", tags=["h-agent", hagent.AGENT, "fetch-series",
-                                                            hagent.agent_name()]):
-        with lf.start_as_current_observation(as_type="agent", name="h-agent fetch-series", input=task,
-                                             metadata={"agent": hagent.AGENT, "caller": hagent.agent_name(),
-                                                       "target": target or "", "material": material or ""}) as root:
+    with tracing.session(
+        sid, "h-agent-fetch-series", tags=["h-agent", hagent.AGENT, "fetch-series", hagent.agent_name()]
+    ):
+        with lf.start_as_current_observation(
+            as_type="agent",
+            name="h-agent fetch-series",
+            input=task,
+            metadata={
+                "agent": hagent.AGENT,
+                "caller": hagent.agent_name(),
+                "target": target or "",
+                "material": material or "",
+            },
+        ) as root:
             trace_id = lf.get_current_trace_id()
             try:
                 result, steps = hagent.run(task, FoundSeries, root, log, max_time_s, max_steps=40)
@@ -441,30 +565,45 @@ def fetch(query: str, target: str | None = None, material: str | None = None, fi
                 root.update(metadata={"answer": found.model_dump()})
                 if not found.found or not found.download_url:
                     raise FetchError("the web agent found no downloadable file for this request")
-                with lf.start_as_current_observation(as_type="span", name="download",
-                                                     input={"url": found.download_url}) as sp:
+                with lf.start_as_current_observation(
+                    as_type="span", name="download", input={"url": found.download_url}
+                ) as sp:
                     data, fmt, final = download(found.download_url)
                     path, sha = ("", hashlib.sha256(data).hexdigest()) if dry_run else save(data, fmt)
                     sp.update(output={"bytes": len(data), "format": fmt, "final_url": final, "sha256": sha})
                 with lf.start_as_current_observation(as_type="span", name="parse") as sp:
                     series = parse(data, fmt, found.date_column, found.value_column, filters or found.series_filter)
-                    sp.update(output={"months": len(series), "first": str(series.index.min().date()),
-                                      "last": str(series.index.max().date())})
+                    sp.update(
+                        output={
+                            "months": len(series),
+                            "first": str(series.index.min().date()),
+                            "last": str(series.index.max().date()),
+                        }
+                    )
                 lag = publication_lag(found)
-                out = {"name": f"ext_{slug(found.dataset_name or query)}", "rows": len(series),
-                       "periods": f"{series.index.min():%Y-%m}..{series.index.max():%Y-%m}",
-                       "publication_lag": lag, "lag_source": "stated by the source"
-                       if found.publication_lag_months is not None else "default (not stated)",
-                       "dataset": _flat(found.dataset_name, 90), "publisher": _flat(found.publisher, 60),
-                       "unit": _flat(found.unit, 40), "frequency": _flat(found.frequency, 15),
-                       "source_url": found.source_url[:300], "steps": steps}
+                out = {
+                    "name": f"ext_{slug(found.dataset_name or query)}",
+                    "rows": len(series),
+                    "periods": f"{series.index.min():%Y-%m}..{series.index.max():%Y-%m}",
+                    "publication_lag": lag,
+                    "lag_source": "stated by the source"
+                    if found.publication_lag_months is not None
+                    else "default (not stated)",
+                    "dataset": _flat(found.dataset_name, 90),
+                    "publisher": _flat(found.publisher, 60),
+                    "unit": _flat(found.unit, 40),
+                    "frequency": _flat(found.frequency, 15),
+                    "source_url": found.source_url[:300],
+                    "steps": steps,
+                }
                 if not dry_run:
                     row = register(series, found, lag, material, query, path, sha, trace_id, sid)
                     out["name"] = row["name"]
                     out["description"] = row["description"]
                     out["screening"] = _screen(row, target)
-                    out["use"] = (f"./bp experiment --target {target or '<target>'} --vars {row['name']}"
-                                  + (f" (or {row['name']}@{material} for that material's flows only)" if material else ""))
+                    out["use"] = f"./bp experiment --target {target or '<target>'} --vars {row['name']}" + (
+                        f" (or {row['name']}@{material} for that material's flows only)" if material else ""
+                    )
                 root.update(output=out)
             except (FetchError, httpx.HTTPError, ValueError) as e:
                 out = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
@@ -473,8 +612,14 @@ def fetch(query: str, target: str | None = None, material: str | None = None, fi
                 out = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
                 root.update(output=out, level="ERROR")
     lf.flush()
-    hagent.log_call("fetch-series", query, "error" if "error" in out else "ok",
-                    out.get("error") or out.get("name", ""), trace_id, sid)
+    hagent.log_call(
+        "fetch-series",
+        query,
+        "error" if "error" in out else "ok",
+        out.get("error") or out.get("name", ""),
+        trace_id,
+        sid,
+    )
     out["langfuse_url"] = tracing.trace_url(trace_id)
     return out
 
@@ -483,8 +628,10 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(argv or [])
     if argv and argv[0] == "fetch-series":
         argv = argv[1:]
-    p = argparse.ArgumentParser(prog="bp fetch-series", description="H agent: find, download and register a "
-                                "public time series as a catalogue candidate")
+    p = argparse.ArgumentParser(
+        prog="bp fetch-series",
+        description="H agent: find, download and register a public time series as a catalogue candidate",
+    )
     p.add_argument("--query", required=True, help="what series, and why (the economic hypothesis)")
     p.add_argument("--target", choices=list(config.TARGETS), default=None, help="score it for this target")
     p.add_argument("--material", default=None, help="material the series relates to (metadata)")

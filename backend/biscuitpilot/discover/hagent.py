@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 import pandas as pd
 
 AGENT = "h/web-surfer-flash"
-VIBE_MAX_TIME_S = 200        # Vibe's shell tool times out after 300 s: keep an H call (+ download) under it
+VIBE_MAX_TIME_S = 200  # Vibe's shell tool times out after 300 s: keep an H call (+ download) under it
 
 
 def max_time(requested: float) -> float:
@@ -44,9 +44,15 @@ def run(task: str, schema, root, log=lambda *a: None, max_time_s: float = 300, m
     """One H session answering `task` with the Pydantic `schema`; spans under `root`. -> (result, steps)."""
     from hai_agents import Client
 
-    client = Client()   # HAI_API_KEY from .env
-    session = client.start_session(agent=AGENT, messages=task, answer_schema=schema, max_steps=max_steps,
-                                   max_time_s=max_time(max_time_s), idle_timeout_s=None)
+    client = Client()  # HAI_API_KEY from .env
+    session = client.start_session(
+        agent=AGENT,
+        messages=task,
+        answer_schema=schema,
+        max_steps=max_steps,
+        max_time_s=max_time(max_time_s),
+        idle_timeout_s=None,
+    )
     log(f"H session {session.id} started with {AGENT}")
     root.update(metadata={"h_session_id": session.id})
     steps = 0
@@ -56,8 +62,9 @@ def run(task: str, schema, root, log=lambda *a: None, max_time_s: float = 300, m
             if line:
                 steps += 1
                 log(f"  [{line[0]}] {line[1][:160]}")
-                root.start_observation(name=line[0], output=line[1],
-                                       level="ERROR" if line[0] == "error" else "DEFAULT").end()
+                root.start_observation(
+                    name=line[0], output=line[1], level="ERROR" if line[0] == "error" else "DEFAULT"
+                ).end()
         result = session.wait_for_completion()
     finally:
         status = str(getattr(session.status(), "status", ""))
@@ -76,9 +83,23 @@ def log_call(tool: str, query: str, status: str, result: str, trace_id: str | No
     try:
         from .. import db
 
-        db.insert_df("agent_calls", pd.DataFrame([{
-            "call_id": f"h-{uuid.uuid4().hex[:10]}", "ts": datetime.now(timezone.utc).replace(tzinfo=None),
-            "session_id": session_id, "agent": agent_name(), "tool": tool, "query": query[:1000],
-            "status": status, "result": result[:1000], "trace_id": trace_id or ""}]))
+        db.insert_df(
+            "agent_calls",
+            pd.DataFrame(
+                [
+                    {
+                        "call_id": f"h-{uuid.uuid4().hex[:10]}",
+                        "ts": datetime.now(timezone.utc).replace(tzinfo=None),
+                        "session_id": session_id,
+                        "agent": agent_name(),
+                        "tool": tool,
+                        "query": query[:1000],
+                        "status": status,
+                        "result": result[:1000],
+                        "trace_id": trace_id or "",
+                    }
+                ]
+            ),
+        )
     except Exception:  # noqa: BLE001
         pass

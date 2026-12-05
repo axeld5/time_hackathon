@@ -32,7 +32,7 @@ import pandas as pd
 
 from .. import refdata
 
-DEFAULT_EFFECT = 0.30            # on/off event without a stated size: -30 % availability / +30 % price
+DEFAULT_EFFECT = 0.30  # on/off event without a stated size: -30 % availability / +30 % price
 EFFECT_BY_KIND = {"supply_shock": "supply", "supply": "supply", "logistics": "supply", "price": "price"}
 SCENARIO_LABEL = "event scenario (prescription-side adjustment, model forecast unchanged)"
 
@@ -64,11 +64,18 @@ class Signal:
         return v if 0.0 < v < 1.0 else DEFAULT_EFFECT
 
     def public(self) -> dict:
-        return {"signal_id": self.signal_id, "name": self.name, "source_url": self.source_url,
-                "announced_on": self.announced_on.isoformat(), "effect": self.resolved_effect,
-                "magnitude": round(self.magnitude, 3), "start_period": self.start_period.isoformat(),
-                "end_period": self.end_period.isoformat(), "description": self.description,
-                "verification_status": self.verification_status}
+        return {
+            "signal_id": self.signal_id,
+            "name": self.name,
+            "source_url": self.source_url,
+            "announced_on": self.announced_on.isoformat(),
+            "effect": self.resolved_effect,
+            "magnitude": round(self.magnitude, 3),
+            "start_period": self.start_period.isoformat(),
+            "end_period": self.end_period.isoformat(),
+            "description": self.description,
+            "verification_status": self.verification_status,
+        }
 
 
 @dataclass
@@ -76,13 +83,20 @@ class Applied:
     signal: Signal
     supplier_ids: list[str]
     months: list[str]
-    factor: float                 # multiplier applied (availability or price)
-    status: str = "applied"       # applied | not_verified | announced_after_decision | outside_horizon | no_effect | no_supplier
+    factor: float  # multiplier applied (availability or price)
+    status: str = (
+        "applied"  # applied | not_verified | announced_after_decision | outside_horizon | no_effect | no_supplier
+    )
     details: dict = field(default_factory=dict)
 
     def public(self) -> dict:
-        return {**self.signal.public(), "status": self.status, "supplier_ids": self.supplier_ids,
-                "months": self.months, "factor": round(self.factor, 4)}
+        return {
+            **self.signal.public(),
+            "status": self.status,
+            "supplier_ids": self.supplier_ids,
+            "months": self.months,
+            "factor": round(self.factor, 4),
+        }
 
 
 def _d(x) -> date | None:
@@ -93,22 +107,35 @@ def _d(x) -> date | None:
 
 def load_signals() -> list[Signal]:
     from .. import db
+
     try:
         df = db.query_df(
             "SELECT signal_id, name, kind, start_period, end_period, value, scope, announced_on, source_url, "
             "description, verification_status, verification_note, source_published, effect "
-            "FROM {db}.external_signals FINAL")
+            "FROM {db}.external_signals FINAL"
+        )
     except Exception:  # noqa: BLE001 - table / columns missing: no overlay
         return []
     out = []
     for r in df.to_dict("records"):
-        out.append(Signal(
-            signal_id=r["signal_id"], name=r["name"], kind=r["kind"], start_period=_d(r["start_period"]),
-            end_period=_d(r["end_period"]), value=float(r["value"]), scope=r["scope"],
-            announced_on=_d(r["announced_on"]), source_url=r["source_url"], description=r.get("description") or "",
-            verification_status=r.get("verification_status") or "unverified",
-            verification_note=r.get("verification_note") or "",
-            source_published=_d(r.get("source_published")), effect=r.get("effect") or ""))
+        out.append(
+            Signal(
+                signal_id=r["signal_id"],
+                name=r["name"],
+                kind=r["kind"],
+                start_period=_d(r["start_period"]),
+                end_period=_d(r["end_period"]),
+                value=float(r["value"]),
+                scope=r["scope"],
+                announced_on=_d(r["announced_on"]),
+                source_url=r["source_url"],
+                description=r.get("description") or "",
+                verification_status=r.get("verification_status") or "unverified",
+                verification_note=r.get("verification_note") or "",
+                source_published=_d(r.get("source_published")),
+                effect=r.get("effect") or "",
+            )
+        )
     return out
 
 
@@ -174,13 +201,15 @@ def apply_overlay(sup_inputs: dict[str, list], applied: list[Applied], periods: 
                 if a.signal.resolved_effect == "supply":
                     si.fill_p50 = np.where(mask, si.fill_p50 * a.factor, si.fill_p50)
                     si.fill_p10 = np.where(mask, si.fill_p10 * a.factor, si.fill_p10)
-                    if si.capacity_period and mask[:3].any():   # capacity = share of the near-term flow
+                    if si.capacity_period and mask[:3].any():  # capacity = share of the near-term flow
                         si.capacity_period = si.capacity_period * a.factor
                 else:
                     for q in ("price_p10", "price_p50", "price_p90"):
                         setattr(si, q, np.where(mask, getattr(si, q) * a.factor, getattr(si, q)))
-                si.notes.append(f"{SCENARIO_LABEL}: {a.signal.name} ({a.signal.resolved_effect} x{a.factor:.2f}, "
-                                f"announced {a.signal.announced_on.isoformat()}, {a.signal.source_url})")
+                si.notes.append(
+                    f"{SCENARIO_LABEL}: {a.signal.name} ({a.signal.resolved_effect} x{a.factor:.2f}, "
+                    f"announced {a.signal.announced_on.isoformat()}, {a.signal.source_url})"
+                )
                 by_sup.setdefault(si.supplier_id, []).append(a.public())
     return by_sup
 
@@ -197,17 +226,24 @@ def tag_orders(orders: list[dict], by_sup: dict[str, list[dict]], applied: list[
                 lst.append(e)
     for o in orders:
         evs = by_mat.get(o["material_id"], [])
-        o["events"] = [{"name": e["name"], "source_url": e["source_url"], "announced_on": e["announced_on"],
-                        "effect": e["effect"], "magnitude": e["magnitude"], "supplier_ids": e["supplier_ids"]}
-                       for e in evs]
+        o["events"] = [
+            {
+                "name": e["name"],
+                "source_url": e["source_url"],
+                "announced_on": e["announced_on"],
+                "effect": e["effect"],
+                "magnitude": e["magnitude"],
+                "supplier_ids": e["supplier_ids"],
+            }
+            for e in evs
+        ]
         o["event_adjusted"] = bool(evs)
 
 
 def events_for_material(material_id: str, applied: list[Applied], suppliers: list) -> list[dict]:
     """Signals relevant to a material (scope = the material, one of its suppliers, or 'all'), any status."""
     sids = {s.supplier_id for s in suppliers if s.material_id == material_id}
-    return [a.public() for a in applied
-            if a.signal.scope in ({material_id, "all"} | sids)]
+    return [a.public() for a in applied if a.signal.scope in ({material_id, "all"} | sids)]
 
 
 def overlay_for(decision: date, periods: list[date], sup_inputs: dict[str, list]) -> tuple[list[Applied], dict]:
@@ -216,5 +252,3 @@ def overlay_for(decision: date, periods: list[date], sup_inputs: dict[str, list]
     applied = evaluate(load_signals(), decision, periods, sups)
     by_sup = apply_overlay(sup_inputs, applied, periods)
     return applied, by_sup
-
-

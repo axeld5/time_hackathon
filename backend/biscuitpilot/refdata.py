@@ -32,23 +32,34 @@ def convert(qty, from_unit: str, to_unit: str):
 class Material:
     material_id: str
     name: str
-    unit: str                      # purchase unit ('kg')
-    hs6: str                       # HS6 product code of its import flows ('' = no public flow)
+    unit: str  # purchase unit ('kg')
+    hs6: str  # HS6 product code of its import flows ('' = no public flow)
     hs6_label: str
-    shelf_life_months: int         # caps forward buying
+    shelf_life_months: int  # caps forward buying
     holding_cost_pct_month: float  # storage + capital cost, % of value per month
-    min_order: float               # default minimum order, in material unit (synthetic)
-    ref_price_eur_kg: float        # synthetic reference price, used when no import unit value exists
-    nace: str = ""                 # NACE Rev. 2 industry producing it (Eurostat production index code)
+    min_order: float  # default minimum order, in material unit (synthetic)
+    ref_price_eur_kg: float  # synthetic reference price, used when no import unit value exists
+    nace: str = ""  # NACE Rev. 2 industry producing it (Eurostat production index code)
 
 
 @lru_cache(maxsize=1)
 def materials() -> tuple[Material, ...]:
     df = pd.read_csv(MASTER_DIR / "materials.csv", dtype=str, keep_default_na=False)
-    return tuple(Material(r.material_id, r.name, r.unit, r.hs6, r.hs6_label, int(r.shelf_life_months),
-                          float(r.holding_cost_pct_month), float(r.min_order), float(r.ref_price_eur_kg),
-                          getattr(r, "nace", ""))
-                 for r in df.itertuples())
+    return tuple(
+        Material(
+            r.material_id,
+            r.name,
+            r.unit,
+            r.hs6,
+            r.hs6_label,
+            int(r.shelf_life_months),
+            float(r.holding_cost_pct_month),
+            float(r.min_order),
+            float(r.ref_price_eur_kg),
+            getattr(r, "nace", ""),
+        )
+        for r in df.itertuples()
+    )
 
 
 def nace_chain(code: str) -> list[str]:
@@ -79,13 +90,13 @@ class Supplier:
     supplier_id: str
     name: str
     material_id: str
-    country: str                   # ISO2
-    city: str                      # display location (country name: a flow has no city)
+    country: str  # ISO2
+    city: str  # display location (country name: a flow has no city)
     lat: float
     lon: float
-    nominal_lead_days: int         # synthetic
-    min_order: float               # synthetic, in material unit
-    source: str = "comext"         # 'comext' (real import flow) | 'synthetic'
+    nominal_lead_days: int  # synthetic
+    min_order: float  # synthetic, in material unit
+    source: str = "comext"  # 'comext' (real import flow) | 'synthetic'
 
 
 SUPPLIER_COLUMNS = [f for f in Supplier.__dataclass_fields__]
@@ -93,6 +104,13 @@ SUPPLIER_COLUMNS = [f for f in Supplier.__dataclass_fields__]
 
 def supplier_id(material_id: str, iso2: str) -> str:
     return f"{material_id}__{iso2}"
+
+
+@lru_cache(maxsize=1)
+def supplier_companies() -> dict[str, str]:
+    """supplier_id -> name of the FICTIONAL company shown for that import flow (a label, nothing else)."""
+    df = pd.read_csv(MASTER_DIR / "supplier_companies.csv", dtype=str, keep_default_na=False)
+    return dict(zip(df["supplier_id"], df["company"]))
 
 
 def suppliers() -> list[Supplier]:
@@ -105,8 +123,18 @@ def suppliers() -> list[Supplier]:
         return []
     order = {m.material_id: i for i, m in enumerate(materials())}
     rows = sorted(df.to_dict("records"), key=lambda r: (order.get(r["material_id"], 99), r["supplier_id"]))
-    return [Supplier(**{**r, "nominal_lead_days": int(r["nominal_lead_days"]), "min_order": float(r["min_order"]),
-                        "lat": float(r["lat"]), "lon": float(r["lon"])}) for r in rows]
+    return [
+        Supplier(
+            **{
+                **r,
+                "nominal_lead_days": int(r["nominal_lead_days"]),
+                "min_order": float(r["min_order"]),
+                "lat": float(r["lat"]),
+                "lon": float(r["lon"]),
+            }
+        )
+        for r in rows
+    ]
 
 
 def suppliers_by_id() -> dict[str, Supplier]:

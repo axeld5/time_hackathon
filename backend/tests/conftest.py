@@ -14,8 +14,8 @@ os.environ["BP_DATABASE"] = "bp_test_forecast"
 os.environ["BP_STORAGE"] = "local"
 # never the dev dir a `bp serve` may hold
 os.environ.setdefault("BP_CHDB_PATH", tempfile.mkdtemp(prefix="bp-chdb-test-"))
-os.environ["BP_REPORTS_DIR"] = tempfile.mkdtemp(prefix="bp-reports-test-")   # never the committed reports/
-os.environ["MISTRAL_API_KEY"] = ""             # explain.py falls back to templates
+os.environ["BP_REPORTS_DIR"] = tempfile.mkdtemp(prefix="bp-reports-test-")  # never the committed reports/
+os.environ["MISTRAL_API_KEY"] = ""  # explain.py falls back to templates
 os.environ["LANGFUSE_TRACING_ENABLED"] = "false"
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
 os.environ.pop("BP_SESSION_ID", None)
@@ -31,7 +31,7 @@ def _use_database(name: str) -> None:
     from biscuitpilot import config
 
     config.DATABASE = name
-    os.environ["BP_DATABASE"] = name      # subprocesses (bp experiment, …) follow the same database
+    os.environ["BP_DATABASE"] = name  # subprocesses (bp experiment, …) follow the same database
 
 
 def _database_for(module_name: str) -> str:
@@ -70,6 +70,7 @@ def loaded_db():
 def fixture_db():
     """Fixture database + one proposal run (template explanations)."""
     import fixtures_prescribe
+
     from biscuitpilot import config
     from biscuitpilot.prescribe import procurement
 

@@ -68,17 +68,29 @@ from .. import config, db, refdata, tracing
 from . import data
 from .needs import material_needs
 
-FILL_RATE_SWITCH = 0.7          # below this forecast availability a supplier is avoided
-DEFAULT_COVER_PERIODS = 1       # each order covers one month
-PROPOSAL_WINDOW_PERIODS = 2     # propose orders to place this month and next month
+FILL_RATE_SWITCH = 0.7  # below this forecast availability a supplier is avoided
+DEFAULT_COVER_PERIODS = 1  # each order covers one month
+PROPOSAL_WINDOW_PERIODS = 2  # propose orders to place this month and next month
 MAX_FORWARD_PERIODS = 3
-MIN_FORWARD_GAIN = 0.01         # forward buy only if the later price beats now + holding by >= 1 %
+MIN_FORWARD_GAIN = 0.01  # forward buy only if the later price beats now + holding by >= 1 %
 LOT = {"kg": 10.0, "t": 0.01, "unit": 100.0}
 
 PROPOSAL_COLUMNS = [
-    "proposal_id", "run_id", "material_id", "supplier_id", "order_period", "delivery_period", "qty",
-    "expected_unit_price", "expected_cost", "reason_code", "explanation", "langfuse_trace_id", "created_at",
-    "events", "event_adjusted",
+    "proposal_id",
+    "run_id",
+    "material_id",
+    "supplier_id",
+    "order_period",
+    "delivery_period",
+    "qty",
+    "expected_unit_price",
+    "expected_cost",
+    "reason_code",
+    "explanation",
+    "langfuse_trace_id",
+    "created_at",
+    "events",
+    "event_adjusted",
 ]
 
 
@@ -90,6 +102,7 @@ def lead_periods(lead_days: float) -> int:
 @dataclass
 class SupplierInput:
     """Forecasts of one supplier, arrays aligned on the planning periods (length H)."""
+
     supplier_id: str
     name: str
     nominal_lead_days: int
@@ -97,10 +110,10 @@ class SupplierInput:
     price_p10: np.ndarray
     price_p50: np.ndarray
     price_p90: np.ndarray
-    fill_p10: np.ndarray        # availability 0..1
+    fill_p10: np.ndarray  # availability 0..1
     fill_p50: np.ndarray
-    capacity_period: float | None = None   # material units per period, None = unconstrained
-    volume_p50: np.ndarray | None = None   # forecast tonnes imported from the country (for display)
+    capacity_period: float | None = None  # material units per period, None = unconstrained
+    volume_p50: np.ndarray | None = None  # forecast tonnes imported from the country (for display)
     notes: list = field(default_factory=list)
 
     def lead(self, t: int = 0) -> int:
@@ -144,8 +157,19 @@ def _candidates(suppliers: list[SupplierInput], t: int, R: int, H: int) -> list[
             di = t
         f = max(s.at(s.fill_p50, di), 0.05)
         cap = s.capacity_period * R if s.capacity_period else math.inf
-        cands.append({"s": s, "L": L, "order_idx": oi, "delivery_idx": di, "late": late,
-                      "price": s.at(s.price_p50, oi), "fill": f, "fill_p10": s.at(s.fill_p10, di), "cap": cap})
+        cands.append(
+            {
+                "s": s,
+                "L": L,
+                "order_idx": oi,
+                "delivery_idx": di,
+                "late": late,
+                "price": s.at(s.price_p50, oi),
+                "fill": f,
+                "fill_p10": s.at(s.fill_p10, di),
+                "cap": cap,
+            }
+        )
     return cands
 
 
@@ -187,13 +211,13 @@ def plan_material(
         ss_fill = 0.0
         if ref:
             f50, f10 = ref["fill"], min(ref["fill_p10"], ref["fill"])
-            ss_fill = float(np.mean(need_p50[t:t + R])) * R * (f50 - f10) / f50
+            ss_fill = float(np.mean(need_p50[t : t + R])) * R * (f50 - f10) / f50
         ss[t] = ss_dem + ss_fill
 
     # Frozen zone: nothing ordered today can arrive before the fastest supplier's lead time; a
     # shortfall there is unavoidable (reported), ordering starts at the first reachable period.
     t_first = min((s.lead(0) for s in suppliers), default=0)
-    planned = np.zeros(H + 64)           # expected delivered quantities by period index
+    planned = np.zeros(H + 64)  # expected delivered quantities by period index
     on_hand = float(stock0)
     orders: list[dict] = []
     proj, shortfall, planned_in = np.zeros(H), np.zeros(H), np.zeros(H)
@@ -202,8 +226,8 @@ def plan_material(
     for t in range(H):
         avail = on_hand + incoming[t] + planned[t]
         if suppliers and t >= t_first and avail - need_p50[t] < ss[t]:
-            future_in = float(incoming[t + 1:t + R].sum() + planned[t + 1:t + R].sum())
-            net = ss[t] + float(need_p50[t:t + R].sum()) - avail - future_in
+            future_in = float(incoming[t + 1 : t + R].sum() + planned[t + 1 : t + R].sum())
+            net = ss[t] + float(need_p50[t : t + R].sum()) - avail - future_in
             if net > 1e-6:
                 base_reason = "replenish" if avail - need_p50[t] < 0 else "safety_stock"
                 cands = _candidates(suppliers, t, R, H)
@@ -223,20 +247,36 @@ def plan_material(
                     delivered = qty * c["fill"]
                     rem -= delivered
                     reason = base_reason
-                    if (c["s"] is not cheapest["s"] and cheapest["fill"] < FILL_RATE_SWITCH
-                            and c["fill"] >= FILL_RATE_SWITCH):
+                    if (
+                        c["s"] is not cheapest["s"]
+                        and cheapest["fill"] < FILL_RATE_SWITCH
+                        and c["fill"] >= FILL_RATE_SWITCH
+                    ):
                         reason = "supplier_switch"
                     planned[c["delivery_idx"]] += delivered
-                    order = _order(material, s, periods, c, qty, reason, {
-                        "net_need": round(float(net), 1), "safety_stock": round(float(ss[t]), 1),
-                        "cover_months": R, "lead_months": c["L"], "nominal_lead_days": s.nominal_lead_days,
-                        "availability_p50": round(c["fill"], 3), "availability_p10": round(c["fill_p10"], 3),
-                        "expected_delivered": round(delivered, 1),
-                        "capacity_per_order": None if not math.isfinite(c["cap"]) else round(c["cap"], 1),
-                        "cheapest_supplier": cheapest["s"].supplier_id,
-                        "cheapest_availability_p50": round(cheapest["fill"], 3),
-                        "stock_before": round(float(avail), 1), "need_period": periods[t].isoformat(),
-                    })
+                    order = _order(
+                        material,
+                        s,
+                        periods,
+                        c,
+                        qty,
+                        reason,
+                        {
+                            "net_need": round(float(net), 1),
+                            "safety_stock": round(float(ss[t]), 1),
+                            "cover_months": R,
+                            "lead_months": c["L"],
+                            "nominal_lead_days": s.nominal_lead_days,
+                            "availability_p50": round(c["fill"], 3),
+                            "availability_p10": round(c["fill_p10"], 3),
+                            "expected_delivered": round(delivered, 1),
+                            "capacity_per_order": None if not math.isfinite(c["cap"]) else round(c["cap"], 1),
+                            "cheapest_supplier": cheapest["s"].supplier_id,
+                            "cheapest_availability_p50": round(cheapest["fill"], 3),
+                            "stock_before": round(float(avail), 1),
+                            "need_period": periods[t].isoformat(),
+                        },
+                    )
                     orders.append(order)
                     if main_line is None and not c["late"] and c["fill"] >= FILL_RATE_SWITCH:
                         main_line = (c, qty)
@@ -256,14 +296,25 @@ def plan_material(
 
     window_end = config.add_periods(periods[0], window_periods) if periods else None
     in_window = [o for o in orders if window_end and o["order_period"] < window_end]
-    periodic = pd.DataFrame({
-        "period": periods, "need_p50": need_p50, "need_p90": need_p90, "safety_stock": ss,
-        "incoming": incoming[:H] + planned_in, "projected_stock": proj, "shortfall": shortfall,
-    })
+    periodic = pd.DataFrame(
+        {
+            "period": periods,
+            "need_p50": need_p50,
+            "need_p90": need_p90,
+            "safety_stock": ss,
+            "incoming": incoming[:H] + planned_in,
+            "projected_stock": proj,
+            "shortfall": shortfall,
+        }
+    )
     context = {
-        "material_id": material.material_id, "unit": unit, "stock": round(stock0, 1),
-        "cover_months": R, "safety_stock_now": round(float(ss[0]), 1) if H else 0,
-        "unmet_need": round(unmet_total, 1), "shortfall_total": round(float(shortfall.sum()), 1),
+        "material_id": material.material_id,
+        "unit": unit,
+        "stock": round(stock0, 1),
+        "cover_months": R,
+        "safety_stock_now": round(float(ss[0]), 1) if H else 0,
+        "unmet_need": round(unmet_total, 1),
+        "shortfall_total": round(float(shortfall.sum()), 1),
         "first_shortfall_period": next((periods[i].isoformat() for i in range(H) if shortfall[i] > 0), None),
     }
     return {"orders": in_window, "all_orders": orders, "periodic": periodic, "context": context}
@@ -272,13 +323,20 @@ def plan_material(
 def _order(material, s: SupplierInput, periods, c: dict, qty: float, reason: str, details: dict) -> dict:
     def per(i):
         return config.add_periods(periods[0], int(i))
+
     return {
-        "material_id": material.material_id, "supplier_id": s.supplier_id,
-        "order_period": per(c["order_idx"]), "delivery_period": per(c["delivery_idx"]),
-        "qty": float(qty), "expected_unit_price": round(c["price"], 4),
-        "expected_cost": round(float(qty) * c["price"], 2), "reason_code": reason,
-        "late": bool(c["late"]), "details": {**details, "late": bool(c["late"])},
-        "unit": material.unit, "min_order": float(s.min_order),
+        "material_id": material.material_id,
+        "supplier_id": s.supplier_id,
+        "order_period": per(c["order_idx"]),
+        "delivery_period": per(c["delivery_idx"]),
+        "qty": float(qty),
+        "expected_unit_price": round(c["price"], 4),
+        "expected_cost": round(float(qty) * c["price"], 2),
+        "reason_code": reason,
+        "late": bool(c["late"]),
+        "details": {**details, "late": bool(c["late"])},
+        "unit": material.unit,
+        "min_order": float(s.min_order),
     }
 
 
@@ -310,13 +368,26 @@ def _forward_buy(material, periods, need_p50, suppliers, t, R, h, main_line, lot
     if qty < lot:
         return None
     p_end = min(x.at(x.price_p50, max(0, last_j - x.lead(last_j))) for x in reliable)
-    return _order(material, s, periods, c, qty, "forward_buy", {
-        "forward_months": n, "extra_need": round(float(extra), 1), "price_now": round(float(p_now), 4),
-        "price_later_max": round(float(p_end), 4), "holding_cost_pct_month": material.holding_cost_pct_month,
-        "expected_saving_eur": round(float(sum(gains) * qty * c["fill"] / extra), 2),
-        "shelf_life_months": material.shelf_life_months, "total_cover_months": last_j - t + 1,
-        "capped_by_capacity": capped, "base_qty": base_qty,
-    })
+    return _order(
+        material,
+        s,
+        periods,
+        c,
+        qty,
+        "forward_buy",
+        {
+            "forward_months": n,
+            "extra_need": round(float(extra), 1),
+            "price_now": round(float(p_now), 4),
+            "price_later_max": round(float(p_end), 4),
+            "holding_cost_pct_month": material.holding_cost_pct_month,
+            "expected_saving_eur": round(float(sum(gains) * qty * c["fill"] / extra), 2),
+            "shelf_life_months": material.shelf_life_months,
+            "total_cover_months": last_j - t + 1,
+            "capped_by_capacity": capped,
+            "base_qty": base_qty,
+        },
+    )
 
 
 def apply_budget(orders: list[dict], cap: float | None) -> list[dict]:
@@ -380,10 +451,12 @@ def load_supplier_inputs(decision: date, periods: list[date]) -> dict[str, list[
         if p["p50"] is None:
             last = float(st["last_price"]) if st is not None and np.isfinite(st["last_price"]) else None
             p0 = last if last is not None else m.ref_price_eur_kg
-            notes.append("no price forecast: " + ("last observed import unit value" if last is not None
-                                                   else "synthetic reference price"))
+            notes.append(
+                "no price forecast: "
+                + ("last observed import unit value" if last is not None else "synthetic reference price")
+            )
             p = {q: np.full(H, p0) for q in p}
-        p = {q: refdata.convert(v, m.unit, "kg") * 1.0 for q, v in p.items()}   # EUR/kg x kg per unit
+        p = {q: refdata.convert(v, m.unit, "kg") * 1.0 for q, v in p.items()}  # EUR/kg x kg per unit
         # availability = forecast volume / normal volume, and capacity
         v50, v10 = _series(vol, s.supplier_id, periods, "p50"), _series(vol, s.supplier_id, periods, "p10")
         if v50 is not None and base_t:
@@ -398,11 +471,22 @@ def load_supplier_inputs(decision: date, periods: list[date]) -> dict[str, list[
             f50, f10, cap_t = np.ones(H), np.ones(H), None
             if s.source != "synthetic":
                 notes.append("no volume data: availability assumed 100 %")
-        out.setdefault(s.material_id, []).append(SupplierInput(
-            supplier_id=s.supplier_id, name=s.name, nominal_lead_days=s.nominal_lead_days, min_order=s.min_order,
-            price_p10=p["p10"], price_p50=p["p50"], price_p90=p["p90"], fill_p10=f10, fill_p50=f50,
-            capacity_period=refdata.convert(cap_t, "t", m.unit) if cap_t else None,
-            volume_p50=v50, notes=notes))
+        out.setdefault(s.material_id, []).append(
+            SupplierInput(
+                supplier_id=s.supplier_id,
+                name=s.name,
+                nominal_lead_days=s.nominal_lead_days,
+                min_order=s.min_order,
+                price_p10=p["p10"],
+                price_p50=p["p50"],
+                price_p90=p["p90"],
+                fill_p10=f10,
+                fill_p50=f50,
+                capacity_period=refdata.convert(cap_t, "t", m.unit) if cap_t else None,
+                volume_p50=v50,
+                notes=notes,
+            )
+        )
     return out
 
 
@@ -433,22 +517,29 @@ def build_plan(decision: date, budget_per_period: float | None = None, events: b
     applied, by_sup = [], {}
     if events:
         from . import events as events_mod
+
         applied, by_sup = events_mod.overlay_for(decision, periods, sup)
     stock = data.current_stock()
     inc = incoming_by_material(periods)
     plans = {}
     for m in refdata.materials():
         n = needs[needs["material_id"] == m.material_id].set_index("period").reindex(periods).fillna(0)
-        plans[m.material_id] = plan_material(m, periods, n["need_p50"].to_numpy(), n["need_p90"].to_numpy(),
-                                             stock.get(m.material_id, 0.0), inc[m.material_id],
-                                             sup.get(m.material_id, []))
+        plans[m.material_id] = plan_material(
+            m,
+            periods,
+            n["need_p50"].to_numpy(),
+            n["need_p90"].to_numpy(),
+            stock.get(m.material_id, 0.0),
+            inc[m.material_id],
+            sup.get(m.material_id, []),
+        )
         plans[m.material_id]["suppliers"] = sup.get(m.material_id, [])
     orders = [o for p in plans.values() for o in p["orders"]]
     orders = apply_budget(orders, budget_per_period)
     from . import events as events_mod
+
     events_mod.tag_orders(orders, by_sup, applied)
-    return {"periods": periods, "plans": plans, "orders": orders, "stock": stock, "incoming": inc,
-            "events": applied}
+    return {"periods": periods, "plans": plans, "orders": orders, "stock": stock, "incoming": inc, "events": applied}
 
 
 def _proposal_id(run_id: str, o: dict, i: int) -> str:
@@ -456,9 +547,15 @@ def _proposal_id(run_id: str, o: dict, i: int) -> str:
     return "P-" + hashlib.sha1(key.encode()).hexdigest()[:10]
 
 
-def propose(run_id: str | None, decision: date | None = None, *, explain: bool = True,
-            budget_per_period: float | None = config.BUDGET_EUR_PER_PERIOD_CAP, write: bool = True,
-            events: bool = True) -> pd.DataFrame:
+def propose(
+    run_id: str | None,
+    decision: date | None = None,
+    *,
+    explain: bool = True,
+    budget_per_period: float | None = config.BUDGET_EUR_PER_PERIOD_CAP,
+    write: bool = True,
+    events: bool = True,
+) -> pd.DataFrame:
     """Plan, explain (Mistral Large 4, traced in Langfuse), write `procurement_proposals` rows."""
     decision = decision or config.LIVE_DECISION
     run_id = run_id or tracing.new_session_id("propose")
@@ -467,17 +564,32 @@ def propose(run_id: str | None, decision: date | None = None, *, explain: bool =
     for i, o in enumerate(orders):
         o["proposal_id"] = _proposal_id(run_id, o, i)
     from . import explain as explain_mod
+
     explain_mod.explain_orders(orders, plan, run_id=run_id, decision=decision, use_llm=explain)
     now = datetime.now(timezone.utc)
-    df = pd.DataFrame([{
-        "proposal_id": o["proposal_id"], "run_id": run_id, "material_id": o["material_id"],
-        "supplier_id": o["supplier_id"], "order_period": o["order_period"], "delivery_period": o["delivery_period"],
-        "qty": float(o["qty"]), "expected_unit_price": float(o["expected_unit_price"]),
-        "expected_cost": float(o["expected_cost"]), "reason_code": o["reason_code"],
-        "explanation": o.get("explanation", ""), "langfuse_trace_id": o.get("langfuse_trace_id") or "",
-        "created_at": now, "events": json.dumps(o.get("events", []), ensure_ascii=False),
-        "event_adjusted": int(bool(o.get("event_adjusted"))),
-    } for o in orders], columns=PROPOSAL_COLUMNS)
+    df = pd.DataFrame(
+        [
+            {
+                "proposal_id": o["proposal_id"],
+                "run_id": run_id,
+                "material_id": o["material_id"],
+                "supplier_id": o["supplier_id"],
+                "order_period": o["order_period"],
+                "delivery_period": o["delivery_period"],
+                "qty": float(o["qty"]),
+                "expected_unit_price": float(o["expected_unit_price"]),
+                "expected_cost": float(o["expected_cost"]),
+                "reason_code": o["reason_code"],
+                "explanation": o.get("explanation", ""),
+                "langfuse_trace_id": o.get("langfuse_trace_id") or "",
+                "created_at": now,
+                "events": json.dumps(o.get("events", []), ensure_ascii=False),
+                "event_adjusted": int(bool(o.get("event_adjusted"))),
+            }
+            for o in orders
+        ],
+        columns=PROPOSAL_COLUMNS,
+    )
     if write and len(df):
         db.insert_df("procurement_proposals", df)
     return df
@@ -488,8 +600,12 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] == "propose":
         argv = argv[1:]
     ap = argparse.ArgumentParser(prog="bp propose", description="Purchase proposals + Mistral explanations")
-    ap.add_argument("--decision", type=date.fromisoformat, default=config.LIVE_DECISION,
-                    help="first period of the plan (default: config.LIVE_DECISION)")
+    ap.add_argument(
+        "--decision",
+        type=date.fromisoformat,
+        default=config.LIVE_DECISION,
+        help="first period of the plan (default: config.LIVE_DECISION)",
+    )
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--no-llm", action="store_true", help="templated explanations, no Mistral call")
     ap.add_argument("--dry-run", action="store_true", help="do not write to the database")
@@ -497,8 +613,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-events", action="store_true", help="no event overlay (model forecasts only)")
     a = ap.parse_args(argv)
     db.init_schema()
-    df = propose(a.run_id, a.decision, explain=not a.no_llm, budget_per_period=a.budget, write=not a.dry_run,
-                 events=not a.no_events)
+    df = propose(
+        a.run_id,
+        a.decision,
+        explain=not a.no_llm,
+        budget_per_period=a.budget,
+        write=not a.dry_run,
+        events=not a.no_events,
+    )
     if df.empty:
         print("No proposal (stock and open orders are sufficient).")
         return 0
@@ -506,8 +628,10 @@ def main(argv: list[str] | None = None) -> int:
     mats = refdata.materials_by_id()
     for r in df.itertuples():
         m = mats[r.material_id]
-        print(f"[{r.proposal_id}] {m.name}: {r.qty:,.0f} {m.unit} from {r.supplier_id} — order {r.order_period}, "
-              f"delivery {r.delivery_period}, EUR {r.expected_cost:,.0f} ({r.reason_code})")
+        print(
+            f"[{r.proposal_id}] {m.name}: {r.qty:,.0f} {m.unit} from {r.supplier_id} — order {r.order_period}, "
+            f"delivery {r.delivery_period}, EUR {r.expected_cost:,.0f} ({r.reason_code})"
+        )
         if r.event_adjusted:
             print(f"    events: {', '.join(e['name'] for e in json.loads(r.events))}")
         print(f"    {r.explanation}")

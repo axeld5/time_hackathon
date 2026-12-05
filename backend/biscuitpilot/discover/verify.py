@@ -37,8 +37,10 @@ DATE_PATTERNS = [
 
 def fetch_page(url: str, timeout: float = 25.0) -> tuple[int, str]:
     import httpx
-    r = httpx.get(url, timeout=timeout, follow_redirects=True,
-                  headers={"User-Agent": "Mozilla/5.0 (compatible; source-check)"})
+
+    r = httpx.get(
+        url, timeout=timeout, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; source-check)"}
+    )
     return r.status_code, r.text if "html" in r.headers.get("content-type", "html") else ""
 
 
@@ -56,8 +58,13 @@ def page_date(raw: str) -> date | None:
 
 
 def _date_strings(d: date) -> list[str]:
-    return [d.isoformat(), f"{d.day} {d:%B %Y}", f"{d:%B} {d.day}, {d.year}", f"{d.day:02d}.{d.month:02d}.{d.year}",
-            f"{d.day:02d}/{d.month:02d}/{d.year}"]
+    return [
+        d.isoformat(),
+        f"{d.day} {d:%B %Y}",
+        f"{d:%B} {d.day}, {d.year}",
+        f"{d.day:02d}.{d.month:02d}.{d.year}",
+        f"{d.day:02d}/{d.month:02d}/{d.year}",
+    ]
 
 
 def check(name: str, announced_on: date, status: int, raw: str) -> dict:
@@ -69,17 +76,25 @@ def check(name: str, announced_on: date, status: int, raw: str) -> dict:
     words = [w for w in name.lower().split("_") if len(w) > 2 and not w.isdigit() and w not in STOP]
     hits = [w for w in words if w[:6] in low]
     pub = page_date(raw)
-    date_ok = (pub is not None and abs((pub - announced_on).days) <= MAX_DATE_GAP_DAYS) or \
-        any(s.lower() in low for s in _date_strings(announced_on))
+    date_ok = (pub is not None and abs((pub - announced_on).days) <= MAX_DATE_GAP_DAYS) or any(
+        s.lower() in low for s in _date_strings(announced_on)
+    )
     topic_ok = len(hits) >= min(2, len(words))
-    note = (f"HTTP 200; topic words found {hits} of {words}; page published {pub or 'n/a'}"
-            f" vs announced_on {announced_on}" + ("" if date_ok else f" (gap > {MAX_DATE_GAP_DAYS} days, date not on page)"))
+    note = (
+        f"HTTP 200; topic words found {hits} of {words}; page published {pub or 'n/a'}"
+        f" vs announced_on {announced_on}" + ("" if date_ok else f" (gap > {MAX_DATE_GAP_DAYS} days, date not on page)")
+    )
     return {"status": "verified" if topic_ok and date_ok else "unverified", "note": note, "source_published": pub}
 
 
-def verify(since: date | None = None, names: list[str] | None = None, effects: dict[str, str] | None = None,
-           dry_run: bool = False) -> list[dict]:
+def verify(
+    since: date | None = None,
+    names: list[str] | None = None,
+    effects: dict[str, str] | None = None,
+    dry_run: bool = False,
+) -> list[dict]:
     from .. import db
+
     df = db.query_df("SELECT * FROM {db}.external_signals FINAL")
     for c in ("start_period", "end_period", "announced_on"):
         df[c] = pd.to_datetime(df[c]).dt.date
@@ -106,8 +121,23 @@ def verify(since: date | None = None, names: list[str] | None = None, effects: d
         out.append(r)
     if out and not dry_run:
         db.insert_df("external_signals", pd.DataFrame(out))
-    return [{k: str(v) for k, v in r.items() if k in ("name", "announced_on", "source_published", "verification_status",
-                                                       "effect", "verification_note", "source_url")} for r in out]
+    return [
+        {
+            k: str(v)
+            for k, v in r.items()
+            if k
+            in (
+                "name",
+                "announced_on",
+                "source_published",
+                "verification_status",
+                "effect",
+                "verification_note",
+                "source_url",
+            )
+        }
+        for r in out
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -125,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     if bad:
         p.error(f"unknown effect(s) {bad}")
     from .. import db
+
     db.init_schema()
     for r in verify(a.since, a.name, effects, a.dry_run):
         print(json.dumps(r, ensure_ascii=False))

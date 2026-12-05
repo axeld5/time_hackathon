@@ -12,14 +12,19 @@ from biscuitpilot.tuner.run import PROMPT as TUNER_PROMPT
 from biscuitpilot.tuner.run import build_prompt
 
 EXPECTED_EVENT_HINTS = re.compile(
-    r"frost|turkey|türkiye|black sea|hazelnut|harvest 2025|shortage of|strike|cocoa|ukraine|war\b", re.I)
+    r"frost|turkey|türkiye|black sea|hazelnut|harvest 2025|shortage of|strike|cocoa|ukraine|war\b", re.I
+)
 COMPANY_HINTS = re.compile(r"biscuiterie|quimper|bretagne|brittany|breton", re.I)
 FRENCH = re.compile(r"[éèàùç]|\b(les|des|une|pour|avec)\b", re.I)
 
 
 def test_templates_are_generic_and_english():
-    for name, text in {"discover": TASK_TEMPLATE, "tuner": TUNER_PROMPT, "explain": SYSTEM_PROMPT,
-                       "fetch-series": FETCH_TEMPLATE}.items():
+    for name, text in {
+        "discover": TASK_TEMPLATE,
+        "tuner": TUNER_PROMPT,
+        "explain": SYSTEM_PROMPT,
+        "fetch-series": FETCH_TEMPLATE,
+    }.items():
         assert not COMPANY_HINTS.search(text), f"{name} prompt hard-codes the company/location"
         assert not EXPECTED_EVENT_HINTS.search(text), f"{name} prompt hints at an expected event"
         assert not FRENCH.search(text), f"{name} prompt is not in English"
@@ -34,7 +39,7 @@ def test_rendered_prompts_never_contain_company_name():
         assert name not in build_prompt(target, 40)
         assert not EXPECTED_EVENT_HINTS.search(build_prompt(target, 40))
     assert name not in context.render_profile()
-    assert name == context.trace_metadata()["ctx_company_name"]   # ...it is metadata instead
+    assert name == context.trace_metadata()["ctx_company_name"]  # ...it is metadata instead
 
 
 def test_profile_is_injected_from_config():
@@ -46,6 +51,7 @@ def test_profile_is_injected_from_config():
 
 def test_discover_window_comes_from_config():
     from biscuitpilot import config
+
     task = build_task()
     first = min(config.VALIDATION_DECISIONS + config.TEST_DECISIONS)
     assert f"{first:%Y-%m}" in task and f"{config.LIVE_DECISION:%Y-%m}" in task

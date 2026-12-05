@@ -73,7 +73,8 @@ def candidate_matrix(index_ids: list[str], cutoff: date) -> pd.DataFrame:
             "SELECT period, index_id, value FROM {db}.real_indices FINAL "
             "WHERE has(splitByChar(',', {ids:String}), toString(index_id)) AND period < {cut:Date} "
             "AND period >= {start:Date}",
-            {"ids": ",".join(ids), "cut": config.add_periods(cutoff, -lag), "start": config.HISTORY_START})
+            {"ids": ",".join(ids), "cut": config.add_periods(cutoff, -lag), "start": config.HISTORY_START},
+        )
         if not df.empty:
             frames.append(df)
     if not frames:
@@ -99,7 +100,7 @@ def _corr(y: np.ndarray, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     with np.errstate(all="ignore"):
         mx, my = xm.sum(0) / n, ym.sum(0) / n
         cov = (xm * ym).sum(0) / n - mx * my
-        vx, vy = (xm ** 2).sum(0) / n - mx ** 2, (ym ** 2).sum(0) / n - my ** 2
+        vx, vy = (xm**2).sum(0) / n - mx**2, (ym**2).sum(0) / n - my**2
         r = cov / np.sqrt(vx * vy)
     r[(n < config.SCREEN_MIN_POINTS) | ~np.isfinite(r)] = np.nan
     return r, n
@@ -128,15 +129,28 @@ def own_ids(target: str, series: list[str]) -> dict[str, set[str]]:
     return out
 
 
-def screen(target: str, top_k: int = config.SCREEN_TOP_K, entries: pd.DataFrame | None = None,
-           cutoff: date | None = None) -> pd.DataFrame:
+def screen(
+    target: str, top_k: int = config.SCREEN_TOP_K, entries: pd.DataFrame | None = None, cutoff: date | None = None
+) -> pd.DataFrame:
     """Score every catalogue entry (or `entries`) for `target`, per scope. One row per scope x entry with
     score, mean_r, best_lag, n_points, n_series, rank, top."""
     cutoff = cutoff or screening_cutoff()
     ent = catalogue.entries() if entries is None else entries
     ent = ent[[not catalogue.excluded(target, i) for i in ent["index_id"]]]
-    cols = ["target", "scope", "name", "index_id", "score", "mean_r", "best_lag", "n_points", "n_series",
-            "rank", "top", "cutoff"]
+    cols = [
+        "target",
+        "scope",
+        "name",
+        "index_id",
+        "score",
+        "mean_r",
+        "best_lag",
+        "n_points",
+        "n_series",
+        "rank",
+        "top",
+        "cutoff",
+    ]
     Y = target_matrix(target, cutoff)
     if ent.empty or Y.empty:
         return pd.DataFrame(columns=cols)
@@ -144,8 +158,9 @@ def screen(target: str, top_k: int = config.SCREEN_TOP_K, entries: pd.DataFrame 
     ids = [i for i in ent["index_id"] if i in X.columns]
     if not ids:
         return pd.DataFrame(columns=cols)
-    grid = pd.date_range(pd.Timestamp(config.HISTORY_START), pd.Timestamp(cutoff), freq=config.PERIOD_FREQ,
-                         inclusive="left")
+    grid = pd.date_range(
+        pd.Timestamp(config.HISTORY_START), pd.Timestamp(cutoff), freq=config.PERIOD_FREQ, inclusive="left"
+    )
     Yg = yoy(Y, grid).rank(pct=True)
     Xg = yoy(X[ids], grid).rank(pct=True).to_numpy(dtype=float)
     lag_t = config.target_lag(target)
@@ -169,8 +184,8 @@ def screen(target: str, top_k: int = config.SCREEN_TOP_K, entries: pd.DataFrame 
     for scope, sids in _groups(target, series).items():
         idx = [series.index(s) for s in sids]
         with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)               # all-NaN slices
-            absr = np.nanmean(np.abs(R[idx]), axis=0)                     # (L, K)
+            warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN slices
+            absr = np.nanmean(np.abs(R[idx]), axis=0)  # (L, K)
         absr[~usable] = np.nan
         best = np.where(np.isfinite(absr).any(axis=0), np.argmax(np.nan_to_num(absr, nan=-1.0), axis=0), -1)
         for c, i in enumerate(ids):
@@ -179,10 +194,20 @@ def screen(target: str, top_k: int = config.SCREEN_TOP_K, entries: pd.DataFrame 
                 continue
             r_b = R[idx, b, c]
             ok = np.isfinite(r_b)
-            rows.append({"target": target, "scope": scope, "name": name_of[i], "index_id": i,
-                         "score": round(float(absr[b, c]), 4), "mean_r": round(float(np.mean(r_b[ok])), 4),
-                         "best_lag": int(ks[b]), "n_points": int(np.median(N[idx, b, c][ok])),
-                         "n_series": int(ok.sum()), "cutoff": cutoff})
+            rows.append(
+                {
+                    "target": target,
+                    "scope": scope,
+                    "name": name_of[i],
+                    "index_id": i,
+                    "score": round(float(absr[b, c]), 4),
+                    "mean_r": round(float(np.mean(r_b[ok])), 4),
+                    "best_lag": int(ks[b]),
+                    "n_points": int(np.median(N[idx, b, c][ok])),
+                    "n_series": int(ok.sum()),
+                    "cutoff": cutoff,
+                }
+            )
     df = pd.DataFrame(rows, columns=[c for c in cols if c not in ("rank", "top")])
     if df.empty:
         return pd.DataFrame(columns=cols)
@@ -199,14 +224,25 @@ def run(target: str, top_k: int = config.SCREEN_TOP_K) -> dict:
     run_id = f"scr-{uuid.uuid4().hex[:10]}"
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if len(df):
-        db.insert_df("screening", df.drop(columns=["index_id"]).assign(
-            run_id=run_id, screened_at=now, history_start=config.HISTORY_START).astype(
-            {"best_lag": "uint8", "n_points": "uint32", "n_series": "uint32", "rank": "uint32"}))
+        db.insert_df(
+            "screening",
+            df.drop(columns=["index_id"])
+            .assign(run_id=run_id, screened_at=now, history_start=config.HISTORY_START)
+            .astype({"best_lag": "uint8", "n_points": "uint32", "n_series": "uint32", "rank": "uint32"}),
+        )
     top = df[(df["scope"] == "all") & (df["top"] == 1)] if len(df) else df
-    return {"target": target, "run_id": run_id, "cutoff": str(screening_cutoff()), "catalogue_size": len(catalogue.entries()),
-            "screened": int(df["name"].nunique()) if len(df) else 0, "scopes": int(df["scope"].nunique()) if len(df) else 0,
-            "top_k": top_k, "top_all": [{"name": r.name, "score": r.score, "lag": r.best_lag, "mean_r": r.mean_r}
-                                        for r in top.head(10).itertuples()]}
+    return {
+        "target": target,
+        "run_id": run_id,
+        "cutoff": str(screening_cutoff()),
+        "catalogue_size": len(catalogue.entries()),
+        "screened": int(df["name"].nunique()) if len(df) else 0,
+        "scopes": int(df["scope"].nunique()) if len(df) else 0,
+        "top_k": top_k,
+        "top_all": [
+            {"name": r.name, "score": r.score, "lag": r.best_lag, "mean_r": r.mean_r} for r in top.head(10).itertuples()
+        ],
+    }
 
 
 def latest(target: str) -> pd.DataFrame:
@@ -214,7 +250,8 @@ def latest(target: str) -> pd.DataFrame:
     df = db.query_df(
         "SELECT * FROM {db}.screening WHERE target = {t:String} AND run_id = (SELECT argMax(run_id, screened_at) "
         "FROM {db}.screening WHERE target = {t:String} AND history_start = {hs:Date}) ORDER BY scope, rank",
-        {"t": target, "hs": config.HISTORY_START})
+        {"t": target, "hs": config.HISTORY_START},
+    )
     if not df.empty:
         df["cutoff"] = pd.to_datetime(df["cutoff"]).dt.date
     return df
@@ -247,29 +284,54 @@ def search(target: str, material: str | None = None, query: str | None = None, t
     if len(scr):
         pool = scr[[match(n) for n in scr["name"]]] if tokens else scr[scr["top"] == 1]
         for r in pool.head(top).itertuples():
-            rows.append({"name": catalogue.scoped_name(r.name, scope), "score": round(float(r.score), 3),
-                         "r": round(float(r.mean_r), 3), "lag": int(r.best_lag), "n": int(r.n_points),
-                         "rank": int(r.rank), "description": ent.loc[r.name, "description"] if r.name in ent.index else ""})
-    if tokens and len(rows) < top:                       # catalogue entries not (yet) screened, e.g. fetched
+            rows.append(
+                {
+                    "name": catalogue.scoped_name(r.name, scope),
+                    "score": round(float(r.score), 3),
+                    "r": round(float(r.mean_r), 3),
+                    "lag": int(r.best_lag),
+                    "n": int(r.n_points),
+                    "rank": int(r.rank),
+                    "description": ent.loc[r.name, "description"] if r.name in ent.index else "",
+                }
+            )
+    if tokens and len(rows) < top:  # catalogue entries not (yet) screened, e.g. fetched
         seen = {catalogue.split_scope(r["name"])[0] for r in rows}
         screened = set(scr["name"]) if len(scr) else set()
         for name in ent.index:
             if len(rows) >= top:
                 break
             if name not in seen and name not in screened and match(name):
-                rows.append({"name": catalogue.scoped_name(name, scope), "score": None, "r": None, "lag": None,
-                             "n": int(ent.loc[name, "n_points"]), "rank": None, "description": ent.loc[name, "description"]})
+                rows.append(
+                    {
+                        "name": catalogue.scoped_name(name, scope),
+                        "score": None,
+                        "r": None,
+                        "lag": None,
+                        "n": int(ent.loc[name, "n_points"]),
+                        "rank": None,
+                        "description": ent.loc[name, "description"],
+                    }
+                )
     tried = _tried(target)
     for r in rows:
         r["tried"] = r["name"] in tried
     last_fold = max(config.VALIDATION_DECISIONS)
-    signals = [{"name": v["name"], "kind": "known", "description": v["description"][:200], "tried": v["name"] in tried}
-               for v in features.available_variables(target, last_fold) if v["source"] == "external_signals"]
-    out = {"target": target, "scope": scope, "query": query or "", "catalogue_size": len(ent),
-           "screened_before": str(scr["cutoff"].iloc[0]) if len(scr) else None,
-           "score_help": "mean |rank correlation| of year-over-year growth with the target series at the best usable "
-                         "lag (months), on data before the first validation fold; r = signed mean; a hint, not proof",
-           "candidates": rows}
+    signals = [
+        {"name": v["name"], "kind": "known", "description": v["description"][:200], "tried": v["name"] in tried}
+        for v in features.available_variables(target, last_fold)
+        if v["source"] == "external_signals"
+    ]
+    out = {
+        "target": target,
+        "scope": scope,
+        "query": query or "",
+        "catalogue_size": len(ent),
+        "screened_before": str(scr["cutoff"].iloc[0]) if len(scr) else None,
+        "score_help": "mean |rank correlation| of year-over-year growth with the target series at the best usable "
+        "lag (months), on data before the first validation fold; r = signed mean; a hint, not proof",
+        "candidates": rows,
+    }
     if config.TARGETS[target] == "supplier_id" and not material:
         out["materials"] = sorted({s.material_id for s in refdata.suppliers() if s.source == "comext"})
     if signals:

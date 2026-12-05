@@ -57,9 +57,14 @@ def window() -> dict:
     first = min(config.VALIDATION_DECISIONS + config.TEST_DECISIONS)
     live_end = config.add_periods(config.LIVE_DECISION, config.HORIZON - 1)
     recent = config.add_periods(config.LIVE_DECISION, -config.HORIZON)
-    return {"window_start": f"{first:%Y-%m}", "last_month": f"{config.HISTORY_END:%Y-%m}",
-            "recent_since": f"{recent:%Y-%m}", "live_start": f"{config.LIVE_DECISION:%Y-%m}",
-            "live_end": f"{live_end:%Y-%m}", "live_year": f"{config.LIVE_DECISION.year}"}
+    return {
+        "window_start": f"{first:%Y-%m}",
+        "last_month": f"{config.HISTORY_END:%Y-%m}",
+        "recent_since": f"{recent:%Y-%m}",
+        "live_start": f"{config.LIVE_DECISION:%Y-%m}",
+        "live_end": f"{live_end:%Y-%m}",
+        "live_year": f"{config.LIVE_DECISION.year}",
+    }
 
 
 def build_task(query: str | None = None, ctx: dict | None = None) -> str:
@@ -108,27 +113,45 @@ def to_rows(signals: list[Signal]) -> tuple[pd.DataFrame, list[str]]:
             start, end = end, start
         scope = s.scope.strip().lower()
         name = _slug(s.name)
-        rows.append({
-            "signal_id": f"h-{name}-{start.isoformat()}", "name": name, "kind": _slug(s.kind or "event"),
-            "start_period": config.period_of(start), "end_period": config.period_of(end), "value": float(s.value or 1.0),
-            "scope": scope if scope in SCOPES else "all", "announced_on": ann, "source_url": s.source_url,
-            "discovered_by": "h-agent", "description": s.description, "created_at": now,
-        })
+        rows.append(
+            {
+                "signal_id": f"h-{name}-{start.isoformat()}",
+                "name": name,
+                "kind": _slug(s.kind or "event"),
+                "start_period": config.period_of(start),
+                "end_period": config.period_of(end),
+                "value": float(s.value or 1.0),
+                "scope": scope if scope in SCOPES else "all",
+                "announced_on": ann,
+                "source_url": s.source_url,
+                "discovered_by": "h-agent",
+                "description": s.description,
+                "created_at": now,
+            }
+        )
     return pd.DataFrame(rows), skipped
 
 
-def discover(query: str | None = None, max_time_s: float = 300, max_steps: int = 40,
-             dry_run: bool = False, echo: bool = True) -> dict:
+def discover(
+    query: str | None = None, max_time_s: float = 300, max_steps: int = 40, dry_run: bool = False, echo: bool = True
+) -> dict:
     ctx = context.business_context()
     task = build_task(query, ctx)
     log = (lambda *a: print(*a, flush=True)) if echo else (lambda *a: None)
     lf = tracing.langfuse()
     sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("discover")
     with tracing.session(sid, "h-agent-discover", tags=["h-agent", AGENT, "discover", hagent.agent_name()]):
-        with lf.start_as_current_observation(as_type="agent", name="h-agent discover", input=task,
-                                             metadata={"agent": AGENT, "max_time_s": hagent.max_time(max_time_s),
-                                                       "caller": hagent.agent_name(),
-                                                       **context.trace_metadata(ctx)}) as root:
+        with lf.start_as_current_observation(
+            as_type="agent",
+            name="h-agent discover",
+            input=task,
+            metadata={
+                "agent": AGENT,
+                "max_time_s": hagent.max_time(max_time_s),
+                "caller": hagent.agent_name(),
+                **context.trace_metadata(ctx),
+            },
+        ) as root:
             trace_id = lf.get_current_trace_id()
             try:
                 result, steps = hagent.run(task, Signals, root, log, max_time_s, max_steps)
@@ -137,23 +160,41 @@ def discover(query: str | None = None, max_time_s: float = 300, max_steps: int =
                 out = {"error": f"{type(e).__name__}: {e}"}
             answer = result.answer if result is not None and isinstance(result.answer, Signals) else None
             if result is not None and answer is None:
-                out = {"error": str(result.error_code or getattr(result, "error", "") or "no answer"),
-                       "outcome": str(result.outcome)}
+                out = {
+                    "error": str(result.error_code or getattr(result, "error", "") or "no answer"),
+                    "outcome": str(result.outcome),
+                }
                 root.update(output=out, level="ERROR")
             elif answer is not None:
                 df, skipped = to_rows(answer.signals)
                 if not dry_run and len(df):
                     from .. import db
+
                     db.insert_df("external_signals", df)
-                out = {"outcome": str(result.outcome), "steps": steps, "inserted": 0 if dry_run else len(df),
-                       "skipped": skipped,
-                       "signals": [{k: str(v) for k, v in r.items() if k in
-                                    ("name", "scope", "start_period", "end_period", "announced_on", "source_url")}
-                                   for r in df.to_dict("records")]}
+                out = {
+                    "outcome": str(result.outcome),
+                    "steps": steps,
+                    "inserted": 0 if dry_run else len(df),
+                    "skipped": skipped,
+                    "signals": [
+                        {
+                            k: str(v)
+                            for k, v in r.items()
+                            if k in ("name", "scope", "start_period", "end_period", "announced_on", "source_url")
+                        }
+                        for r in df.to_dict("records")
+                    ],
+                }
                 root.update(output={"answer": answer.model_dump(), **out})
     lf.flush()
-    hagent.log_call("discover", query or "", "error" if "error" in out else "ok",
-                    out.get("error") or f"{out.get('inserted', 0)} signal(s)", trace_id, sid)
+    hagent.log_call(
+        "discover",
+        query or "",
+        "error" if "error" in out else "ok",
+        out.get("error") or f"{out.get('inserted', 0)} signal(s)",
+        trace_id,
+        sid,
+    )
     out["langfuse_url"] = tracing.trace_url(trace_id)
     return out
 

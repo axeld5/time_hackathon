@@ -76,19 +76,32 @@ def material_facts(material_id: str, orders: list[dict], plan: dict) -> dict:
     periods = plan["periods"]
     sups = []
     for s in p.get("suppliers", []):
-        sups.append({
-            "supplier_id": s.supplier_id, "name": s.name, "nominal_lead_days": s.nominal_lead_days,
-            "lead_months": s.lead(0), "min_order": s.min_order,
-            "price_p50_now": _r(s.price_p50[0], 3), "price_p50_end_horizon": _r(s.price_p50[-1], 3),
-            "price_trend_pct_horizon": _r(_trend(s.price_p50), 1),
-            "availability_p50": _r(np.mean(s.fill_p50[:3]), 2), "availability_p10": _r(np.mean(s.fill_p10[:3]), 2),
-            "capacity_per_month": _r(s.capacity_period) if s.capacity_period else None, "notes": s.notes,
-        })
+        sups.append(
+            {
+                "supplier_id": s.supplier_id,
+                "name": s.name,
+                "nominal_lead_days": s.nominal_lead_days,
+                "lead_months": s.lead(0),
+                "min_order": s.min_order,
+                "price_p50_now": _r(s.price_p50[0], 3),
+                "price_p50_end_horizon": _r(s.price_p50[-1], 3),
+                "price_trend_pct_horizon": _r(_trend(s.price_p50), 1),
+                "availability_p50": _r(np.mean(s.fill_p50[:3]), 2),
+                "availability_p10": _r(np.mean(s.fill_p10[:3]), 2),
+                "capacity_per_month": _r(s.capacity_period) if s.capacity_period else None,
+                "notes": s.notes,
+            }
+        )
     names = {s.supplier_id: s.name for s in p.get("suppliers", [])}
     return {
         "decision_month": periods[0].isoformat() if periods else None,
-        "material": {"material_id": m.material_id, "name": m.name, "unit": m.unit,
-                     "shelf_life_months": m.shelf_life_months, "holding_cost_pct_per_month": m.holding_cost_pct_month},
+        "material": {
+            "material_id": m.material_id,
+            "name": m.name,
+            "unit": m.unit,
+            "shelf_life_months": m.shelf_life_months,
+            "holding_cost_pct_per_month": m.holding_cost_pct_month,
+        },
         "situation": {
             "stock_now": _r(p["context"]["stock"]),
             "safety_stock_now": _r(p["context"]["safety_stock_now"]),
@@ -97,26 +110,58 @@ def material_facts(material_id: str, orders: list[dict], plan: dict) -> dict:
                 "total": _r(p["context"]["shortfall_total"]),
                 "first_month": p["context"]["first_shortfall_period"],
                 "why": "no order placed today can arrive before the lead time of the fastest supplier",
-            } if p["context"]["shortfall_total"] > 0 else None,
-            "months": [{"month": r.period.isoformat(), "need_p50": _r(r.need_p50), "need_p90": _r(r.need_p90),
-                        "incoming": _r(r.incoming), "projected_stock": _r(r.projected_stock)}
-                       for r in rows.itertuples()],
+            }
+            if p["context"]["shortfall_total"] > 0
+            else None,
+            "months": [
+                {
+                    "month": r.period.isoformat(),
+                    "need_p50": _r(r.need_p50),
+                    "need_p90": _r(r.need_p90),
+                    "incoming": _r(r.incoming),
+                    "projected_stock": _r(r.projected_stock),
+                }
+                for r in rows.itertuples()
+            ],
         },
         "suppliers": sups,
-        "events": [{k: e[k] for k in ("name", "description", "source_url", "announced_on", "effect", "factor",
-                                      "months", "supplier_ids")}
-                   for e in (a.public() for a in plan.get("events", []))
-                   if e["status"] == "applied" and set(e["supplier_ids"]) & {s.supplier_id for s in p.get("suppliers", [])}],
-        "proposals": [{
-            "proposal_id": o["proposal_id"], "supplier_id": o["supplier_id"],
-            "supplier_name": names.get(o["supplier_id"], o["supplier_id"]),
-            "order_month": o["order_period"].isoformat(), "delivery_month": o["delivery_period"].isoformat(),
-            "qty": _r(o["qty"]), "unit_price_eur": _r(o["expected_unit_price"], 3), "cost_eur": _r(o["expected_cost"]),
-            "reason_code": o["reason_code"], "reason_meaning": REASONS.get(o["reason_code"], ""),
-            "details": o.get("details", {}), "event_adjusted": bool(o.get("event_adjusted")),
-        } for o in orders],
+        "events": [
+            {
+                k: e[k]
+                for k in (
+                    "name",
+                    "description",
+                    "source_url",
+                    "announced_on",
+                    "effect",
+                    "factor",
+                    "months",
+                    "supplier_ids",
+                )
+            }
+            for e in (a.public() for a in plan.get("events", []))
+            if e["status"] == "applied" and set(e["supplier_ids"]) & {s.supplier_id for s in p.get("suppliers", [])}
+        ],
+        "proposals": [
+            {
+                "proposal_id": o["proposal_id"],
+                "supplier_id": o["supplier_id"],
+                "supplier_name": names.get(o["supplier_id"], o["supplier_id"]),
+                "order_month": o["order_period"].isoformat(),
+                "delivery_month": o["delivery_period"].isoformat(),
+                "qty": _r(o["qty"]),
+                "unit_price_eur": _r(o["expected_unit_price"], 3),
+                "cost_eur": _r(o["expected_cost"]),
+                "reason_code": o["reason_code"],
+                "reason_meaning": REASONS.get(o["reason_code"], ""),
+                "details": o.get("details", {}),
+                "event_adjusted": bool(o.get("event_adjusted")),
+            }
+            for o in orders
+        ],
         "planning_rules": {
-            "availability_switch_threshold": 0.7, "service_quantile": config.SERVICE_QUANTILE,
+            "availability_switch_threshold": 0.7,
+            "service_quantile": config.SERVICE_QUANTILE,
             "lead_time": "nominal lead time in days, rounded to whole months",
             "quantity": "net need / availability P50, rounded to the lot and the minimum order",
         },
@@ -135,10 +180,12 @@ def template_explanation(o: dict, mark: str = OFFLINE_MARK) -> str:
     m = refdata.materials_by_id()[o["material_id"]]
     s = refdata.suppliers_by_id().get(o["supplier_id"])
     d = o.get("details", {})
-    txt = (f"Order {_n(o['qty'])} {m.unit} of {m.name.lower()} from {s.name if s else o['supplier_id']} "
-           f"in {_fmt_month(o['order_period'])} for delivery in {_fmt_month(o['delivery_period'])} "
-           f"(EUR {o['expected_unit_price']:.3g}/{m.unit}, EUR {_n(o['expected_cost'])}). "
-           f"Reason: {REASONS.get(o['reason_code'], o['reason_code'])}.")
+    txt = (
+        f"Order {_n(o['qty'])} {m.unit} of {m.name.lower()} from {s.name if s else o['supplier_id']} "
+        f"in {_fmt_month(o['order_period'])} for delivery in {_fmt_month(o['delivery_period'])} "
+        f"(EUR {o['expected_unit_price']:.3g}/{m.unit}, EUR {_n(o['expected_cost'])}). "
+        f"Reason: {REASONS.get(o['reason_code'], o['reason_code'])}."
+    )
     risks = []
     if o.get("late"):
         risks.append("delivery after the month of need, shortage risk")
@@ -151,8 +198,14 @@ def template_explanation(o: dict, mark: str = OFFLINE_MARK) -> str:
     if risks:
         txt += " Risks: " + "; ".join(risks) + "."
     if o.get("events"):
-        txt += " Event scenario applied: " + "; ".join(
-            f"{e['name']} ({e['effect']}, announced {e['announced_on']}, source {e['source_url']})" for e in o["events"]) + "."
+        txt += (
+            " Event scenario applied: "
+            + "; ".join(
+                f"{e['name']} ({e['effect']}, announced {e['announced_on']}, source {e['source_url']})"
+                for e in o["events"]
+            )
+            + "."
+        )
     return mark + txt
 
 
@@ -161,26 +214,40 @@ def _client():
         from mistralai.client import Mistral
     except ImportError:  # older SDK layout
         from mistralai import Mistral
-    return Mistral(api_key=os.environ["MISTRAL_API_KEY"], timeout_ms=300_000)   # the model may think at length
+    return Mistral(api_key=os.environ["MISTRAL_API_KEY"], timeout_ms=300_000)  # the model may think at length
 
 
 def _call_mistral(messages: list[dict]):
-    return _client().chat.complete(model=config.MISTRAL_MODEL, messages=messages, temperature=0.2,
-                                   response_format={"type": "json_object"})
+    return _client().chat.complete(
+        model=config.MISTRAL_MODEL, messages=messages, temperature=0.2, response_format={"type": "json_object"}
+    )
 
 
 def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: str) -> None:
     """One traced Mistral Large 4 call for all proposals of one material (sets explanation fields)."""
     facts = material_facts(material_id, orders, plan)
     ctx = context.business_context()
-    messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nProfile:\n" + context.render_profile(ctx)},
-                {"role": "user", "content": json.dumps(facts, ensure_ascii=False, default=str)}]
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT + "\n\nProfile:\n" + context.render_profile(ctx)},
+        {"role": "user", "content": json.dumps(facts, ensure_ascii=False, default=str)},
+    ]
     lf = tracing.langfuse()
-    with tracing.session(run_id, trace_name=f"explain-{material_id}", tags=["propose", "explain", material_id],
-                         metadata={"run_id": run_id, "material_id": material_id, "n_proposals": len(orders),
-                                   **context.trace_metadata(ctx)}):
+    with tracing.session(
+        run_id,
+        trace_name=f"explain-{material_id}",
+        tags=["propose", "explain", material_id],
+        metadata={
+            "run_id": run_id,
+            "material_id": material_id,
+            "n_proposals": len(orders),
+            **context.trace_metadata(ctx),
+        },
+    ):
         with lf.start_as_current_observation(
-            as_type="generation", name=f"explain-{material_id}", model=config.MISTRAL_MODEL, input=messages,
+            as_type="generation",
+            name=f"explain-{material_id}",
+            model=config.MISTRAL_MODEL,
+            input=messages,
             model_parameters={"temperature": 0.2, "response_format": "json_object"},
             metadata={"proposal_ids": [o["proposal_id"] for o in orders]},
         ) as gen:
@@ -192,11 +259,21 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
                 resp = _call_mistral(messages)
                 content = resp.choices[0].message.content
                 # Mistral Large 4 may return [ThinkChunk, TextChunk]: keep the text chunks only
-                content = content if isinstance(content, str) else "".join(
-                    c.text for c in content if getattr(c, "type", "text") == "text" and isinstance(getattr(c, "text", None), str))
+                content = (
+                    content
+                    if isinstance(content, str)
+                    else "".join(
+                        c.text
+                        for c in content
+                        if getattr(c, "type", "text") == "text" and isinstance(getattr(c, "text", None), str)
+                    )
+                )
                 parsed = json.loads(content)
-                got = {e["proposal_id"]: str(e["explanation"]).strip()
-                       for e in parsed.get("explanations", []) if e.get("proposal_id") and e.get("explanation")}
+                got = {
+                    e["proposal_id"]: str(e["explanation"]).strip()
+                    for e in parsed.get("explanations", [])
+                    if e.get("proposal_id") and e.get("explanation")
+                }
                 u = resp.usage
                 gen.update(output=parsed, usage_details={"input": u.prompt_tokens, "output": u.completion_tokens})
                 missing = [o["proposal_id"] for o in orders if o["proposal_id"] not in got]
@@ -223,6 +300,10 @@ def explain_orders(orders: list[dict], plan: dict, run_id: str, decision: date, 
     else:
         for os_ in by_mat.values():
             for o in os_:
-                o["explanation"], o["explanation_source"], o["langfuse_trace_id"] = template_explanation(o), "template", ""
+                o["explanation"], o["explanation_source"], o["langfuse_trace_id"] = (
+                    template_explanation(o),
+                    "template",
+                    "",
+                )
     if use_llm and by_mat:
         tracing.langfuse().flush()

@@ -48,10 +48,10 @@ def test_mase_scales_each_series_by_its_seasonal_naive_error():
     from biscuitpilot.forecast import metrics as M
 
     season = 4
-    hist_small = np.tile([1.0, 2.0, 3.0, 4.0], 3) + np.repeat([0.0, 1.0, 2.0], 4)   # seasonal diff = 1
-    hist_big = hist_small * 100                                                     # same shape, x100
+    hist_small = np.tile([1.0, 2.0, 3.0, 4.0], 3) + np.repeat([0.0, 1.0, 2.0], 4)  # seasonal diff = 1
+    hist_big = hist_small * 100  # same shape, x100
     actual = np.array([[5.0, 6.0], [500.0, 600.0]])
-    pred = np.array([[6.0, 7.0], [600.0, 700.0]])                                   # error = 1 scale unit
+    pred = np.array([[6.0, 7.0], [600.0, 700.0]])  # error = 1 scale unit
     # each series: MAE / naive scale = 1/1 and 100/100 -> both 1.0, i.e. scale-free
     assert M.mase(actual, pred, np.vstack([hist_small, hist_big]), season) == pytest.approx(1.0)
 
@@ -62,4 +62,4 @@ def test_summarize_includes_wql_and_mase_when_history_given():
     a = np.array([[10.0, 12.0]])
     m = M.summarize(a, a * 0.9, a, a * 1.1, history=np.array([[8.0, 9.0, 10.0, 11.0]]), season=2)
     assert m["wape"] == 0.0 and m["mase"] == 0.0 and m["wql"] > 0
-    assert np.isnan(M.summarize(a, a, a, a)["mase"])                                # no history -> NaN
+    assert np.isnan(M.summarize(a, a, a, a)["mase"])  # no history -> NaN
