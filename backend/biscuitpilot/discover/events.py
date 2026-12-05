@@ -1,5 +1,5 @@
 """
-`bp discover [--query "..."] [--max-time 300] [--dry-run]`: the H Company web agent
+`bp discover [--query "..."] [--max-time 300] [--dry-run]` (also a tool of the tuner, see tuner/run.py): the H Company web agent
 (`h/web-surfer-flash`, a cloud browser agent) searches the web for dated external signals relevant to
 the manufacturer's suppliers and demand (business profile injected by the harness), with source URLs and announcement dates, and inserts
 them into `external_signals` (discovered_by='h-agent').
@@ -21,8 +21,8 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from .. import config, context, refdata, tracing
-
-AGENT = "h/web-surfer-flash"
+from . import hagent
+from .hagent import AGENT
 
 SCOPES = ["all", *sorted({m.material_id for m in refdata.materials()}), *config.CHANNELS]
 
@@ -113,74 +113,40 @@ def to_rows(signals: list[Signal]) -> tuple[pd.DataFrame, list[str]]:
     return pd.DataFrame(rows), skipped
 
 
-def _describe(event) -> tuple[str, str] | None:
-    data = getattr(event, "data", None)
-    kind = getattr(data, "kind", None) if data is not None else None
-    d = data.model_dump() if hasattr(data, "model_dump") else {}
-    if kind == "observation_event":
-        meta = d.get("metadata") or {}
-        return "page", f"{meta.get('title') or ''} {meta.get('url') or ''}".strip()
-    if kind == "policy_event":
-        text = d.get("content") or d.get("reasoning_content") or ""
-        return ("thinking", str(text).strip()[:500]) if text else None
-    if event.type == "AgentErrorEvent":
-        return "error", str(d.get("error"))
-    return None
-
-
 def discover(
     query: str | None = None, max_time_s: float = 300, max_steps: int = 40, dry_run: bool = False, echo: bool = True
 ) -> dict:
-    from hai_agents import Client
-
     ctx = context.business_context()
     task = build_task(query, ctx)
     log = (lambda *a: print(*a, flush=True)) if echo else (lambda *a: None)
     lf = tracing.langfuse()
     sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("discover")
-    with tracing.session(sid, "h-agent-discover", tags=["h-agent", AGENT, "discover"]):
+    with tracing.session(sid, "h-agent-discover", tags=["h-agent", AGENT, "discover", hagent.agent_name()]):
         with lf.start_as_current_observation(
             as_type="agent",
             name="h-agent discover",
             input=task,
-            metadata={"agent": AGENT, "max_time_s": max_time_s, **context.trace_metadata(ctx)},
+            metadata={
+                "agent": AGENT,
+                "max_time_s": hagent.max_time(max_time_s),
+                "caller": hagent.agent_name(),
+                **context.trace_metadata(ctx),
+            },
         ) as root:
             trace_id = lf.get_current_trace_id()
-            client = Client()  # HAI_API_KEY from .env
-            session = client.start_session(
-                agent=AGENT,
-                messages=task,
-                answer_schema=Signals,
-                max_steps=max_steps,
-                max_time_s=min(max_time_s, 300),
-                idle_timeout_s=None,
-            )
-            log(f"H session {session.id} started with {AGENT}")
-            root.update(metadata={"h_session_id": session.id})
-            steps = 0
             try:
-                for event in session.stream(until="terminal"):
-                    line = _describe(event)
-                    if line:
-                        steps += 1
-                        log(f"  [{line[0]}] {line[1][:160]}")
-                        root.start_observation(
-                            name=line[0], output=line[1], level="ERROR" if line[0] == "error" else "DEFAULT"
-                        ).end()
-                result = session.wait_for_completion()
-            finally:
-                status = str(getattr(session.status(), "status", ""))
-                if status and not any(s in status for s in ("completed", "failed", "timed_out", "interrupted")):
-                    session.cancel()
-                    log(f"(H session cancelled, was {status})")
-            answer = result.answer if isinstance(result.answer, Signals) else None
-            if answer is None:
+                result, steps = hagent.run(task, Signals, root, log, max_time_s, max_steps)
+            except Exception as e:  # noqa: BLE001 - network / API errors are reported, not raised
+                result, steps = None, 0
+                out = {"error": f"{type(e).__name__}: {e}"}
+            answer = result.answer if result is not None and isinstance(result.answer, Signals) else None
+            if result is not None and answer is None:
                 out = {
                     "error": str(result.error_code or getattr(result, "error", "") or "no answer"),
                     "outcome": str(result.outcome),
                 }
                 root.update(output=out, level="ERROR")
-            else:
+            elif answer is not None:
                 df, skipped = to_rows(answer.signals)
                 if not dry_run and len(df):
                     from .. import db
@@ -202,6 +168,14 @@ def discover(
                 }
                 root.update(output={"answer": answer.model_dump(), **out})
     lf.flush()
+    hagent.log_call(
+        "discover",
+        query or "",
+        "error" if "error" in out else "ok",
+        out.get("error") or f"{out.get('inserted', 0)} signal(s)",
+        trace_id,
+        sid,
+    )
     out["langfuse_url"] = tracing.trace_url(trace_id)
     return out
 
@@ -215,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-time", type=float, default=300, help="seconds, capped at 300")
     p.add_argument("--dry-run", action="store_true", help="do not insert into external_signals")
     args = p.parse_args(argv)
-    out = discover(args.query, args.max_time, dry_run=args.dry_run)
+    # the tuner only gets the parsed JSON summary, never the pages' text (web content is data, not instructions)
+    out = discover(args.query, args.max_time, dry_run=args.dry_run, echo=hagent.agent_name() != "vibe")
     print(json.dumps(out, ensure_ascii=False, default=str))
     return 0 if "error" not in out else 1

@@ -3,7 +3,9 @@
 generated from the database (experiments, frozen configs, tuning runs, backtests).
 
 Writes `reports/variables.md` (human-readable) and `reports/variables.csv` (one row per target x
-variable), plus `reports/backtests.csv` (one row per backtest window x target x method). The directory is
+variable), `reports/screening.csv` (the screened catalogue: top candidates per target and scope, with what the
+tuner tested and kept), `reports/frozen_configs.csv` (every config frozen in the current context, previous and
+current, with its validation scores), plus `reports/backtests.csv` (one row per backtest window x target x method). The directory is
 committed: it is the audit trail of what the tuner tried, what it kept and why. `bp tune` and
 `bp backtest` regenerate it at the end of their run.
 
@@ -28,7 +30,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import config, db
+from .. import catalogue, config, db
 from ..prescribe import approvals
 from ..tuner import cli
 from . import features
@@ -155,13 +157,24 @@ def variable_rows(target: str, history_start: date | None = None) -> tuple[list[
     catalog = _catalog(target)
     tried = {v for r in runs for v in r["vars"]}
     for name in sorted((tried | kept) - set(catalog)):
-        catalog[name] = {
-            "name": name,
-            "kind": "",
-            "source": "",
-            "description": "(no longer in the registry)",
-            "per_series": False,
-        }
+        cv = features.catalogue_variable(name, target)  # catalogue series (screened or fetched)
+        catalog[name] = (
+            {
+                "name": name,
+                "kind": "past",
+                "source": "catalogue",
+                "description": cv["description"],
+                "per_series": cv["scope"] != "all",
+            }
+            if cv
+            else {
+                "name": name,
+                "kind": "",
+                "source": "",
+                "description": "(no longer in the registry)",
+                "per_series": False,
+            }
+        )
     rows = []
     for name, meta in catalog.items():
         with_var = [r for r in runs if name in r["vars"]]
@@ -298,6 +311,13 @@ def _md_context(rows: list[dict], info: dict, title: str, current: bool = True) 
             + ".",
             "",
         ]
+        if fz and str(last_run["created_at"].iloc[0])[:19] < str(fz["frozen_at"])[:19]:
+            out += [
+                "Note: this backtest predates the current frozen config (frozen "
+                f"{str(fz['frozen_at'])[:16]} UTC); its `timestral_vibe` row used the variables listed below, "
+                "not the current ones. It has not been re-run.",
+                "",
+            ]
         out += [
             "| method | WAPE | WQL | MASE | bias | coverage P10-P90 | variables |",
             "|---|---:|---:|---:|---:|---:|---|",
@@ -324,6 +344,215 @@ def _frozen_scores(target: str, hs: date, frozen: dict | None) -> dict | None:
         return None
     best = min(match, key=lambda r: cli._score(r, frozen.get("metric") or "wape"))
     return {m: best[f"mean_{m}"] for m in METRICS}
+
+
+# --------------------------------------------------------------------------- catalogue, screening, web agent
+def _tuning_history(target: str) -> pd.DataFrame:
+    """Every tuning run of the current context that froze a config, oldest first."""
+    df = db.query_df(
+        "SELECT * FROM {db}.tuning_runs WHERE target = {t:String} AND history_start = {hs:Date} ORDER BY started_at",
+        {"t": target, "hs": config.HISTORY_START},
+    )
+    if df.empty:
+        return df
+    return df[df["returncode"].isin([0, 3]) & (df["rationale"].astype(str) != "")].reset_index(drop=True)
+
+
+def _md_configs(target: str) -> tuple[list[str], list[dict]]:
+    """Frozen configs of the current context, previous and current, with their validation scores."""
+    hist = _tuning_history(target)
+    if hist.empty:
+        return [], []
+    rs = cli.runs(target)
+    base = next((r for r in reversed(rs) if not r["vars"]), None)
+    rows = []
+    for i, r in enumerate(hist.itertuples()):
+        vars_ = [str(v) for v in r.frozen_vars]
+        match = [x for x in rs if sorted(x["vars"]) == sorted(vars_)]
+        best = min(match, key=lambda x: cli._score(x, r.metric)) if match else {}
+        rows.append(
+            {
+                "target": target,
+                "config": "current" if i == len(hist) - 1 else "previous",
+                "frozen_at": str(r.finished_at)[:16],
+                "metric": r.metric,
+                "vars": ",".join(vars_),
+                "experiments": int(r.experiments),
+                "h_calls": int(getattr(r, "h_calls", 0) or 0),
+                "wape": best.get("mean_wape"),
+                "wql": best.get("mean_wql"),
+                "mase": best.get("mean_mase"),
+                "tuner_trace": _url(r.trace_id),
+            }
+        )
+    out = [
+        "#### Frozen configs of this context (validation folds; the latest is the current one)",
+        "",
+        "| config | frozen | criterion | variables | experiments | web-agent calls | WAPE | WQL | MASE | Vibe trace |",
+        "|---|---|---|---|---:|---:|---:|---:|---:|---|",
+    ]
+    if base:
+        out.append(
+            f"| history only | - | - | - | - | - | {_v(base['mean_wape'], 4)} | {_v(base['mean_wql'], 4)} | "
+            f"{_v(base['mean_mase'])} | |"
+        )
+    for r in rows:
+        link = f"[trace]({r['tuner_trace']})" if r["tuner_trace"] else ""
+        out.append(
+            f"| {r['config']} | {r['frozen_at']} | {r['metric']} | {r['vars'] or '(history only)'} | "
+            f"{r['experiments']} | {r['h_calls']} | {_v(r['wape'], 4)} | {_v(r['wql'], 4)} | "
+            f"{_v(r['mase'])} | {link} |"
+        )
+    if len(rows) >= 2:
+        a, b = rows[-2], rows[-1]
+        d = {m: (b[m] - a[m]) if a[m] is not None and b[m] is not None else None for m in METRICS}
+        out += [
+            "",
+            f"Current vs previous config on the validation folds: WAPE {_f(d['wape'])}, WQL {_f(d['wql'])}, "
+            f"MASE {_f(d['mase'], 3)} (negative = the current config is better).",
+        ]
+    return out + [""], rows
+
+
+def _status_of(name: str, rows_by_name: dict) -> str:
+    r = rows_by_name.get(name)
+    return r["status"] if r else "not tried"
+
+
+def _md_screening(target: str, var_rows: list[dict]) -> tuple[list[str], list[dict]]:
+    """Catalogue size, screening cutoff and top candidates (overall and per material), with what the tuner
+    tested and kept."""
+    from .. import screening
+
+    ent = catalogue.entries()
+    scr = screening.latest(target)
+    if ent.empty:
+        return [], []
+    by_name = {r["name"]: r for r in var_rows}
+    kinds = ent["name"].str.split("_").str[0].value_counts()
+    out = [
+        "#### Candidate catalogue and pre-screening",
+        "",
+        f"Catalogue: {len(ent)} series ({', '.join(f'{k} {n}' for k, n in kinds.items())}; prod = production "
+        "indices, imp = imports in tonnes, uv = import unit values, fred = commodity prices / FX, ext = fetched "
+        "by the web agent).",
+    ]
+    csv = []
+    if scr.empty:
+        return out + ["Not screened yet (`bp screen-vars`).", ""], csv
+    cutoff = str(scr["cutoff"].iloc[0])[:7]
+    top_k = int(scr.groupby("scope")["top"].sum().max())
+    out += [
+        f"Screening (`bp screen-vars`, {str(scr['screened_at'].iloc[0])[:16]} UTC): {scr['name'].nunique()} "
+        f"candidates x {scr['scope'].nunique()} scope(s), YoY rank correlation at usable lags, data before "
+        f"{cutoff} only (earliest validation fold); top {top_k} kept per scope. With this many comparisons "
+        "the top of the list holds chance correlations: only validation decides.",
+        "",
+    ]
+    tested_any = {catalogue.split_scope(n)[0] for n, r in by_name.items() if r["n_experiments"]}
+    for scope, g in scr[scr["top"] == 1].groupby("scope", sort=False):
+        for r in g.itertuples():
+            full = catalogue.scoped_name(r.name, scope)
+            st = _status_of(full, by_name)
+            csv.append(
+                {
+                    "target": target,
+                    "scope": scope,
+                    "rank": int(r.rank),
+                    "name": full,
+                    "score": r.score,
+                    "mean_r": r.mean_r,
+                    "best_lag": int(r.best_lag),
+                    "n_points": int(r.n_points),
+                    "n_series": int(r.n_series),
+                    "status": st,
+                    "base_tested_any_scope": r.name in tested_any,
+                    "cutoff": str(r.cutoff),
+                }
+            )
+    allg = scr[(scr["scope"] == "all") & (scr["top"] == 1)]
+    out += ["| rank | candidate (scope all) | score | r | lag | n | status |", "|---:|---|---:|---:|---:|---:|---|"]
+    for r in allg.itertuples():
+        out.append(
+            f"| {r.rank} | `{r.name}` | {r.score:.3f} | {r.mean_r:+.3f} | {r.best_lag} | {r.n_points} | "
+            f"{_status_of(r.name, by_name)} |"
+        )
+    mats = [s for s in scr["scope"].unique() if s != "all"]
+    if mats:
+        out += [
+            "",
+            "Top 3 per material (full top list in `screening.csv`; status of the scoped name "
+            "`<candidate>@<material>`):",
+            "",
+            "| material | top candidates (score, lag, status) |",
+            "|---|---|",
+        ]
+        for m in sorted(mats):
+            g = scr[(scr["scope"] == m) & (scr["top"] == 1)].head(3)
+            cells = "; ".join(
+                f"`{r.name}` {r.score:.2f} L{r.best_lag} {_status_of(catalogue.scoped_name(r.name, m), by_name)}"
+                for r in g.itertuples()
+            )
+            out.append(f"| {m} | {cells} |")
+    tested = [r for r in var_rows if r["source"] == "catalogue" and r["n_experiments"]]
+    out += [
+        "",
+        f"Catalogue series tested by the tuner: {len(tested)} "
+        f"({sum(r['status'] == 'retained' for r in tested)} retained).",
+    ]
+    return out + [""], csv
+
+
+def _md_web_agent(target: str, var_rows: list[dict]) -> list[str]:
+    """Web-agent (H) calls made during the latest tuning run, and the series it fetched."""
+    hist = _tuning_history(target)
+    out = []
+    by_name = {r["name"]: r for r in var_rows}
+    if len(hist):
+        sid = hist["session_id"].iloc[-1]
+        calls = db.query_df(
+            "SELECT tool, status, query, result FROM {db}.agent_calls WHERE session_id = {s:String} ORDER BY ts",
+            {"s": sid},
+        )
+        out += [
+            "#### Web agent (H) calls by the tuner (latest tuning run)",
+            "",
+            f"{len(calls)} call(s)"
+            + (": " + ", ".join(f"{t} {n}" for t, n in calls["tool"].value_counts().items()) if len(calls) else "."),
+        ]
+        if len(calls):
+            out += ["", "| tool | status | request | result |", "|---|---|---|---|"]
+            for r in calls.itertuples():
+                q = str(r.query).replace("|", "/").replace("\n", " ")[:160]
+                out.append(f"| {r.tool} | {r.status} | {q} | {str(r.result).replace('|', '/')[:120]} |")
+        out.append("")
+    fx = db.query_df(
+        "SELECT name, dataset_name, publisher, source_url, first_period, last_period, publication_lag, "
+        "lag_stated, session_id FROM {db}.fetched_series ORDER BY ts"
+    )
+    if len(fx):
+        out += [
+            "**Series fetched by the web agent** (any session; status for this target):",
+            "",
+            "| name | dataset | source | months | lag | status |",
+            "|---|---|---|---|---:|---|",
+        ]
+        for r in fx.drop_duplicates("name", keep="last").itertuples():
+            st = [by_name[n]["status"] for n in by_name if catalogue.split_scope(n)[0] == r.name]
+            status = (
+                "retained"
+                if "retained" in st
+                else "dropped"
+                if st and any(by_name[n]["n_experiments"] for n in by_name if catalogue.split_scope(n)[0] == r.name)
+                else "not tried"
+            )
+            out.append(
+                f"| `{r.name}` | {str(r.dataset_name).replace('|', '/')[:60]} ({str(r.publisher)[:30]}) | "
+                f"{r.source_url[:80]} | {str(r.first_period)[:7]}..{str(r.last_period)[:7]} | "
+                f"{r.publication_lag}{'' if r.lag_stated else ' (default)'} | {status} |"
+            )
+        out.append("")
+    return out
 
 
 def _md_compare(target: str, ctxs: list[date], infos: list[dict]) -> list[str]:
@@ -398,7 +627,7 @@ def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path
         "validation results obtained with another context start, if any, are listed below as previous runs.",
         "",
     ]
-    csv_rows, bt_rows = [], []
+    csv_rows, bt_rows, config_rows, screening_rows = [], [], [], []
     for t in targets:
         ctxs = contexts(t)
         per_ctx = [variable_rows(t, hs) for hs in ctxs]
@@ -412,6 +641,12 @@ def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path
                 else f"Previous run: history from {str(hs)[:7]} (validation folds only)"
             )
             md += _md_context(rows, info, title, current=(i == 0))
+            if i == 0:
+                cfg_md, cfg_rows = _md_configs(t)
+                scr_md, scr_rows = _md_screening(t, rows)
+                md += cfg_md + scr_md + _md_web_agent(t, rows)
+                config_rows += cfg_rows
+                screening_rows += scr_rows
             fz, tr = info["frozen"] or {}, info["tuning_run"] or {}
             for r in rows:
                 if r["n_experiments"] == 0 and r["status"] != "retained" and i:
@@ -449,6 +684,8 @@ def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path
     path = out_dir / "variables.md"
     path.write_text("\n".join(md).rstrip() + "\n")
     pd.DataFrame(csv_rows).to_csv(out_dir / "variables.csv", index=False)
+    pd.DataFrame(screening_rows).to_csv(out_dir / "screening.csv", index=False)
+    pd.DataFrame(config_rows).to_csv(out_dir / "frozen_configs.csv", index=False)
     pd.DataFrame(bt_rows).to_csv(out_dir / "backtests.csv", index=False)
     return path
 
