@@ -1,29 +1,34 @@
-// Static reference data mirrored from backend/biscuitpilot/config.py.
+// Static reference data mirrored from the backend configuration (recipe, import flows, dates).
 // Used for labels and by the mock layer. The live API remains the source of truth.
 
 import type { BacktestMethod, ReasonCode, RiskLevel, Target, VariableStatus } from "./types";
 
-export const DISCLAIMER = "Données synthétiques — cas d'usage inspiré de la Biscuiterie de Quimper.";
+export const DISCLAIMER =
+  "Supply and national production data: Eurostat (public). Company sales, stocks and supplier terms are synthetic. Use case inspired by the Biscuiterie de Quimper.";
 
-export const LIVE_DECISION = "2026-12-07";
+/** Monthly time step: every period is the first day of its month. */
+export const HISTORY_START = "2023-01-01";
 export const AS_OF = "2026-11-30";
+export const LIVE_DECISION = "2026-12-01";
+export const HORIZON_MONTHS = 6;
+/** Backtest holdout: a past 6-month window never seen by the tuner (Sep 2025 → Feb 2026). */
 export const HOLDOUT_DECISION = "2025-09-01";
-export const HORIZON_WEEKS = 26;
+export const VALIDATION_DECISIONS = ["2024-03-01", "2024-09-01", "2025-03-01"];
 
 export const SITE = {
   site_id: "quimper",
-  name: "Biscuiterie de Quimper (cas d'usage, données synthétiques)",
+  name: "Biscuiterie de Quimper (use case, synthetic data)",
   city: "Quimper",
   lat: 47.996,
   lon: -4.102,
 };
 
-export const PRODUCT = { product_id: "petit_choco_noisette", name: "Petit biscuit chocolat-noisette" };
+export const PRODUCT = { product_id: "choc_hazelnut_biscuit", name: "Chocolate-hazelnut biscuit" };
 
 export const CHANNELS: { channel_id: string; name: string }[] = [
-  { channel_id: "gms_ouest", name: "GMS Grand Ouest" },
-  { channel_id: "epiceries_fines", name: "Épiceries fines (national)" },
-  { channel_id: "boutiques", name: "Boutiques propres (Quimper + littoral)" },
+  { channel_id: "retail_west", name: "Supermarkets (western France)" },
+  { channel_id: "delicatessen", name: "Delicatessens (national)" },
+  { channel_id: "own_shops", name: "Own shops (Quimper + coast)" },
   { channel_id: "ecommerce", name: "E-commerce" },
   { channel_id: "export", name: "Export" },
 ];
@@ -31,27 +36,48 @@ export const CHANNELS: { channel_id: string; name: string }[] = [
 export interface MaterialRef {
   material_id: string;
   name: string;
-  unit: "kg" | "unit";
-  shelf_life_weeks: number;
+  unit: "kg";
+  shelf_life_months: number;
 }
 
+const mat = (material_id: string, name: string, shelf_life_months: number): MaterialRef => ({
+  material_id,
+  name,
+  unit: "kg",
+  shelf_life_months,
+});
+
+/** Recipe ingredients (shell first, then filling-only ingredients). Quantities in kg. */
 export const MATERIALS: MaterialRef[] = [
-  { material_id: "farine", name: "Farine de blé", unit: "kg", shelf_life_weeks: 26 },
-  { material_id: "beurre", name: "Beurre AOP", unit: "kg", shelf_life_weeks: 8 },
-  { material_id: "sucre", name: "Sucre", unit: "kg", shelf_life_weeks: 104 },
-  { material_id: "chocolat", name: "Chocolat noir 55%", unit: "kg", shelf_life_weeks: 52 },
-  { material_id: "noisettes", name: "Noisettes torréfiées", unit: "kg", shelf_life_weeks: 39 },
-  { material_id: "oeufs", name: "Œufs (ovoproduits)", unit: "kg", shelf_life_weeks: 4 },
-  { material_id: "sachets", name: "Sachets 150 g", unit: "unit", shelf_life_weeks: 104 },
-  { material_id: "cartons", name: "Cartons x24", unit: "unit", shelf_life_weeks: 104 },
+  mat("wheat_flour", "Wheat flour", 9),
+  mat("cane_sugar", "Cane sugar", 24),
+  mat("palm_oil", "Palm oil", 12),
+  mat("palm_kernel_oil", "Palm kernel oil", 12),
+  mat("lactose", "Lactose", 24),
+  mat("wheat_bran", "Wheat bran", 6),
+  mat("milk_powder", "Milk powder", 12),
+  mat("honey", "Honey", 24),
+  mat("raising_agents", "Raising agents", 24),
+  mat("malted_barley_flour", "Malted barley flour", 9),
+  mat("fat_reduced_cocoa", "Fat-reduced cocoa", 24),
+  mat("salt", "Salt", 60),
+  mat("malt_extract", "Malt extract", 12),
+  mat("wheat_starch", "Wheat starch", 24),
+  mat("soy_lecithin", "Soy lecithin", 18),
+  mat("vanillin", "Vanillin", 36),
+  mat("sugar", "Sugar", 24),
+  mat("hazelnuts", "Hazelnuts", 9),
+  mat("skimmed_milk_powder", "Skimmed milk powder", 12),
 ];
 export const MATERIAL_IDS = MATERIALS.map((m) => m.material_id);
 export const MATERIALS_BY_ID = Object.fromEntries(MATERIALS.map((m) => [m.material_id, m]));
 
 /**
- * Mock-only copy of backend/biscuitpilot/master/bom.csv: the bill of materials as a tree
- * (output <- input, ratio = input per unit of output, losses included). The real app never
- * computes needs in the browser: the API returns them.
+ * Mock-only copy of the bill of materials as a tree (output <- input, ratio = input per unit of
+ * output, same unit). One tonne of biscuit = 600 kg of shell + 400 kg of filling; each component's
+ * ingredients are its recipe kg divided by the component's kg. Shared ingredients (palm oil,
+ * fat-reduced cocoa, soy lecithin, vanillin) appear under both. The real app never computes needs
+ * in the browser: the API returns them.
  */
 export interface BomEdge {
   output: string;
@@ -59,19 +85,55 @@ export interface BomEdge {
   ratio: number;
 }
 
-export const ROOT_ITEM = "petit_choco_noisette";
+export const ROOT_ITEM = "choc_hazelnut_biscuit";
+export const ITEMS: { item_code: string; name: string }[] = [
+  { item_code: "choc_hazelnut_biscuit", name: "Chocolate-hazelnut biscuit" },
+  { item_code: "shell", name: "Shell" },
+  { item_code: "filling", name: "Filling" },
+];
+
+/** Recipe in kg per tonne of finished product, per component. */
+export const RECIPE_KG_PER_TONNE: Record<"shell" | "filling", Record<string, number>> = {
+  shell: {
+    wheat_flour: 325,
+    cane_sugar: 85,
+    palm_oil: 98,
+    palm_kernel_oil: 25,
+    lactose: 18,
+    wheat_bran: 14,
+    milk_powder: 11,
+    honey: 8,
+    raising_agents: 4.5,
+    malted_barley_flour: 3,
+    fat_reduced_cocoa: 2.5,
+    salt: 2,
+    malt_extract: 2,
+    wheat_starch: 1.5,
+    soy_lecithin: 0.4,
+    vanillin: 0.1,
+  },
+  filling: {
+    sugar: 200,
+    palm_oil: 81.8,
+    hazelnuts: 52,
+    skimmed_milk_powder: 34.8,
+    fat_reduced_cocoa: 29.6,
+    soy_lecithin: 1.75,
+    vanillin: 0.05,
+  },
+};
+const COMPONENT_KG = { shell: 600, filling: 400 } as const;
+
 export const BOM_EDGES: BomEdge[] = [
-  { output: "petit_choco_noisette", input: "biscuit_nu", ratio: 1.0 },
-  { output: "petit_choco_noisette", input: "sachets", ratio: 6.666667 },
-  { output: "petit_choco_noisette", input: "cartons", ratio: 0.277778 },
-  { output: "biscuit_nu", input: "pate_sablee", ratio: 0.842105 },
-  { output: "biscuit_nu", input: "garniture_choco_noisette", ratio: 0.210526 },
-  { output: "pate_sablee", input: "farine", ratio: 0.44 },
-  { output: "pate_sablee", input: "beurre", ratio: 0.25 },
-  { output: "pate_sablee", input: "sucre", ratio: 0.17 },
-  { output: "pate_sablee", input: "oeufs", ratio: 0.05 },
-  { output: "garniture_choco_noisette", input: "chocolat", ratio: 0.6 },
-  { output: "garniture_choco_noisette", input: "noisettes", ratio: 0.4 },
+  { output: ROOT_ITEM, input: "shell", ratio: COMPONENT_KG.shell / 1000 },
+  { output: ROOT_ITEM, input: "filling", ratio: COMPONENT_KG.filling / 1000 },
+  ...(Object.keys(RECIPE_KG_PER_TONNE) as ("shell" | "filling")[]).flatMap((component) =>
+    Object.entries(RECIPE_KG_PER_TONNE[component]).map(([input, kg]) => ({
+      output: component,
+      input,
+      ratio: kg / COMPONENT_KG[component],
+    })),
+  ),
 ];
 
 /** Back-propagate 1 unit of `root` through the tree (topological order) -> leaf quantity per unit. */
@@ -97,82 +159,130 @@ export function unitRequirements(root: string = ROOT_ITEM, edges: BomEdge[] = BO
   return Object.fromEntries(Object.entries(req).filter(([k]) => !children.has(k)));
 }
 
+// ---------------------------------------------------------------- import-flow suppliers
+/** Country centroids (approximate) and nominal lead time to Quimper, in days. */
+export const COUNTRIES: Record<string, { name: string; lat: number; lon: number; lead_days: number }> = {
+  BE: { name: "Belgium", lat: 50.64, lon: 4.67, lead_days: 5 },
+  DE: { name: "Germany", lat: 51.1, lon: 10.4, lead_days: 7 },
+  DK: { name: "Denmark", lat: 56.0, lon: 9.3, lead_days: 9 },
+  ES: { name: "Spain", lat: 40.2, lon: -3.6, lead_days: 9 },
+  GB: { name: "United Kingdom", lat: 53.0, lon: -1.6, lead_days: 10 },
+  GE: { name: "Georgia", lat: 42.2, lon: 43.5, lead_days: 40 },
+  IT: { name: "Italy", lat: 43.0, lon: 12.5, lead_days: 12 },
+  NL: { name: "Netherlands", lat: 52.2, lon: 5.6, lead_days: 6 },
+  TR: { name: "Turkey", lat: 39.0, lon: 35.2, lead_days: 35 },
+  UA: { name: "Ukraine", lat: 49.0, lon: 31.4, lead_days: 21 },
+  US: { name: "United States", lat: 39.8, lon: -98.6, lead_days: 42 },
+};
+
+let regionNames: Intl.DisplayNames | null = null;
+
+/** Display name for an ISO2 country code (known origins first, then Intl, then the code). */
+export function countryName(code: string): string {
+  if (COUNTRIES[code]) return COUNTRIES[code].name;
+  try {
+    regionNames ??= new Intl.DisplayNames(["en-GB"], { type: "region" });
+    return regionNames.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 export interface SupplierRef {
   supplier_id: string;
   name: string;
   material_id: string;
+  country: string;
   city: string;
   lat: number;
   lon: number;
-  nominal_lead_weeks: number;
-  min_order: number;
+  nominal_lead_days: number;
 }
 
-export const SUPPLIERS: SupplierRef[] = [
-  { supplier_id: "minoterie_finistere", name: "Minoterie du Finistère (fictif)", material_id: "farine", city: "Châteaulin", lat: 48.197, lon: -4.09, nominal_lead_weeks: 1, min_order: 500 },
-  { supplier_id: "moulin_beauce", name: "Moulins de Beauce (fictif)", material_id: "farine", city: "Chartres", lat: 48.446, lon: 1.489, nominal_lead_weeks: 2, min_order: 1000 },
-  { supplier_id: "beurrerie_bretonne", name: "Beurrerie Bretonne (fictif)", material_id: "beurre", city: "Landerneau", lat: 48.45, lon: -4.25, nominal_lead_weeks: 1, min_order: 200 },
-  { supplier_id: "laiterie_normande", name: "Laiterie Normande (fictif)", material_id: "beurre", city: "Isigny-sur-Mer", lat: 49.318, lon: -1.102, nominal_lead_weeks: 2, min_order: 500 },
-  { supplier_id: "sucrerie_picardie", name: "Sucrerie de Picardie (fictif)", material_id: "sucre", city: "Roye", lat: 49.7, lon: 2.79, nominal_lead_weeks: 2, min_order: 1000 },
-  { supplier_id: "sucrerie_champagne", name: "Sucrerie de Champagne (fictif)", material_id: "sucre", city: "Bazancourt", lat: 49.37, lon: 4.17, nominal_lead_weeks: 2, min_order: 1000 },
-  { supplier_id: "chocolatier_rhone", name: "Chocolaterie du Rhône (fictif)", material_id: "chocolat", city: "Tain-l'Hermitage", lat: 45.07, lon: 4.85, nominal_lead_weeks: 3, min_order: 200 },
-  { supplier_id: "chocolatier_basque", name: "Chocolaterie Basque (fictif)", material_id: "chocolat", city: "Bayonne", lat: 43.49, lon: -1.47, nominal_lead_weeks: 3, min_order: 200 },
-  { supplier_id: "noisettes_piemont", name: "Noisettes du Piémont (fictif)", material_id: "noisettes", city: "Alba (IT)", lat: 44.7, lon: 8.03, nominal_lead_weeks: 4, min_order: 100 },
-  { supplier_id: "noisettes_turquie", name: "Fındık Karadeniz (fictif)", material_id: "noisettes", city: "Giresun (TR)", lat: 40.91, lon: 38.39, nominal_lead_weeks: 8, min_order: 500 },
-  { supplier_id: "oeufs_bretagne", name: "Ovoproduits de Bretagne (fictif)", material_id: "oeufs", city: "Loudéac", lat: 48.18, lon: -2.75, nominal_lead_weeks: 1, min_order: 100 },
-  { supplier_id: "emballages_rennes", name: "Emballages de Rennes (fictif)", material_id: "sachets", city: "Rennes", lat: 48.11, lon: -1.68, nominal_lead_weeks: 3, min_order: 10000 },
-  { supplier_id: "cartonnerie_vannes", name: "Cartonnerie de Vannes (fictif)", material_id: "cartons", city: "Vannes", lat: 47.66, lon: -2.76, nominal_lead_weeks: 2, min_order: 1000 },
-];
+/** Main origin countries of French imports per ingredient (Eurostat, Sep 2025 → Aug 2026). */
+const ORIGINS: Record<string, string[]> = {
+  wheat_flour: ["DE", "BE"],
+  cane_sugar: ["DE", "NL"],
+  palm_oil: ["NL", "ES"],
+  palm_kernel_oil: ["NL", "BE"],
+  lactose: ["DE", "DK"],
+  wheat_bran: ["DE", "BE"],
+  milk_powder: ["DE", "BE"],
+  honey: ["ES", "UA"],
+  raising_agents: ["ES", "DE"],
+  malted_barley_flour: ["BE", "DE"],
+  fat_reduced_cocoa: ["NL", "DE", "BE"],
+  salt: ["ES", "DE"],
+  malt_extract: [], // no clean product code, hence no import flow
+  wheat_starch: ["BE", "NL"],
+  soy_lecithin: ["NL", "IT"],
+  vanillin: ["US", "DE"],
+  sugar: ["DE", "BE"],
+  hazelnuts: ["TR", "IT", "GE"],
+  skimmed_milk_powder: ["GB", "DE"],
+};
+
+export const SUPPLIERS: SupplierRef[] = MATERIALS.flatMap((m) =>
+  (ORIGINS[m.material_id] ?? []).map((iso) => {
+    const c = COUNTRIES[iso];
+    return {
+      supplier_id: `${m.material_id}__${iso}`,
+      name: `${m.name} — ${c.name} (import flow)`,
+      material_id: m.material_id,
+      country: iso,
+      city: c.name,
+      lat: c.lat,
+      lon: c.lon,
+      nominal_lead_days: c.lead_days,
+    };
+  }),
+);
 export const SUPPLIERS_BY_ID = Object.fromEntries(SUPPLIERS.map((s) => [s.supplier_id, s]));
 
-// ---------------------------------------------------------------- French labels
-export const RISK_LABEL: Record<RiskLevel, string> = { low: "Faible", medium: "Moyen", high: "Élevé" };
+// ---------------------------------------------------------------- English labels
+export const RISK_LABEL: Record<RiskLevel, string> = { low: "Low", medium: "Medium", high: "High" };
 
 export const REASON_LABEL: Record<ReasonCode, string> = {
-  replenish: "Réapprovisionnement",
-  forward_buy: "Achat anticipé",
-  supplier_switch: "Changement de fournisseur",
-  safety_stock: "Stock de sécurité",
+  replenish: "Replenishment",
+  forward_buy: "Forward buy",
+  supplier_switch: "Supplier switch",
+  safety_stock: "Safety stock",
 };
 
 export const STATUS_LABEL: Record<string, string> = {
-  pending: "En attente",
-  approved: "Approuvée",
-  modified: "Modifiée",
-  rejected: "Refusée",
+  pending: "Pending",
+  approved: "Approved",
+  modified: "Modified",
+  rejected: "Rejected",
 };
 
 export const TARGET_LABEL: Record<Target, string> = {
-  demand: "Demande",
-  price: "Prix",
-  delay: "Retards",
+  demand: "Demand",
+  price: "Prices",
+  delay: "Delays",
   volume: "Volumes",
 };
 
 export const TARGET_DESCRIPTION: Record<Target, string> = {
-  demand: "Demande hebdomadaire de biscuits par canal (kg/semaine)",
-  price: "Prix d'achat par fournisseur (€/unité)",
-  delay: "Retard moyen de livraison par fournisseur (jours)",
-  volume: "Taux de service fournisseur (part de la commande livrée)",
+  demand: "Monthly biscuit demand per sales channel (t/month)",
+  price: "Purchase price per supplier (€/kg)",
+  delay: "Average delivery delay per supplier (days)",
+  volume: "Supplier fill rate (share of the order delivered)",
 };
 
 export const VARIABLE_STATUS_LABEL: Record<VariableStatus, string> = {
-  kept: "Retenue",
-  dropped: "Écartée",
-  never_tried: "Jamais testée",
-  discovered: "Découverte (agent H)",
+  kept: "Kept",
+  dropped: "Dropped",
+  never_tried: "Never tried",
+  discovered: "Discovered (H agent)",
 };
 
 export const METHOD_LABEL: Record<BacktestMethod, string> = {
-  seasonal_naive: "Naïf saisonnier (N-1)",
-  timestral_history_only: "Timestral — historique seul",
-  timestral_vibe: "Timestral + variables Vibe",
-  timestral_enriched: "Timestral + Vibe + signaux agent H",
+  seasonal_naive: "Seasonal naive (last year)",
+  timestral_history_only: "Timestral — history only",
+  timestral_vibe: "Timestral + Vibe variables",
+  timestral_enriched: "Timestral + Vibe + H agent signals",
 };
-
-export function unitLabel(unit: string): string {
-  return unit === "unit" ? "u." : unit;
-}
 
 export function materialName(id: string): string {
   return MATERIALS_BY_ID[id]?.name ?? id;

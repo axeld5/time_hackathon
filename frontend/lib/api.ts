@@ -1,4 +1,4 @@
-// Typed client for the BiscuitPilot HTTP API (CONTRACTS.md, "API HTTP", prefix /api).
+// Typed client for the Riskstral HTTP API (CONTRACTS.md, "API HTTP", prefix /api).
 // Uses in-memory mocks when NEXT_PUBLIC_API_URL is unset or NEXT_PUBLIC_USE_MOCKS=1.
 
 import { mockApi } from "./mocks";

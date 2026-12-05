@@ -1,5 +1,6 @@
-// Types mirroring the JSON contract in CONTRACTS.md ("API HTTP" section).
-// Dates are ISO `YYYY-MM-DD` strings, amounts in €, quantities in the material's unit.
+// Types mirroring the JSON contract in CONTRACTS.md ("API HTTP" section), monthly time step.
+// Dates are ISO `YYYY-MM-DD` strings; a period is the first day of its month (`YYYY-MM-01`).
+// Amounts in €, material quantities in the material's unit (kg), biscuit demand in tonnes (t).
 
 export type RiskLevel = "low" | "medium" | "high";
 export type ProposalStatus = "pending" | "approved" | "rejected" | "modified";
@@ -27,9 +28,10 @@ export interface Product {
   name: string;
 }
 
-/** A quantile forecast point; `actual` is null for future weeks. */
+/** A quantile forecast point for one month; `actual` is null for future periods. */
 export interface QuantilePoint {
-  week: string;
+  /** ISO `YYYY-MM-01`. */
+  period: string;
   p10: number;
   p50: number;
   p90: number;
@@ -38,7 +40,8 @@ export interface QuantilePoint {
 
 // ---------------------------------------------------------------- GET /api/overview
 export interface OverviewKpis {
-  demand_next_horizon_kg: number;
+  /** Biscuit demand over the horizon, P50, in tonnes. */
+  demand_next_horizon_t: number;
   demand_vs_last_year_pct: number;
   purchase_budget_eur: number;
   proposals_pending: number;
@@ -57,8 +60,8 @@ export interface DemandTotalPoint extends QuantilePoint {
 
 export interface Overview {
   as_of: string;
-  decision_week: string;
-  horizon_weeks: number;
+  decision_period: string;
+  horizon_months: number;
   site: Site;
   product: Product;
   kpis: OverviewKpis;
@@ -87,13 +90,14 @@ export interface MaterialSummary {
   need_horizon_p90: number;
   stock: number;
   on_order: number;
-  cover_weeks: number;
+  /** Months of P50 need covered by the current stock. */
+  cover_months: number;
   risk: RiskLevel;
   pending_proposals: number;
 }
 
-export interface MaterialWeek {
-  week: string;
+export interface MaterialPeriod {
+  period: string;
   need_p50: number;
   need_p90: number;
   projected_stock: number;
@@ -103,7 +107,7 @@ export interface MaterialWeek {
 export interface SupplierForecast {
   supplier_id: string;
   name: string;
-  nominal_lead_weeks: number;
+  nominal_lead_days: number;
   price: QuantilePoint[];
   delay_days: QuantilePoint[];
   fill_rate: QuantilePoint[];
@@ -116,8 +120,8 @@ export interface Proposal {
   unit: string;
   supplier_id: string;
   supplier_name: string;
-  order_week: string;
-  delivery_week: string;
+  order_period: string;
+  delivery_period: string;
   qty: number;
   expected_unit_price: number;
   expected_cost: number;
@@ -131,7 +135,9 @@ export interface Proposal {
 // ---------------------------------------------------------------- GET /api/materials/{id}
 export interface MaterialDetail {
   material: MaterialSummary;
-  weekly: MaterialWeek[];
+  /** Per-month flows. The contract keeps the key name `weekly`; `monthly` is accepted as an alias. */
+  weekly: MaterialPeriod[];
+  monthly?: MaterialPeriod[];
   suppliers: SupplierForecast[];
   proposals: Proposal[];
 }
@@ -142,9 +148,11 @@ export interface SupplierSummary {
   name: string;
   material_id: string;
   city: string;
+  /** ISO 3166-1 alpha-2 origin country of the import flow. */
+  country: string;
   lat: number;
   lon: number;
-  nominal_lead_weeks: number;
+  nominal_lead_days: number;
   price_trend_pct: number;
   delay_days_p50: number;
   fill_rate_p50: number;
@@ -185,7 +193,7 @@ export interface BacktestMethodScore {
 }
 
 export interface BacktestPoint {
-  week: string;
+  period: string;
   actual: number | null;
   seasonal_naive: number | null;
   timestral_history_only: number | null;
@@ -197,7 +205,7 @@ export interface BacktestPoint {
 
 export interface BacktestTarget {
   target: Target | string;
-  decision_week: string;
+  decision_period: string;
   methods: BacktestMethodScore[];
   series: BacktestPoint[];
 }

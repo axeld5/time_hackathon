@@ -4,14 +4,14 @@ import Link from "next/link";
 import { ChannelStackChart, DemandTotalChart } from "@/components/charts/DemandCharts";
 import { KpiTile } from "@/components/KpiTile";
 import { Card, ErrorState, Loading, PageHeader, RiskBadge } from "@/components/ui";
-import { fmtDate, fmtEurCompact, fmtInt, fmtPct, fmtWeek } from "@/lib/format";
+import { fmtDate, fmtEurCompact, fmtInt, fmtPct, fmtPeriod, fmtPeriodRange } from "@/lib/format";
 import { useDemand, useMaterialNames, useOverview } from "@/lib/hooks";
 
 const LINKS = [
-  { href: "/approvisionnement", title: "Valider les achats", text: "Approuver, modifier ou refuser les propositions avant envoi dans l'outbox." },
-  { href: "/fournisseurs", title: "Fournisseurs", text: "Carte France/Europe, tendances de prix, retards et taux de service." },
-  { href: "/backtest", title: "Backtest", text: "Holdout figé (Noël 2025) : naïf saisonnier vs Timestral." },
-  { href: "/experiences", title: "Expériences Vibe", text: "Variables retenues, écartées, découvertes par l'agent H." },
+  { href: "/procurement", title: "Review purchases", text: "Approve, modify or reject proposals before they are written to the outbox." },
+  { href: "/suppliers", title: "Suppliers", text: "Import origins on a map, price trends, delays and fill rates." },
+  { href: "/backtest", title: "Backtest", text: "Frozen 6-month holdout (Christmas 2025): seasonal naive vs Timestral." },
+  { href: "/experiments", title: "Vibe experiments", text: "Variables kept, dropped, or discovered by the H agent." },
 ];
 
 export function OverviewView() {
@@ -22,21 +22,21 @@ export function OverviewView() {
   if (error) return <ErrorState error={error} onRetry={() => mutate()} />;
 
   const k = data?.kpis;
-  const first = data?.demand_total[0]?.week;
-  const last = data?.demand_total.at(-1)?.week;
+  const first = data?.demand_total[0]?.period;
+  const last = data?.demand_total.at(-1)?.period;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Vue d'ensemble"
+        title="Overview"
         subtitle={
           data ? (
             <>
-              {data.product.name} · décision {fmtWeek(data.decision_week)} · horizon {data.horizon_weeks} semaines
-              {first && last ? ` (${fmtDate(first)} → ${fmtDate(last)})` : ""} · données au {fmtDate(data.as_of)}
+              {data.product.name} · decision month {fmtPeriod(data.decision_period)} · {data.horizon_months}-month horizon
+              {first && last ? ` (${fmtPeriodRange(first, last)})` : ""} · data as of {fmtDate(data.as_of)}
             </>
           ) : (
-            "Prévoir la demande, puis prescrire les achats de matières premières."
+            "Forecast demand, then prescribe raw-material purchases."
           )
         }
       />
@@ -44,21 +44,25 @@ export function OverviewView() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {k ? (
           <>
-            <KpiTile label="Demande prévue (horizon)" value={`${fmtInt(k.demand_next_horizon_kg / 1000)} t`} detail={`${fmtInt(k.demand_next_horizon_kg)} kg, P50`} />
             <KpiTile
-              label="Vs année N-1"
-              value={fmtPct(k.demand_vs_last_year_pct, true)}
-              detail="mêmes semaines, l'an dernier"
+              label="Forecast demand (horizon)"
+              value={`${fmtInt(k.demand_next_horizon_t)} t`}
+              detail={`P50, next ${data?.horizon_months ?? "—"} months`}
             />
-            <KpiTile label="Budget achats" value={fmtEurCompact(k.purchase_budget_eur)} detail="matières, horizon complet" />
             <KpiTile
-              label="Propositions en attente"
+              label="Vs last year"
+              value={fmtPct(k.demand_vs_last_year_pct, true)}
+              detail="same months, last year"
+            />
+            <KpiTile label="Purchase budget" value={fmtEurCompact(k.purchase_budget_eur)} detail="materials, whole horizon" />
+            <KpiTile
+              label="Pending proposals"
               value={fmtInt(k.proposals_pending)}
-              detail="à valider →"
-              href="/approvisionnement#propositions"
+              detail="to review →"
+              href="/procurement#proposals"
               tone={k.proposals_pending > 0 ? "alert" : "default"}
             />
-            <KpiTile label="Matières à risque" value={fmtInt(k.materials_at_risk)} detail="risque moyen ou élevé" href="/approvisionnement" />
+            <KpiTile label="Materials at risk" value={fmtInt(k.materials_at_risk)} detail="medium or high risk" href="/procurement" />
           </>
         ) : (
           Array.from({ length: 5 }, (_, i) => <Loading key={i} height={92} label="" />)
@@ -68,23 +72,23 @@ export function OverviewView() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card
           className="lg:col-span-2"
-          title="Demande totale prévue (kg/semaine)"
-          subtitle="Prévision Timestral, somme de tous les canaux, comparée aux mêmes semaines de l'année précédente."
+          title="Total forecast demand (t/month)"
+          subtitle="Timestral forecast, sum of all channels, compared with the same months last year."
         >
           {data ? <DemandTotalChart data={data.demand_total} /> : <Loading height={300} />}
         </Card>
 
-        <Card title="Risques matières" subtitle="Issus des prévisions fournisseurs (prix, taux de service, retards).">
+        <Card title="Material risks" subtitle="From the supplier forecasts (price, fill rate, delays).">
           {!data ? (
             <Loading height={240} />
           ) : data.risks.length === 0 ? (
-            <p className="text-sm text-muted">Aucun risque signalé.</p>
+            <p className="text-sm text-muted">No risk flagged.</p>
           ) : (
             <ul className="space-y-3">
               {data.risks.map((r) => (
                 <li key={r.material_id} className="rounded-lg border border-line p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Link href={`/approvisionnement/${r.material_id}`} className="font-medium text-navy-800 hover:underline">
+                    <Link href={`/procurement/${r.material_id}`} className="font-medium text-navy-800 hover:underline">
                       {materialName(r.material_id)}
                     </Link>
                     <RiskBadge level={r.level} />
@@ -97,7 +101,7 @@ export function OverviewView() {
         </Card>
       </div>
 
-      <Card title="Demande par canal (P50, kg/semaine)" subtitle="Prévision médiane empilée par canal de vente.">
+      <Card title="Demand per channel (P50, t/month)" subtitle="Median forecast stacked by sales channel.">
         {demand.error ? (
           <ErrorState error={demand.error} onRetry={() => demand.mutate()} />
         ) : demand.data ? (
@@ -107,7 +111,7 @@ export function OverviewView() {
         )}
       </Card>
 
-      <nav aria-label="Accès rapides" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <nav aria-label="Quick links" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {LINKS.map((l) => (
           <Link
             key={l.href}

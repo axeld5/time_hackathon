@@ -7,9 +7,8 @@ import { SERIES } from "@/components/charts/common";
 import { KpiTile } from "@/components/KpiTile";
 import { ProposalList } from "@/components/ProposalList";
 import { Card, ErrorState, Loading, PageHeader, RiskBadge } from "@/components/ui";
-import { fmtDec1, fmtEur2, fmtPct, fmtQty } from "@/lib/format";
+import { fmtEur2, fmtMonths, fmtPct, fmtQty, unitLabel } from "@/lib/format";
 import { useMaterial } from "@/lib/hooks";
-import { unitLabel } from "@/lib/reference";
 import type { SupplierForecast } from "@/lib/types";
 
 function SupplierPanel({ s, unit }: { s: SupplierForecast; unit: string }) {
@@ -24,21 +23,21 @@ function SupplierPanel({ s, unit }: { s: SupplierForecast; unit: string }) {
           {s.name}
         </h3>
         <p className="text-xs text-muted">
-          Délai nominal {s.nominal_lead_weeks} sem. · prix {fmtEur2(p0)} → {fmtEur2(pN)}/{unitLabel(unit)} ({fmtPct(trend, true)}) · taux de service actuel{" "}
+          Nominal lead time {s.nominal_lead_days} days · price {fmtEur2(p0)} → {fmtEur2(pN)}/{unitLabel(unit)} ({fmtPct(trend, true)}) · current fill rate{" "}
           {fill != null ? fmtPct(fill * 100) : "—"}
         </p>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
         <div>
-          <p className="text-xs font-medium text-muted">Prix (€/{unitLabel(unit)}), P10–P90</p>
+          <p className="text-xs font-medium text-muted">Price (€/{unitLabel(unit)}), P10–P90</p>
           <BandMiniChart data={s.price} kind="price" color={SERIES[0]} />
         </div>
         <div>
-          <p className="text-xs font-medium text-muted">Retard de livraison (jours), P10–P90</p>
+          <p className="text-xs font-medium text-muted">Delivery delay (days), P10–P90</p>
           <BandMiniChart data={s.delay_days} kind="delay" color={SERIES[1]} />
         </div>
         <div>
-          <p className="text-xs font-medium text-muted">Taux de service (part livrée), P10–P90</p>
+          <p className="text-xs font-medium text-muted">Fill rate (share delivered), P10–P90</p>
           <BandMiniChart data={s.fill_rate} kind="fill" color={SERIES[2]} />
         </div>
       </div>
@@ -51,15 +50,15 @@ export function MaterialView({ materialId }: { materialId: string }) {
 
   return (
     <div className="space-y-6">
-      <nav aria-label="Fil d'Ariane" className="text-sm text-muted">
-        <Link href="/approvisionnement" className="hover:text-ink hover:underline">
-          Approvisionnement
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
+        <Link href="/procurement" className="hover:text-ink hover:underline">
+          Procurement
         </Link>{" "}
         / <span className="text-ink">{data?.material.name ?? materialId}</span>
       </nav>
       <PageHeader
         title={data?.material.name ?? materialId}
-        subtitle="Besoin prévu, stock projeté et livraisons attendues ; prévisions Timestral du comportement de chaque fournisseur."
+        subtitle="Forecast need, projected stock and expected deliveries per month; Timestral forecasts of each import origin's behaviour."
       >
         {data && <RiskBadge level={data.material.risk} />}
       </PageHeader>
@@ -71,37 +70,41 @@ export function MaterialView({ materialId }: { materialId: string }) {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiTile label="Stock actuel" value={fmtQty(data.material.stock, data.material.unit)} />
-            <KpiTile label="En commande" value={fmtQty(data.material.on_order, data.material.unit)} />
+            <KpiTile label="Current stock" value={fmtQty(data.material.stock, data.material.unit)} />
+            <KpiTile label="On order" value={fmtQty(data.material.on_order, data.material.unit)} />
             <KpiTile
-              label="Couverture"
-              value={`${fmtDec1(data.material.cover_weeks)} sem.`}
-              detail="de besoin P50 couvertes par le stock"
-              tone={data.material.cover_weeks < 2 ? "alert" : "default"}
+              label="Cover"
+              value={fmtMonths(data.material.cover_months)}
+              detail="of P50 need covered by stock"
+              tone={data.material.cover_months < 1 ? "alert" : "default"}
             />
             <KpiTile
-              label="Besoin sur l'horizon"
+              label="Need over the horizon"
               value={fmtQty(data.material.need_horizon_p50, data.material.unit)}
-              detail={`P90 : ${fmtQty(data.material.need_horizon_p90, data.material.unit)}`}
+              detail={`P90: ${fmtQty(data.material.need_horizon_p90, data.material.unit)}`}
             />
           </div>
 
           <Card
-            title={`Besoin vs stock projeté vs livraisons (${unitLabel(data.material.unit)}/semaine)`}
-            subtitle="Stock projeté = stock actuel + livraisons attendues (commandes en cours et propositions approuvées) − besoin P50. Approuver une proposition met ce graphique à jour."
+            title={`Need vs projected stock vs deliveries (${unitLabel(data.material.unit)}/month)`}
+            subtitle="Projected stock = current stock + expected deliveries (open orders and approved proposals, discounted by the forecast fill rate) − P50 need. Approving a proposal updates this chart."
           >
-            <MaterialFlowChart weekly={data.weekly} unit={data.material.unit} />
+            <MaterialFlowChart periods={data.weekly ?? data.monthly ?? []} unit={data.material.unit} />
           </Card>
 
-          <Card title="Prévisions fournisseurs" subtitle="Prix, retard et taux de service prévus par Timestral (bandes P10–P90).">
-            <div className="space-y-4">
-              {data.suppliers.map((s) => (
-                <SupplierPanel key={s.supplier_id} s={s} unit={data.material.unit} />
-              ))}
-            </div>
+          <Card title="Supplier forecasts" subtitle="Price, delay and fill rate forecast by Timestral for each import origin (P10–P90 bands).">
+            {data.suppliers.length ? (
+              <div className="space-y-4">
+                {data.suppliers.map((s) => (
+                  <SupplierPanel key={s.supplier_id} s={s} unit={data.material.unit} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted">No supplier forecast for this material.</p>
+            )}
           </Card>
 
-          <Card id="propositions" title="Propositions d'achat">
+          <Card id="proposals" title="Purchase proposals">
             <ProposalList proposals={data.proposals} showMaterial={false} />
           </Card>
         </>

@@ -1,16 +1,19 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { fmtCompact, fmtDate } from "@/lib/format";
+import { fmtCompact, fmtPeriod } from "@/lib/format";
 
-/** Validated categorical order (light surface): blue, orange, aqua, yellow, magenta. */
-export const SERIES = ["#2563b8", "#d9782d", "#0f9b80", "#e2a600", "#c2528b"] as const;
-export const INK = "#16202e";
-export const NEUTRAL = "#858b95";
-export const GRID = "#ebe7e0";
-export const AXIS = "#c2bdb3";
-export const TICK = { fill: "#566073", fontSize: 12 };
-export const CHRISTMAS_FILL = "#c98a3e";
+/** Riskstral: series are a neutral ink ramp; risk colours (ACT, WATCH) are reserved for risk. */
+export const SERIES = ["#1c1a17", "#6e675d", "#9a9287", "#c9c1b4", "#45403a"] as const;
+export const INK = "#1c1a17";
+export const NEUTRAL = "#9a9287";
+export const GRID = "#e6dfd2";
+export const AXIS = "#e6dfd2";
+export const TICK = { fill: "#6e675d", fontSize: 11, fontFamily: "var(--font-geist-mono), ui-monospace, monospace" };
+export const CHRISTMAS_FILL = "#c9c1b4";
+export const ACT = "#e8430f";
+export const WATCH = "#f5b50b";
+export const PAPER = "#fbf8f2";
 
 /** Backtest methods: naive baseline in neutral gray (dashed), Timestral variants on 3 all-pairs-safe hues. */
 export const METHOD_COLOR: Record<string, string> = {
@@ -43,22 +46,22 @@ export interface LegendItem {
 }
 
 function Swatch({ color, kind = "line" }: { color: string; kind?: LegendItem["kind"] }) {
-  if (kind === "band") return <span aria-hidden className="inline-block h-3 w-4 rounded-sm" style={{ background: color, opacity: 0.22 }} />;
-  if (kind === "bar") return <span aria-hidden className="inline-block h-3 w-3 rounded-sm" style={{ background: color }} />;
-  if (kind === "dot") return <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />;
+  if (kind === "band") return <span aria-hidden className="inline-block h-2.5 w-4" style={{ background: color, opacity: 0.22 }} />;
+  if (kind === "bar") return <span aria-hidden className="inline-block h-2.5 w-2.5" style={{ background: color }} />;
+  if (kind === "dot") return <span aria-hidden className="inline-block h-2.5 w-2.5" style={{ background: color }} />;
   if (kind === "dash")
     return (
       <svg aria-hidden width="18" height="4" className="shrink-0">
         <line x1="0" y1="2" x2="18" y2="2" stroke={color} strokeWidth="2" strokeDasharray="4 3" />
       </svg>
     );
-  return <span aria-hidden className="inline-block h-0.5 w-4 rounded" style={{ background: color }} />;
+  return <span aria-hidden className="inline-block h-[1.5px] w-4" style={{ background: color }} />;
 }
 
 /** HTML legend placed above the plot (identity never relies on color alone). */
 export function ChartLegend({ items }: { items: LegendItem[] }) {
   return (
-    <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted">
+    <ul className="mb-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[11px] text-muted">
       {items.map((it) => (
         <li key={it.label}>
           {it.onToggle ? (
@@ -69,12 +72,12 @@ export function ChartLegend({ items }: { items: LegendItem[] }) {
               className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 hover:bg-bg aria-[pressed=false]:opacity-45"
             >
               <Swatch color={it.color} kind={it.kind} />
-              <span className="text-ink">{it.label}</span>
+              <span>{it.label}</span>
             </button>
           ) : (
             <span className="inline-flex items-center gap-1.5">
               <Swatch color={it.color} kind={it.kind} />
-              <span className="text-ink">{it.label}</span>
+              <span>{it.label}</span>
             </span>
           )}
         </li>
@@ -104,8 +107,8 @@ export function makeTooltip<T>(rows: (d: T) => TooltipRow[], title?: (d: T, labe
     const d = payload[0]?.payload as T | undefined;
     if (!d) return null;
     return (
-      <div className="min-w-44 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-lg">
-        <p className="mb-1 font-medium text-ink">{title ? title(d, label) : `Semaine du ${fmtDate(String(label))}`}</p>
+      <div className="min-w-44 border border-ink bg-paper px-3 py-2 text-xs">
+        <p className="label mb-1.5 text-ink">{title ? title(d, label) : fmtPeriod(String(label))}</p>
         <dl className="space-y-0.5">
           {rows(d).map((r) => (
             <div key={r.label} className="flex items-center justify-between gap-4">
@@ -113,7 +116,7 @@ export function makeTooltip<T>(rows: (d: T) => TooltipRow[], title?: (d: T, labe
                 {r.color && <Swatch color={r.color} kind={r.kind} />}
                 {r.label}
               </dt>
-              <dd className="tabular font-medium text-ink">{r.value}</dd>
+              <dd className="tabular font-mono text-ink">{r.value}</dd>
             </div>
           ))}
         </dl>
@@ -135,7 +138,7 @@ export function DataTable({
 }) {
   return (
     <details className="mt-2 text-xs text-muted">
-      <summary className="cursor-pointer select-none hover:text-ink">Afficher les données (tableau)</summary>
+      <summary className="cursor-pointer select-none font-mono text-[12px] underline underline-offset-2 hover:text-ink">Show data (table)</summary>
       <div className="mt-2 max-h-64 overflow-auto rounded-md border border-line">
         <table className="tabular w-full text-left">
           <caption className="sr-only">{caption}</caption>
