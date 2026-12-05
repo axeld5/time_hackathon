@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { ChannelStackChart, DemandTotalChart } from "@/components/charts/DemandCharts";
+import { Linkified, LiveSignalList } from "@/components/events";
 import { KpiTile } from "@/components/KpiTile";
 import { Card, ErrorState, Loading, PageHeader, RiskBadge } from "@/components/ui";
 import { fmtDate, fmtEurCompact, fmtInt, fmtPct, fmtPeriod, fmtPeriodRange } from "@/lib/format";
-import { useDemand, useMaterialNames, useOverview } from "@/lib/hooks";
+import { useDemand, useLiveSignals, useMaterialNames, useOverview } from "@/lib/hooks";
 
 const LINKS = [
   { href: "/procurement", title: "Review purchases", text: "Approve, modify or reject proposals before they are written to the outbox." },
@@ -18,6 +19,7 @@ export function OverviewView() {
   const { data, error, mutate } = useOverview();
   const demand = useDemand();
   const materialName = useMaterialNames();
+  const live = useLiveSignals();
 
   if (error) return <ErrorState error={error} onRetry={() => mutate()} />;
 
@@ -78,27 +80,41 @@ export function OverviewView() {
           {data ? <DemandTotalChart data={data.demand_total} /> : <Loading height={300} />}
         </Card>
 
-        <Card title="Material risks" subtitle="From the supplier forecasts (price, fill rate, delays).">
-          {!data ? (
-            <Loading height={240} />
-          ) : data.risks.length === 0 ? (
-            <p className="text-sm text-muted">No risk flagged.</p>
-          ) : (
-            <ul className="space-y-3">
-              {data.risks.map((r) => (
-                <li key={r.material_id} className="rounded-lg border border-line p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Link href={`/procurement/${r.material_id}`} className="font-medium text-navy-800 hover:underline">
-                      {materialName(r.material_id)}
-                    </Link>
-                    <RiskBadge level={r.level} />
-                  </div>
-                  <p className="mt-1.5 text-sm text-muted">{r.message}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+        <div className="min-w-0 space-y-6">
+          <Card title="Material risks" subtitle="From the supplier forecasts (price, fill rate, delays) and the external events applied to the plan.">
+            {!data ? (
+              <Loading height={240} />
+            ) : data.risks.length === 0 ? (
+              <p className="text-sm text-muted">No risk flagged.</p>
+            ) : (
+              <ul className="space-y-3">
+                {data.risks.map((r) => (
+                  <li key={r.material_id} className="rounded-lg border border-line p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Link href={`/procurement/${r.material_id}`} className="font-medium text-navy-800 hover:underline">
+                        {materialName(r.material_id)}
+                      </Link>
+                      <RiskBadge level={r.level} />
+                    </div>
+                    <p className="mt-1.5 break-words text-sm text-muted">
+                      <Linkified text={r.message} />
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card id="live-signals" title="Live signals" subtitle="External events found by the H agent and applied to the current plan, most recent first.">
+            {live.error ? (
+              <ErrorState error={live.error} onRetry={() => live.mutate()} />
+            ) : live.data ? (
+              <LiveSignalList signals={live.data} />
+            ) : (
+              <Loading height={120} />
+            )}
+          </Card>
+        </div>
       </div>
 
       <Card title="Demand per channel (P50, t/month)" subtitle="Median forecast stacked by sales channel.">

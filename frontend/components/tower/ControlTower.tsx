@@ -7,11 +7,12 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { MaterialFlowChart } from "@/components/charts/SupplyCharts";
+import { LiveSignalList } from "@/components/events";
 import { cx } from "@/components/ui";
 import { companyOf } from "@/lib/intel/companies";
 import { DECISIONS, VALUE, decisionsFor, indicatorsFor, scoresFor, signalsFor, type Decision, type SupplierScore } from "@/lib/intel/intel";
 import { fmtEurCompact, fmtMonths, fmtPct, fmtQty } from "@/lib/format";
-import { useMaterial, useMaterials, useSuppliers } from "@/lib/hooks";
+import { useLiveSignals, useMaterial, useMaterials, useSuppliers } from "@/lib/hooks";
 import { materialName } from "@/lib/reference";
 import type { MaterialSummary, SupplierSummary } from "@/lib/types";
 import {
@@ -237,6 +238,7 @@ function Headline({ label, title, figures }: { label: string; title: ReactNode; 
 // ---------------------------------------------------------------- grid
 function Grid({ rows, onOpen, onDecisions }: { rows: Row[]; onOpen: (id: string) => void; onDecisions: () => void }) {
   const act = rows.filter((r) => r.overall === "act");
+  const live = useLiveSignals();
   return (
     <div>
       <Headline
@@ -291,6 +293,19 @@ function Grid({ rows, onOpen, onDecisions }: { rows: Row[]; onOpen: (id: string)
         Cover from stock (act &lt; 1 month). Price outlook = highest P50 change over 6 months across suppliers. Weakest supplier = lowest reliability grade (fictional companies, behaviour from the Eurostat import flow of their country). Paid vs market =
         spend-weighted premium vs Eurostat unit value. Indicators = agent-found variables kept in the forecast.
       </p>
+      <Section
+        className="mt-6 max-w-3xl"
+        label={`Live signals${live.data ? ` · ${live.data.length}` : ""}`}
+        aside={<span className="font-mono text-[10.5px]">H agent · applied to the live plan as a scenario</span>}
+      >
+        {live.error ? (
+          <p className="font-mono text-[12px] text-muted">Could not load the external events.</p>
+        ) : live.data ? (
+          <LiveSignalList signals={live.data} />
+        ) : (
+          <p className="font-mono text-[12px] text-muted">Loading…</p>
+        )}
+      </Section>
     </div>
   );
 }
