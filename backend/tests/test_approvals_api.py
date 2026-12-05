@@ -167,7 +167,8 @@ def test_material_detail_shape(client, fixture_db):
     r = client.get("/api/materials/hazelnuts")
     assert r.status_code == 200
     j = r.json()
-    assert set(j) == {"material", "monthly", "suppliers", "proposals"}
+    assert set(j) == {"material", "monthly", "suppliers", "proposals", "events"}  # events: additive (overlay)
+    assert isinstance(j["events"], list)
     assert set(j["monthly"][0]) == {"period", "need_p50", "need_p90", "projected_stock", "incoming"}
     s = next(s for s in j["suppliers"] if s["supplier_id"] == "hazelnuts__TR")
     assert set(s) == {

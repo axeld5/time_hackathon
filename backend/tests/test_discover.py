@@ -47,3 +47,15 @@ def test_to_rows_normalises_and_drops_undated():
     assert frost["discovered_by"] == "h-agent" and frost["announced_on"] == date(2025, 4, 10)
     strike = df.iloc[1]
     assert strike["scope"] == "all_channels" and strike["start_period"] <= strike["end_period"]
+
+
+def test_fetch_parses_year_by_month_tables():
+    """Climate-style CSV: a title line, one row per year, one column per month plus summary columns."""
+    from biscuitpilot.discover.fetch import parse
+
+    lines = ["Some title", "Year,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec,J-D,DJF"]
+    for y in range(2014, 2018):
+        lines.append(",".join([str(y)] + [f"{y - 2000}.{m:02d}" for m in range(1, 13)] + ["9.9", "***"]))
+    s = parse("\n".join(lines).encode(), "csv", "Year", "J-D", "")
+    assert len(s) == 36 and str(s.index.min().date()) == "2015-01-01"
+    assert s.loc["2016-03-01"] == 16.03

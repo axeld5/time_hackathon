@@ -540,6 +540,8 @@ export interface components {
         };
         /** MaterialDetail */
         MaterialDetail: {
+            /** Events */
+            events: components["schemas"]["MaterialEvent"][];
             material: components["schemas"]["MaterialSummary"];
             /** Monthly */
             monthly: components["schemas"]["MaterialMonth"][];
@@ -550,6 +552,64 @@ export interface components {
              * @description may be empty (no public import flow)
              */
             suppliers: components["schemas"]["SupplierForecast"][];
+        };
+        /**
+         * MaterialEvent
+         * @description Every external signal scoped to the material, its suppliers or 'all', with why it applies or not.
+         */
+        MaterialEvent: {
+            /**
+             * Announced On
+             * Format: date
+             */
+            announced_on: string;
+            /** Description */
+            description: string;
+            /**
+             * Effect
+             * @enum {string}
+             */
+            effect: "supply" | "price" | "none";
+            /**
+             * End Period
+             * Format: date
+             */
+            end_period: string;
+            /**
+             * Factor
+             * @description multiplier applied to availability (supply) or price
+             */
+            factor: number;
+            /** Magnitude */
+            magnitude: number;
+            /**
+             * Months
+             * @description horizon months covered by the event
+             */
+            months: string[];
+            /** Name */
+            name: string;
+            /** Signal Id */
+            signal_id: string;
+            /** Source Url */
+            source_url: string;
+            /**
+             * Start Period
+             * Format: date
+             */
+            start_period: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "not_verified" | "announced_after_decision" | "outside_horizon" | "no_effect" | "no_supplier";
+            /** Supplier Ids */
+            supplier_ids: string[];
+            /**
+             * Verification Status
+             * @enum {string}
+             */
+            verification_status: "verified" | "unverified";
         };
         /** MaterialMonth */
         MaterialMonth: {
@@ -681,6 +741,13 @@ export interface components {
              * Format: date
              */
             delivery_period: string;
+            /**
+             * Event Adjusted
+             * @description a supplier of the material had its inputs adjusted by an event
+             */
+            event_adjusted: boolean;
+            /** Events */
+            events: components["schemas"]["ProposalEvent"][];
             /** Expected Cost */
             expected_cost: number;
             /** Expected Unit Price */
@@ -725,6 +792,33 @@ export interface components {
             supplier_name: string;
             /** Unit */
             unit: string;
+        };
+        /**
+         * ProposalEvent
+         * @description An external event applied to the inputs of a proposal's material (prescribe/events.py).
+         */
+        ProposalEvent: {
+            /**
+             * Announced On
+             * Format: date
+             */
+            announced_on: string;
+            /**
+             * Effect
+             * @enum {string}
+             */
+            effect: "supply" | "price" | "none";
+            /**
+             * Magnitude
+             * @description m: availability x (1 - m) or price x (1 + m)
+             */
+            magnitude: number;
+            /** Name */
+            name: string;
+            /** Source Url */
+            source_url: string;
+            /** Supplier Ids */
+            supplier_ids: string[];
         };
         /**
          * QuantilePoint

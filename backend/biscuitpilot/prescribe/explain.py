@@ -43,6 +43,11 @@ Strict rules:
 - Explain the reason_code with the numbers that justify it (details).
 - If "late" is true, or if situation.shortfall_despite_plan is not null, clearly flag the shortage risk
   (quantity and month).
+- "events" lists verified external events applied to this plan as a scenario on top of the forecast
+  (effect "supply": availability of the listed suppliers multiplied by "factor"; "price": price path
+  multiplied by "factor", over "months"). When a proposal has event_adjusted = true, mention each such event
+  by its description, with its source (the URL's site name) and announcement date, and how it changed the
+  decision. Cite only these events, nothing else.
 Answer only with a JSON object: {"explanations": [{"proposal_id": "...", "explanation": "..."}]}"""
 
 
@@ -120,6 +125,23 @@ def material_facts(material_id: str, orders: list[dict], plan: dict) -> dict:
             ],
         },
         "suppliers": sups,
+        "events": [
+            {
+                k: e[k]
+                for k in (
+                    "name",
+                    "description",
+                    "source_url",
+                    "announced_on",
+                    "effect",
+                    "factor",
+                    "months",
+                    "supplier_ids",
+                )
+            }
+            for e in (a.public() for a in plan.get("events", []))
+            if e["status"] == "applied" and set(e["supplier_ids"]) & {s.supplier_id for s in p.get("suppliers", [])}
+        ],
         "proposals": [
             {
                 "proposal_id": o["proposal_id"],
@@ -133,6 +155,7 @@ def material_facts(material_id: str, orders: list[dict], plan: dict) -> dict:
                 "reason_code": o["reason_code"],
                 "reason_meaning": REASONS.get(o["reason_code"], ""),
                 "details": o.get("details", {}),
+                "event_adjusted": bool(o.get("event_adjusted")),
             }
             for o in orders
         ],
@@ -174,6 +197,15 @@ def template_explanation(o: dict, mark: str = OFFLINE_MARK) -> str:
         risks.append("monthly budget exceeded")
     if risks:
         txt += " Risks: " + "; ".join(risks) + "."
+    if o.get("events"):
+        txt += (
+            " Event scenario applied: "
+            + "; ".join(
+                f"{e['name']} ({e['effect']}, announced {e['announced_on']}, source {e['source_url']})"
+                for e in o["events"]
+            )
+            + "."
+        )
     return mark + txt
 
 

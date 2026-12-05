@@ -23,6 +23,88 @@ snapshots and their sources) and `analysis/eurostat_exploration/` (the first exp
 
 `make` lists every command (install, load, pipeline, serve, schema, push-cloud, docker, ...).
 
+## Backend architecture
+
+```mermaid
+flowchart LR
+    subgraph SRC["Data sources"]
+        EUP["Eurostat production indices<br/>(sts_inpr_m, all countries)"]
+        EUC["Eurostat Comext imports<br/>(tonnes + EUR, HS6 x origin)"]
+        FRED["FRED commodity prices"]
+        CAL["Calendar<br/>(working days, holidays)"]
+        MASTER["Master data<br/>master/*.csv: recipe (BOM tree),<br/>materials, countries"]
+        SYN["Synthetic company layer<br/>simulate/company.py:<br/>sales, stock, open orders"]
+    end
+
+    subgraph STORE["ClickHouse (local chDB in dev / ClickHouse Cloud)"]
+        DB[("biscuitpilot DB<br/>sales, supply_flows, real_indices,<br/>catalogue, screening, experiments,<br/>frozen_configs, forecasts, backtests,<br/>proposals, approvals, purchase_orders")]
+    end
+
+    subgraph FC["Forecasting"]
+        CATA["Candidate catalogue<br/>catalogue.py: prod_, imp_, uv_, fred_, ext_<br/>(scope @material)"]
+        SCREEN["Pre-screening<br/>screening.py: bp screen-vars<br/>(pre-fold data only)"]
+        FEAT["Features<br/>forecast/features.py:<br/>publication lags, SQL cutoffs,<br/>per-flow scoping, announced_on"]
+        TS["Timestral<br/>forecast/runner.py<br/>28M for tuning, 209M final"]
+        MET["Metrics + guards<br/>metrics.py: WAPE, WQL, MASE<br/>folds.py: validation folds, holdout guard"]
+        BT["Backtest<br/>backtest.py: final holdout,<br/>run once (run counter)"]
+    end
+
+    subgraph AG["Agents"]
+        VIBE["Mistral Vibe + Mistral Large 4<br/>tuner/run.py: bp tune<br/>tools: vars, search-vars, experiment,<br/>history, freeze, fetch-series, discover"]
+        HAG["H Company computer-use agent<br/>discover/: events (signals)<br/>+ fetch-series (download datasets)"]
+        WEB(("Public web"))
+    end
+
+    subgraph PRES["Prescription (human in the loop)"]
+        NEEDS["Material needs<br/>prescribe/needs.py + bom.py<br/>(back-propagation through the BOM tree)"]
+        PROC["Purchase plan<br/>prescribe/procurement.py:<br/>lead time, safety stock,<br/>supplier switch, forward buy"]
+        EXPL["Explanations<br/>prescribe/explain.py:<br/>Mistral Large 4"]
+        APPR["Approval gate<br/>approvals.py: approve / modify /<br/>reject, then execute"]
+        OUTBOX[["purchase_orders outbox<br/>(nothing is sent)"]]
+    end
+
+    subgraph SERVE["Serving"]
+        API["FastAPI<br/>api/: overview, demand, materials,<br/>suppliers, proposals, backtest,<br/>experiments, jobs"]
+        UI["Next.js frontend"]
+        REP["reports/<br/>variables.md, screening.csv,<br/>frozen_configs.csv"]
+    end
+
+    LF[["Langfuse<br/>every agent / LLM / tool call,<br/>business context as metadata<br/>(context.py)"]]
+
+    EUP & EUC & FRED & CAL & MASTER -->|bp load-eurostat| DB
+    SYN -->|bp generate| DB
+    DB --> CATA --> SCREEN --> VIBE
+    VIBE -->|bp experiment| FEAT --> TS --> MET
+    MET -->|scores| VIBE
+    VIBE -->|bp freeze| DB
+    VIBE -->|discover / fetch-series| HAG <--> WEB
+    HAG -->|signals + ext_ series| DB
+    DB --> BT --> TS
+    TS -->|bp forecast: live| DB
+    DB --> NEEDS --> PROC --> EXPL --> DB
+    DB --> API --> UI
+    UI -->|human decision| APPR --> OUTBOX
+    BT & VIBE -->|bp variables-report| REP
+    VIBE -.-> LF
+    HAG -.-> LF
+    EXPL -.-> LF
+    APPR -.-> LF
+```
+
+A planning run, end to end:
+1. `bp load-eurostat` and `bp generate` load the public data, the master data and the synthetic company layer.
+2. `bp screen-vars` ranks the candidate catalogue for each target, on data before the first validation fold.
+3. `bp tune`: Mistral Vibe explores the catalogue (`search-vars`), can ask the H agent for recent events
+   or extra datasets (`discover`, `fetch-series`), tests hypotheses with `bp experiment` (Timestral on the
+   validation folds), then freezes a configuration with its rationale.
+4. `bp backtest` scores the frozen configurations once on the final holdout; `bp forecast` produces the
+   live 6-month forecast.
+5. `bp propose` turns the demand forecast into material needs (BOM back-propagation), purchase proposals
+   and Mistral explanations; a human approves, modifies or rejects each one before `execute` writes it
+   to the outbox.
+6. Every agent, LLM and tool call is traced in Langfuse; `reports/` keeps the list of variables studied
+   and retained.
+
 ## Evaluation
 Timestral reads history from 2015-01 (`config.HISTORY_START`). Mistral Vibe selects the covariates of each
 target on three validation folds (`bp tune`, criterion `wape` for demand and price, `mase` for volume);

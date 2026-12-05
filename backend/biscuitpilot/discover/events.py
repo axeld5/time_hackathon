@@ -28,30 +28,49 @@ SCOPES = ["all", *sorted({m.material_id for m in refdata.materials()}), *config.
 
 # Generic template: the harness injects the business profile (context.render_profile). It must NOT name
 # the company nor any specific event we hope the agent finds (prompt overfitting / circular discovery).
-TASK_TEMPLATE = """Find dated, real-world external events from {start_year} to {end_year} that could affect the
-raw-material supply, purchase prices, logistics or sales of the manufacturer described below.
+TASK_TEMPLATE = """Find RECENT and FORWARD-LOOKING dated real-world events that affect the raw-material supply,
+purchase prices, logistics or sales of the manufacturer described below.
 
 {profile}
 
-Consider any kind of event: supply shocks (harvests, weather, disease), commodity price movements,
-logistics or transport disruptions, regulatory changes, and local or seasonal events near the production
-site or in its sales channels. Search broadly; do not assume which events exist.
-For EACH event give: a short snake_case `name` (same name for the same recurring event), when it starts
-and ends (YYYY-MM-DD), the date it was first publicly announced or reported (`announced_on`, YYYY-MM-DD,
-as stated on the source page), the scope (one of: {scopes}), a value (1 for an on/off event,
-or the size of the effect, e.g. 0.3 for +30%), a one-sentence description and the URL of the source page
-you read. Only report what you saw on the pages you opened, not from memory. 4 to 10 events."""
+Time window (this is what matters, older events are of no use):
+- events whose effects fall between {window_start} and {last_month} (the recent months the forecasts are
+  checked on), and
+- CURRENT events and outlooks announced recently (ideally since {recent_since}) that will affect the months
+  {live_start} to {live_end}: crop and harvest outlooks for the coming season, trade-policy or tariff
+  changes, logistics or shipping disruptions, weather anomalies in the main sourcing regions, price shocks
+  on the raw materials, and local or seasonal events near the production site or in its sales channels.
+Prioritise the most recent news first (search for the latest reports and outlooks, e.g. "{live_year}
+outlook"), then work backwards; do not report events that started and ended before {window_start}.
+Search broadly; do not assume which events exist.
+For EACH event give: a short snake_case `name` (same name for the same recurring event), when its effect
+starts and ends (YYYY-MM-DD; for an outlook, the months it forecasts), the date it was first publicly
+announced or reported (`announced_on`, YYYY-MM-DD, as stated on the source page: this decides from when the
+event can be used), the scope (one of: {scopes}), a value (1 for an on/off event, or the size of the
+effect, e.g. 0.3 for +30%), a one-sentence description and the URL of the source page you read. Only
+report what you saw on the pages you opened, not from memory. 4 to 10 events, most recent first."""
+
+
+def window() -> dict:
+    """Date range of the discovery task, derived from the config: from the first validation fold to the
+    last data month (the scored windows), plus the live horizon after the last data month."""
+    first = min(config.VALIDATION_DECISIONS + config.TEST_DECISIONS)
+    live_end = config.add_periods(config.LIVE_DECISION, config.HORIZON - 1)
+    recent = config.add_periods(config.LIVE_DECISION, -config.HORIZON)
+    return {
+        "window_start": f"{first:%Y-%m}",
+        "last_month": f"{config.HISTORY_END:%Y-%m}",
+        "recent_since": f"{recent:%Y-%m}",
+        "live_start": f"{config.LIVE_DECISION:%Y-%m}",
+        "live_end": f"{live_end:%Y-%m}",
+        "live_year": f"{config.LIVE_DECISION.year}",
+    }
 
 
 def build_task(query: str | None = None, ctx: dict | None = None) -> str:
-    """Prompt for the H agent = generic template + injected profile (+ the user's optional focus)."""
-    task = TASK_TEMPLATE.format(
-        start_year=config.HISTORY_START.year,
-        end_year=config.LIVE_DECISION.year,
-        profile=context.render_profile(ctx),
-        scopes=", ".join(SCOPES),
-    )
-    return task + (f"\nFocus requested by the user: {query}" if query else "")
+    """Prompt for the H agent = generic template + injected profile and dates (+ the caller's optional focus)."""
+    task = TASK_TEMPLATE.format(profile=context.render_profile(ctx), scopes=", ".join(SCOPES), **window())
+    return task + (f"\nFocus requested by the caller (still within the time window above): {query}" if query else "")
 
 
 class Signal(BaseModel):

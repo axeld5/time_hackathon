@@ -36,6 +36,7 @@ import pandas as pd
 
 from .. import config, db, refdata
 from ..prescribe import approvals, data, procurement
+from ..prescribe import events as events_mod
 from ..prescribe.needs import aggregate_demand, material_needs
 
 PRICE_TREND_RISK = 15.0
@@ -116,6 +117,8 @@ class Snapshot:
         )
         self.needs = material_needs(self.demand)
         self.suppliers = procurement.load_supplier_inputs(self.decision, self.periods)
+        # same event-overlay scenario as `bp propose` (prescribe/events.py): risks use the adjusted inputs
+        self.events, self.events_by_supplier = events_mod.overlay_for(self.decision, self.periods, self.suppliers)
         self.supplier_meta = refdata.suppliers_by_id()
         self.materials_by_id = refdata.materials_by_id()
         self.stock = data.current_stock()
@@ -275,6 +278,14 @@ class Snapshot:
             if tr > PRICE_TREND_RISK:
                 level = worst(level, "medium")
                 msgs.append(f"price forecast {tr:+.0f} % at {self.supplier_meta[cheapest.supplier_id].name}")
+        for a in self.material_events(m.material_id):
+            if a["status"] == "applied":
+                level = worst(level, "medium")
+                eff = "availability" if a["effect"] == "supply" else "price"
+                msgs.append(
+                    f"event {a['name']} (announced {a['announced_on']}, {a['source_url']}): "
+                    f"{eff} x{a['factor']:.2f} applied as a scenario"
+                )
         props = self.proposals
         pending = (
             int(((props["material_id"] == m.material_id) & (props["status"] == "pending")).sum()) if len(props) else 0
@@ -295,6 +306,9 @@ class Snapshot:
 
     def materials(self) -> list[dict]:
         return [self.material_status(m) for m in refdata.materials()]
+
+    def material_events(self, material_id: str) -> list[dict]:
+        return events_mod.events_for_material(material_id, self.events, list(self.supplier_meta.values()))
 
 
 def public(material_row: dict) -> dict:
@@ -416,7 +430,13 @@ def material_detail(snap: Snapshot, material_id: str) -> dict | None:
             }
         )
     proposals = [approvals.to_api(r) for r in mp.to_dict("records")] if len(mp) else []
-    return {"material": public(status), "monthly": monthly, "suppliers": sups, "proposals": proposals}
+    return {
+        "material": public(status),
+        "monthly": monthly,
+        "suppliers": sups,
+        "proposals": proposals,
+        "events": snap.material_events(material_id),
+    }
 
 
 def suppliers(snap: Snapshot) -> dict:

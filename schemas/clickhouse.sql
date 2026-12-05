@@ -97,7 +97,11 @@ CREATE TABLE external_signals
     `source_url` String,
     `discovered_by` String,
     `description` String,
-    `created_at` DateTime64(3, 'UTC') DEFAULT now64(3)
+    `created_at` DateTime64(3, 'UTC') DEFAULT now64(3),
+    `verification_status` String DEFAULT 'unverified',
+    `verification_note` String DEFAULT '',
+    `source_published` Nullable(Date),
+    `effect` String DEFAULT ''
 )
 ENGINE = ReplacingMergeTree(created_at)
 ORDER BY (name, signal_id);
@@ -253,7 +257,9 @@ CREATE TABLE procurement_proposals
     `reason_code` LowCardinality(String),
     `explanation` String,
     `langfuse_trace_id` String,
-    `created_at` DateTime64(3, 'UTC')
+    `created_at` DateTime64(3, 'UTC'),
+    `events` String DEFAULT '[]',
+    `event_adjusted` UInt8 DEFAULT 0
 )
 ENGINE = ReplacingMergeTree(created_at)
 ORDER BY proposal_id;

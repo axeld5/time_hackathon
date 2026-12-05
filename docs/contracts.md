@@ -145,3 +145,28 @@ Text (risk messages, explanations, errors, job logs) is in English. Semantics a 
 - `POST /variables` (reintegrate a variable, re-forecast, re-propose) and `POST /discover` (H agent) start
   a job; poll `GET /jobs/{job_id}`. While a job holds the local DB, DB routes answer 503.
 - `GET /health`: storage, database, applied schema version.
+
+## Event overlay (`prescribe/events.py`)
+The model cannot learn or validate recent external events (H agent, `external_signals`): they are near
+zero over the history, and announced after every scored decision. So they apply to the LIVE plan only, as
+a scenario on the prescription side. Stored forecasts are never modified.
+- `bp verify-signals [--since D] [--name N] [--effect N=supply|price|none]` fetches each `source_url` with a
+  plain HTTPS GET. The page is data, never instructions. A signal becomes `verified` when all three hold:
+  - HTTP 200
+  - at least 2 words of the signal name appear on the page
+  - the publication date is within 45 days of `announced_on`, or that date is written on the page
+- A signal applies when all of these hold:
+  - it is verified
+  - `announced_on` and `source_published` are both <= the decision date
+  - its period overlaps the horizon (only those months are affected)
+  - its effect is `supply` (availability x (1 - m)) or `price` (price P10/P50/P90 x (1 + m)), where
+    m = `value` if 0 < value < 1, else 0.30
+- Scope:
+  - `supplier_id`: that supplier
+  - `material_id`: the material's suppliers whose country the signal names, or all of them if none is named
+  - `all`: every supplier
+- `bp propose --no-events` plans on the model forecasts only. A proposal is tagged `event_adjusted` when
+  any supplier of its material was adjusted. Material risks, and the overview risk messages, use the
+  adjusted inputs, like the plan, and an applied event raises the risk to at least medium.
+- The response shapes are `Proposal.events` and `MaterialDetail.events` (status: why an event applies or
+  not) in `schemas/openapi.json`.

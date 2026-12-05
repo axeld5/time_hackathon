@@ -230,11 +230,64 @@ def _apply_filters(df: pd.DataFrame, filters: str) -> pd.DataFrame:
     return df
 
 
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+
+def _year_by_month(df: pd.DataFrame) -> pd.DataFrame | None:
+    """Climate-style layout: one row per year and one column per month (Jan..Dec, plus annual or seasonal
+    summary columns that are ignored) -> long table (date, value). None if the table is not laid out so."""
+    month_cols = {}
+    for c in df.columns:
+        k = str(c).strip().lower()[:3]
+        if k in _MONTHS and str(c).strip().lower() in (k, _full_month(k)) and k not in month_cols:
+            month_cols[k] = c
+    if len(month_cols) < 12:
+        return None
+    ycol = next(
+        (
+            c
+            for c in df.columns
+            if c not in month_cols.values() and pd.to_numeric(df[c], errors="coerce").between(1800, 2100).mean() >= 0.8
+        ),
+        None,
+    )
+    if ycol is None:
+        return None
+    years = pd.to_numeric(df[ycol], errors="coerce")
+    rows = [
+        (f"{int(y)}-{i + 1:02d}", v)
+        for y, (_, r) in zip(years, df.iterrows())
+        if pd.notna(y)
+        for i, v in enumerate(r[month_cols[m]] for m in _MONTHS)
+    ]
+    return pd.DataFrame(rows, columns=["date", "value"])
+
+
+def _full_month(k: str) -> str:
+    return {
+        "jan": "january",
+        "feb": "february",
+        "mar": "march",
+        "apr": "april",
+        "jun": "june",
+        "jul": "july",
+        "aug": "august",
+        "sep": "september",
+        "oct": "october",
+        "nov": "november",
+        "dec": "december",
+    }.get(k, k)
+
+
 def table_to_series(df: pd.DataFrame, date_column: str = "", value_column: str = "", filters: str = "") -> pd.Series:
-    """A table (long: date + value columns, or wide: dates as column names) -> monthly series."""
+    """A table (long: date + value columns, wide: dates as column names, or one row per year with one
+    column per month) -> monthly series."""
     df = _apply_filters(df.dropna(how="all"), filters)
     if df.empty:
         raise FetchError("no rows left after the filter")
+    ym = _year_by_month(df)
+    if ym is not None:
+        df, date_column, value_column = ym, "date", "value"
     dcol = _find(df, date_column)
     if dcol is None:
         for c in df.columns:

@@ -730,6 +730,13 @@
       "MaterialDetail": {
         "additionalProperties": false,
         "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
           "material": {
             "$ref": "#/components/schemas/MaterialSummary"
           },
@@ -760,9 +767,119 @@
           "material",
           "monthly",
           "suppliers",
-          "proposals"
+          "proposals",
+          "events"
         ],
         "title": "MaterialDetail",
+        "type": "object"
+      },
+      "MaterialEvent": {
+        "additionalProperties": false,
+        "description": "Every external signal scoped to the material, its suppliers or 'all', with why it applies or not.",
+        "properties": {
+          "announced_on": {
+            "format": "date",
+            "title": "Announced On",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "supply",
+              "price",
+              "none"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "end_period": {
+            "format": "date",
+            "title": "End Period",
+            "type": "string"
+          },
+          "factor": {
+            "description": "multiplier applied to availability (supply) or price",
+            "title": "Factor",
+            "type": "number"
+          },
+          "magnitude": {
+            "title": "Magnitude",
+            "type": "number"
+          },
+          "months": {
+            "description": "horizon months covered by the event",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "signal_id": {
+            "title": "Signal Id",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "start_period": {
+            "format": "date",
+            "title": "Start Period",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "not_verified",
+              "announced_after_decision",
+              "outside_horizon",
+              "no_effect",
+              "no_supplier"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supplier Ids",
+            "type": "array"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal_id",
+          "name",
+          "source_url",
+          "announced_on",
+          "effect",
+          "magnitude",
+          "start_period",
+          "end_period",
+          "description",
+          "verification_status",
+          "status",
+          "supplier_ids",
+          "months",
+          "factor"
+        ],
+        "title": "MaterialEvent",
         "type": "object"
       },
       "MaterialMonth": {
@@ -1032,6 +1149,18 @@
             "title": "Delivery Period",
             "type": "string"
           },
+          "event_adjusted": {
+            "description": "a supplier of the material had its inputs adjusted by an event",
+            "title": "Event Adjusted",
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
           "expected_cost": {
             "title": "Expected Cost",
             "type": "number"
@@ -1149,9 +1278,61 @@
           "status",
           "qty_override",
           "langfuse_url",
-          "po_id"
+          "po_id",
+          "event_adjusted",
+          "events"
         ],
         "title": "Proposal",
+        "type": "object"
+      },
+      "ProposalEvent": {
+        "additionalProperties": false,
+        "description": "An external event applied to the inputs of a proposal's material (prescribe/events.py).",
+        "properties": {
+          "announced_on": {
+            "format": "date",
+            "title": "Announced On",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "supply",
+              "price",
+              "none"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "magnitude": {
+            "description": "m: availability x (1 - m) or price x (1 + m)",
+            "title": "Magnitude",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "supplier_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supplier Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "source_url",
+          "announced_on",
+          "effect",
+          "magnitude",
+          "supplier_ids"
+        ],
+        "title": "ProposalEvent",
         "type": "object"
       },
       "QuantilePoint": {

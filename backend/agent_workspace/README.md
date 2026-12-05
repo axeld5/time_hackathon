@@ -56,6 +56,12 @@ Takes a few minutes; it can fail (no downloadable file found): then rephrase or 
 A web agent looks for dated external events (with their announcement date). They are added as event
 signals to `./bp vars` and usable only for decisions after their announcement.
 
+For both web-agent tools, ask for RECENT and FORWARD-LOOKING information relevant to your hypothesis:
+series updated up to the latest months, events and outlooks announced recently whose effects fall in the
+validation folds or the coming months. Events that ended before the first validation fold cannot be
+measured. Describe the kind of series or event; do not name a specific event unless your own exploration
+of the data shows it (e.g. a visible break in a series at a given month).
+
 ## Testing
 
 ```sh

@@ -47,3 +47,12 @@ def test_profile_is_injected_from_config():
     ctx = context.business_context()
     assert ctx["site_city"] in task and ctx["product"] in task
     assert "6 months ahead" in build_prompt("demand", 15, 0.003)
+
+
+def test_discover_window_comes_from_config():
+    from biscuitpilot import config
+
+    task = build_task()
+    first = min(config.VALIDATION_DECISIONS + config.TEST_DECISIONS)
+    assert f"{first:%Y-%m}" in task and f"{config.LIVE_DECISION:%Y-%m}" in task
+    assert f"{config.HISTORY_END:%Y-%m}" in task

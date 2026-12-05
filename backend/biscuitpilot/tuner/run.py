@@ -124,6 +124,12 @@ The candidate pool (you are an explorer, not a selector in a short list):
   the catalogue cannot test, then test the new series like any other candidate.
 - `./bp discover --query "<what kind of events>"`: a web agent looks for dated external events; they
   become event signals in `./bp vars` (usable only after their announcement date).
+  When you use `fetch-series` or `discover`, aim at RECENT and FORWARD-LOOKING information tied to your
+  hypothesis (series updated up to the latest months; events and outlooks announced recently that affect
+  the validation folds or the coming {horizon} {period}s): an event that ended before the first validation
+  fold cannot be measured and says nothing about the forecast. Describe the KIND of series or event, never a
+  specific event from memory; name one only if your own data exploration shows it (e.g. a visible break
+  in a series, with its date).
 
 Protocol:
 1. `./bp history --target {target}`, then run the history-only baseline FIRST:

@@ -26,6 +26,11 @@ Target = Literal["demand", "price", "volume"]
 BacktestMethod = Literal["seasonal_naive", "timestral_history_only", "timestral_vibe", "timestral_enriched"]
 VariableStatus = Literal["kept", "dropped", "never_tried", "discovered"]
 JobStatus = Literal["queued", "running", "done", "failed"]
+EventEffect = Literal["supply", "price", "none"]
+VerificationStatus = Literal["verified", "unverified"]
+EventStatus = Literal[
+    "applied", "not_verified", "announced_after_decision", "outside_horizon", "no_effect", "no_supplier"
+]
 
 
 class Response(BaseModel):
@@ -132,6 +137,17 @@ class SupplierForecast(Response):
     import_volume_t: list[QuantilePoint] = Field(description="forecast imports from that country, tonnes")
 
 
+class ProposalEvent(Response):
+    """An external event applied to the inputs of a proposal's material (prescribe/events.py)."""
+
+    name: str
+    source_url: str
+    announced_on: date
+    effect: EventEffect
+    magnitude: float = Field(description="m: availability x (1 - m) or price x (1 + m)")
+    supplier_ids: list[str]
+
+
 class Proposal(Response):
     proposal_id: str
     material_id: str
@@ -150,6 +166,27 @@ class Proposal(Response):
     qty_override: float | None
     langfuse_url: str | None
     po_id: str | None = Field(description="purchase order id once executed")
+    event_adjusted: bool = Field(description="a supplier of the material had its inputs adjusted by an event")
+    events: list[ProposalEvent]
+
+
+class MaterialEvent(Response):
+    """Every external signal scoped to the material, its suppliers or 'all', with why it applies or not."""
+
+    signal_id: str
+    name: str
+    source_url: str
+    announced_on: date
+    effect: EventEffect
+    magnitude: float
+    start_period: date
+    end_period: date
+    description: str
+    verification_status: VerificationStatus
+    status: EventStatus
+    supplier_ids: list[str]
+    months: list[date] = Field(description="horizon months covered by the event")
+    factor: float = Field(description="multiplier applied to availability (supply) or price")
 
 
 class MaterialDetail(Response):
@@ -157,6 +194,7 @@ class MaterialDetail(Response):
     monthly: list[MaterialMonth]
     suppliers: list[SupplierForecast] = Field(description="may be empty (no public import flow)")
     proposals: list[Proposal]
+    events: list[MaterialEvent]
 
 
 # --------------------------------------------------------------------------- GET /api/suppliers
