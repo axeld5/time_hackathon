@@ -1,6 +1,6 @@
 # The Vibe tuning agent: approach, effort and what to improve
 
-BiscuitPilot lets an LLM agent decide **which covariates Timestral reads** for each forecast target. This page
+Riskstral lets an LLM agent decide **which covariates Timestral reads** for each forecast target. This page
 explains how that agent works, how variables were tried on 2026-12-05, how much time and tokens it took, and
 what we would change. Figures come from the Langfuse traces (`backend/scripts/langfuse_summary.py`) and the
 `tuning_runs` table; the run-by-run detail is in [`reports/vibe_choices_langfuse.md`](../reports/vibe_choices_langfuse.md)

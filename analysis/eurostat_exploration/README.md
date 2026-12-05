@@ -165,7 +165,7 @@ The SQL in `sql/` calls Timestral from inside ClickHouse, through the `aiForecas
 [ClickHouse/clickhouse-timeseries-ai](https://github.com/ClickHouse/clickhouse-timeseries-ai) running
 locally with the 209M checkpoint. `forecast.sql` never reads an observation after its cut,
 `backtest.sql` scores a run against what followed, `plan_recipe.sql` turns the biscuit forecast into
-ingredient tonnes, and `draft_sourcing.sql` writes the two proposals. BiscuitPilot's own runner was
+ingredient tonnes, and `draft_sourcing.sql` writes the two proposals. Riskstral's own runner was
 not used.
 
 To redraw the charts from the CSV files:

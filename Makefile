@@ -1,4 +1,4 @@
-# BiscuitPilot: every day-to-day command. `make` (or `make help`) lists them.
+# Riskstral: every day-to-day command. `make` (or `make help`) lists them.
 # Backend commands run through uv from backend/; configuration comes from the repo-root .env.
 
 SHELL := /bin/bash
