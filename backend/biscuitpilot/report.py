@@ -52,9 +52,10 @@ def _v(x, nd: int = 3) -> str:
     return "" if x is None or (isinstance(x, float) and not np.isfinite(x)) else f"{x:.{nd}f}"
 
 
-EVALUATION_NOTE = ("Variables were selected on validation folds (2024-09, 2025-03, 2025-09) only. The 2026-03 window "
-                   "was also evaluated during development with earlier configurations; the final backtest uses "
-                   "configurations re-selected from scratch and was run once.")
+EVALUATION_NOTE = ("Variables are selected by the tuner on validation folds only "
+                   f"({', '.join(str(d)[:7] for d in config.VALIDATION_DECISIONS)}). The tuner never scores on the "
+                   f"{str(config.HOLDOUT_DECISION)[:7]} window (enforced in code). The final backtest uses frozen "
+                   "configurations and is run once.")
 
 
 # --------------------------------------------------------------------------- data
@@ -269,8 +270,8 @@ def _md_compare(target: str, ctxs: list[date], infos: list[dict]) -> list[str]:
         n = allbt.loc[allbt["decision_period"] == dp, "run_id"].nunique() if len(allbt) else 0
         out.append(f"| {str(dp)[:7]}..{str(config.add_periods(dp, config.HORIZON - 1))[:7]} | {_window_kind(dp)} | {n} |")
     out.append("")
-    rows = [(hs, info) for hs, info in zip(ctxs, infos) if info["frozen"] or info["baseline"]]
-    if len(rows) < 2:
+    rows = [(hs, info) for i, (hs, info) in enumerate(zip(ctxs, infos)) if i == 0 or info["frozen"] or info["baseline"]]
+    if len(rows) < 2:                       # no previous context with results
         return out
     out += ["**Validation folds, by context start** (mean over the folds; MASE is scaled by each series' "
             "in-context seasonal-naive error, so it is not strictly comparable across context lengths):", "",
@@ -312,7 +313,7 @@ def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path
           f"{str(config.HOLDOUT_DECISION)[:7]}..{str(config.add_periods(config.HOLDOUT_DECISION, config.HORIZON - 1))[:7]} "
           "is never scored while tuning and is backtested once (run counter below).",
           f"- **context**: models read history from `config.HISTORY_START` = {str(config.HISTORY_START)[:7]}; "
-          "results obtained with another context start are kept below as previous (development) runs.", ""]
+          "validation results obtained with another context start, if any, are listed below as previous runs.", ""]
     csv_rows, bt_rows = [], []
     for t in targets:
         ctxs = contexts(t)

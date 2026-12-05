@@ -26,9 +26,8 @@ target on three validation folds (`bp tune`, criterion `wape` for demand and pri
 the final holdout 2026-03..2026-08 is never scored while tuning and is backtested once (`bp backtest`,
 run counter per window). `reports/variables.md` lists every variable studied, retained or dropped.
 
-Variables were selected on validation folds (2024-09, 2025-03, 2025-09) only. The 2026-03 window was also
-evaluated during development with earlier configurations; the final backtest uses configurations
-re-selected from scratch and was run once.
+Variables are selected by the tuner on validation folds only (2024-09, 2025-03, 2025-09). The tuner never
+scores on the 2026-03 window (enforced in code). The final backtest uses frozen configurations and is run once.
 
 ## Backend
 ```bash
