@@ -4,18 +4,20 @@ import type { ReactNode } from "react";
 import { fmtCompact, fmtPeriod } from "@/lib/format";
 
 /** Riskstral: series are a neutral ink ramp; risk colours (ACT, WATCH) are reserved for risk. */
-export const SERIES = ["#1c1a17", "#6e675d", "#9a9287", "#c9c1b4", "#45403a"] as const;
-export const INK = "#1c1a17";
-export const NEUTRAL = "#9a9287";
-export const GRID = "#e6dfd2";
-export const AXIS = "#e6dfd2";
-export const TICK = { fill: "#6e675d", fontSize: 11, fontFamily: "var(--font-geist-mono), ui-monospace, monospace" };
-export const CHRISTMAS_FILL = "#c9c1b4";
-export const ACT = "#e8430f";
-export const WATCH = "#f5b50b";
-export const PAPER = "#fbf8f2";
+export const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"] as const;
+export const INK = "var(--ink)";
+export const NEUTRAL = SERIES[2];
+export const GRID = "var(--grid)";
+export const AXIS = "var(--axis)";
+export const TICK = { fill: "var(--muted)", fontSize: 11, fontFamily: "var(--font-geist-mono), ui-monospace, monospace" };
+export const CHRISTMAS_FILL = "var(--reference)";
+export const ACT = "var(--act)";
+export const WATCH = "var(--watch)";
+export const PAPER = "var(--paper)";
+export const HALO = "var(--halo)";
+export const CHART_HOVER = "var(--chart-hover)";
 
-/** Backtest methods: naive baseline in neutral gray (dashed), Timestral variants on 3 all-pairs-safe hues. */
+/** Backtest methods: naive baseline in neutral gray (dashed), Timestral variants on the ink ramp. */
 export const METHOD_COLOR: Record<string, string> = {
   seasonal_naive: NEUTRAL,
   timestral_history_only: SERIES[1],

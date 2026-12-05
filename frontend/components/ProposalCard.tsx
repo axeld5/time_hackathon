@@ -259,7 +259,7 @@ export function ConfirmDialog({
         e.preventDefault();
         onCancel();
       }}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-sm text-ink shadow-xl backdrop:bg-navy-900/50"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-sm text-ink shadow-xl backdrop:bg-scrim/50"
     >
       <h2 id={id} className="mb-2 text-base font-semibold">
         {title}

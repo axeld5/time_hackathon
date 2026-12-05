@@ -1,11 +1,12 @@
 @import "tailwindcss";
 
 /*
- * Riskstral design system — cream background, black ink, warm accents.
- * Colour signals risk and nothing else: everything is neutral ink; Act (red-orange) and Watch (amber)
- * appear only for risk. Square corners, 1px rules instead of cards, no shadows.
- * Legacy token names (navy-*, caramel-*, good/warn/crit) are remapped onto the new palette so every
- * existing screen follows the system.
+ * Riskstral design system — warm paper and ink in both themes (cream/black in light, near-black/cream
+ * in dark). Colour signals risk and nothing else: everything is neutral ink; Act (red-orange) and
+ * Watch (amber) appear only for risk. Square corners, 1px rules instead of cards, no shadows.
+ * Every colour is a token defined here: light values in :root, dark values under
+ * :root[data-theme="dark"]. Legacy token names (navy-*, caramel-*, good/warn/crit) are remapped onto
+ * the palette so every existing screen follows the system. See frontend/DESIGN.md.
  */
 :root {
   color-scheme: light;
@@ -21,15 +22,65 @@
   --mid: #f27a0c; /* logo only */
   --watch: #f5b50b;
   --ok: #c9c1b4;
+  --on-watch: #1c1a17; /* text on a Watch fill */
+  --act-tint: #fbdccf;
+  --watch-tint: #fcecc0;
+  --warn-bg: #fdf0cc;
+  --warn-ink: #8a5d00;
+  --crit-bg: #fde3d8;
+  --scrim: #1c1a17; /* drawer and dialog backdrop, used with opacity */
+  --halo: #ffffff; /* ring around chart dots and map markers */
+
+  /* supplier map markers */
+  --map-high: #dc3c3d;
+  --map-medium: #e09400;
+  --map-low: #0aac23;
+  --map-site: #0d2340;
 
   /* chart roles: neutral ink ramp; risk colours are never used as series */
-  --series-1: #1c1a17;
-  --series-2: #6e675d;
-  --series-3: #9a9287;
-  --series-4: #c9c1b4;
-  --series-5: #45403a;
-  --grid: #e6dfd2;
-  --axis: #1c1a17;
+  --series-1: var(--ink);
+  --series-2: var(--muted);
+  --series-3: var(--muted-2);
+  --series-4: var(--ok);
+  --series-5: var(--ink-2);
+  --grid: var(--rule);
+  --axis: var(--rule);
+  --reference: var(--ok); /* highlighted period, used with opacity */
+  --chart-hover: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #201c18;
+  --paper-2: #2a241f;
+  --canvas: #352d25;
+  --rule: #85776a;
+  --ink: #f3e8d8;
+  --ink-2: #e1d1bf;
+  --muted: #c4b19b;
+  --muted-2: #b5a28e;
+  --act: #ff774f;
+  --mid: #fa9944;
+  --watch: #efb747;
+  --ok: #a18d77;
+  --on-watch: #201c18;
+  --act-tint: #47271e;
+  --watch-tint: #3e3020;
+  --warn-bg: #45341f;
+  --warn-ink: #f5c46b;
+  --crit-bg: #4a2a20;
+  --scrim: #100d0b;
+  --halo: var(--paper);
+
+  --map-high: var(--act);
+  --map-medium: var(--watch);
+  --map-low: var(--ok);
+  --map-site: var(--ink);
+
+  --series-2: #b5a28e;
+  --series-3: #94836f;
+  --series-4: #7d6f61;
+  --series-5: #d8c8b4;
 }
 
 @theme inline {
@@ -43,8 +94,11 @@
   --color-mid: var(--mid);
   --color-watch: var(--watch);
   --color-ok: var(--ok);
-  --color-act-tint: #fbdccf;
-  --color-watch-tint: #fcecc0;
+  --color-on-watch: var(--on-watch);
+  --color-act-tint: var(--act-tint);
+  --color-watch-tint: var(--watch-tint);
+  --color-scrim: var(--scrim);
+  --color-halo: var(--halo);
 
   --color-bg: var(--paper-2);
   --color-surface: var(--paper);
@@ -53,37 +107,37 @@
   --color-line: var(--rule);
 
   /* legacy names → neutral ink */
-  --color-navy-50: #f4efe6;
-  --color-navy-100: #e6dfd2;
-  --color-navy-600: #45403a;
-  --color-navy-700: #1c1a17;
-  --color-navy-800: #1c1a17;
-  --color-navy-900: #1c1a17;
-  --color-caramel-50: #f4efe6;
-  --color-caramel-100: #ede7dc;
-  --color-caramel-300: #c9c1b4;
-  --color-caramel-500: #9a9287;
-  --color-caramel-700: #45403a;
+  --color-navy-50: var(--paper-2);
+  --color-navy-100: var(--rule);
+  --color-navy-600: var(--ink-2);
+  --color-navy-700: var(--ink);
+  --color-navy-800: var(--ink);
+  --color-navy-900: var(--ink);
+  --color-caramel-50: var(--paper-2);
+  --color-caramel-100: var(--canvas);
+  --color-caramel-300: var(--ok);
+  --color-caramel-500: var(--muted-2);
+  --color-caramel-700: var(--ink-2);
 
   /* "good" is not coloured: healthy things stay neutral */
-  --color-good-bg: #ede7dc;
-  --color-good-ink: #1c1a17;
-  --color-warn-bg: #fdf0cc;
-  --color-warn-ink: #8a5d00;
-  --color-crit-bg: #fde3d8;
-  --color-crit-ink: #e8430f;
+  --color-good-bg: var(--canvas);
+  --color-good-ink: var(--ink);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-ink: var(--warn-ink);
+  --color-crit-bg: var(--crit-bg);
+  --color-crit-ink: var(--act);
 
   --font-sans: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
   --font-serif: var(--font-geist-sans), system-ui, sans-serif;
 
-  --shadow-2xs: 0 0 #0000;
-  --shadow-xs: 0 0 #0000;
-  --shadow-sm: 0 0 #0000;
-  --shadow-md: 0 0 #0000;
-  --shadow-lg: 0 0 #0000;
-  --shadow-xl: 0 0 #0000;
-  --shadow-2xl: 0 0 #0000;
+  --shadow-2xs: 0 0 transparent;
+  --shadow-xs: 0 0 transparent;
+  --shadow-sm: 0 0 transparent;
+  --shadow-md: 0 0 transparent;
+  --shadow-lg: 0 0 transparent;
+  --shadow-xl: 0 0 transparent;
+  --shadow-2xl: 0 0 transparent;
 }
 
 /* Square corners everywhere. */
@@ -142,12 +196,27 @@ body {
 
 ::selection {
   background: var(--watch);
-  color: var(--ink);
+  color: var(--on-watch);
 }
 
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+}
+
+/* The old page stays still while the new theme is revealed from the toggle; per-element colour
+   transitions are paused so the new page is captured in its final colours. */
+:root:active-view-transition * {
+  transition: none !important;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 1;
 }
 
 /* Recharts: keep focus outlines subtle but visible for keyboard users */
@@ -167,6 +236,50 @@ body {
 }
 .leaflet-tile-pane {
   filter: grayscale(1) sepia(0.12) contrast(0.92) brightness(1.04);
+}
+
+/* Dark: inverted warm-grey tiles, and Leaflet's own white controls and tooltips moved onto tokens. */
+:root[data-theme="dark"] .leaflet-container {
+  background: var(--paper-2);
+  .leaflet-tile-pane {
+    filter: grayscale(1) invert(1) sepia(0.2) brightness(0.7);
+  }
+  a,
+  .leaflet-tooltip,
+  .leaflet-control-attribution {
+    color: var(--ink);
+  }
+  .leaflet-bar a,
+  .leaflet-tooltip,
+  .leaflet-control-attribution {
+    background: var(--paper);
+    border-color: var(--rule);
+    box-shadow: none;
+  }
+  .leaflet-bar {
+    border-color: var(--rule);
+    box-shadow: none;
+  }
+  .leaflet-bar a:hover,
+  .leaflet-bar a:focus {
+    background: var(--paper-2);
+  }
+  .leaflet-bar a.leaflet-disabled {
+    color: var(--muted);
+    background: var(--canvas);
+  }
+  .leaflet-tooltip-top::before {
+    border-top-color: var(--rule);
+  }
+  .leaflet-tooltip-bottom::before {
+    border-bottom-color: var(--rule);
+  }
+  .leaflet-tooltip-left::before {
+    border-left-color: var(--rule);
+  }
+  .leaflet-tooltip-right::before {
+    border-right-color: var(--rule);
+  }
 }
 
 @media print {

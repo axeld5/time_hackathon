@@ -95,7 +95,7 @@ export default function SupplierMap({
             key={o.key}
             center={[o.lat, o.lon]}
             radius={RISK_RADIUS[o.risk]}
-            pathOptions={{ color: "#ffffff", weight: 2, fillColor: RISK_COLOR[o.risk], fillOpacity: 0.95 }}
+            pathOptions={{ color: "var(--halo)", weight: 2, fillColor: RISK_COLOR[o.risk], fillOpacity: 0.95 }}
           >
             <Tooltip direction="top" offset={[0, -6]}>
               <strong>{o.label}</strong> · {o.suppliers.length} import flow{o.suppliers.length === 1 ? "" : "s"}
@@ -108,7 +108,7 @@ export default function SupplierMap({
             </Tooltip>
           </CircleMarker>
         ))}
-        <CircleMarker center={[site.lat, site.lon]} radius={9} pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#0d2340", fillOpacity: 1 }}>
+        <CircleMarker center={[site.lat, site.lon]} radius={9} pathOptions={{ color: "var(--halo)", weight: 3, fillColor: "var(--map-site)", fillOpacity: 1 }}>
           <Tooltip direction="left" offset={[-8, 0]} permanent>
             <strong>{site.city}</strong> — production site
           </Tooltip>

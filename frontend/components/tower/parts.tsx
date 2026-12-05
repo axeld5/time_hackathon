@@ -165,7 +165,7 @@ export function Grade({
     grade === "D" || grade === "E"
       ? "bg-act text-paper"
       : grade === "C"
-        ? "bg-watch text-ink"
+        ? "bg-watch text-on-watch"
         : "bg-canvas text-ink";
   const sz =
     size === "lg"
@@ -1245,7 +1245,7 @@ export function DrillDrawer({
         type="button"
         aria-label="Close"
         onClick={() => onChange(null)}
-        className="absolute inset-0 bg-ink/20"
+        className="absolute inset-0 bg-scrim/20"
       />
       <div className="relative h-full w-full max-w-[760px] overflow-y-auto border-l border-ink bg-paper px-10 py-8">
         <div className="mb-8 flex items-center justify-between border-b border-line pb-3">

@@ -14,7 +14,7 @@ import {
 } from "recharts";
 import { fmtDec1, fmtEur2, fmtInt, fmtNumber, fmtPct, fmtPeriod, fmtQty } from "@/lib/format";
 import type { MaterialPeriod, QuantilePoint } from "@/lib/types";
-import { ACT, ChartLegend, DataTable, GRID, INK, PAPER, SERIES, WATCH, axisProps, makeTooltip, yAxisProps } from "./common";
+import { ACT, CHART_HOVER, ChartLegend, DataTable, GRID, INK, PAPER, SERIES, WATCH, axisProps, makeTooltip, yAxisProps } from "./common";
 
 export function MaterialFlowChart({ periods, unit, height = 320 }: { periods: MaterialPeriod[]; unit: string; height?: number }) {
   const tooltip = makeTooltip<MaterialPeriod>((d) => [
@@ -46,7 +46,7 @@ export function MaterialFlowChart({ periods, unit, height = 320 }: { periods: Ma
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis dataKey="period" {...axisProps} tickFormatter={fmtPeriod} minTickGap={16} />
             <YAxis {...yAxisProps} domain={clipped ? [floor, "auto"] : [minStock < 0 ? "auto" : 0, "auto"]} allowDataOverflow={clipped} />
-            <Tooltip content={tooltip} cursor={{ fill: "rgba(28,26,23,0.04)" }} />
+            <Tooltip content={tooltip} cursor={{ fill: CHART_HOVER }} />
             <ReferenceLine y={0} stroke={INK} strokeWidth={1} />
             {firstShortage && (
               <ReferenceLine
