@@ -1,20 +1,35 @@
-# BiscuitPilot — prévoir, puis prescrire
+# BiscuitPilot — forecast, then prescribe
 
-Approvisionnement en matières premières d'un biscuitier artisanal-industriel.
-Cas d'usage **inspiré de la Biscuiterie de Quimper — toutes les ventes, fournisseurs et stocks sont des données synthétiques.**
-Produit de démo : le petit biscuit chocolat-noisette.
+Raw-material procurement for an artisanal-industrial biscuit maker.
+Supply and national production data: **Eurostat (public)**. Company sales, stocks and supplier terms are
+**synthetic**. Use case inspired by the Biscuiterie de Quimper.
+Demo product: a chocolate-hazelnut biscuit (600 kg of shell + 400 kg of filling per tonne).
 
-- **Timestral** prévoit la demande (par canal) et le comportement des fournisseurs (prix, disponibilité, retards).
-- **Mistral Vibe + Mistral Large 4** choisissent les variables à modéliser (validation uniquement), puis expliquent les achats proposés.
-- **Agent H (computer use)** découvre des signaux externes (récolte de noisettes, cacao, grèves).
-- **ClickHouse** stocke tout (chDB local en dev, ClickHouse Cloud en prod).
-- **Langfuse** trace chaque run d'agent.
-- **Rien n'est commandé sans approbation humaine** (outbox `purchase_orders`).
+- **Timestral** forecasts, monthly and 6 months ahead, the company's demand (anchored on the real French
+  biscuit production index) and, per ingredient and origin country, the real import volumes and unit
+  prices (Eurostat Comext).
+- **Mistral Vibe + Mistral Large 4** choose the covariates (validation folds only), then explain the
+  proposed purchases in English.
+- **H agent (computer use)** discovers external signals (harvests, logistics, prices) with their
+  announcement dates (leakage control).
+- **ClickHouse** stores everything (local chDB in dev, ClickHouse Cloud in prod).
+- **Langfuse** traces every agent run.
+- **Nothing is ordered without a human approval** (`purchase_orders` outbox).
 
-Voir `CONTRACTS.md` (interfaces) et `backend/biscuitpilot/config.py` (paramètres).
+See `CONTRACTS.md` (interfaces), `backend/biscuitpilot/config.py` (parameters and dates),
+`backend/biscuitpilot/master/README.md` (recipe), `backend/biscuitpilot/simulate/README.md` (what is
+synthetic) and `real_data/` (the public data and its sources).
 
-## Lancer
+## Backend
 ```bash
-cp .env.example .env    # remplir les clés
-cd backend && uv sync && uv run bp --help
+cp .env.example .env              # fill in the keys
+cd backend && uv sync
+uv run bp load-eurostat           # real data: Eurostat production + imports, FRED, calendar, suppliers
+uv run bp generate                # synthetic company layer: sales, stock, open orders
+uv run bp tune --target demand    # Vibe picks covariates on the validation folds (traced)
+uv run bp backtest                # once, on the holdout (2026-03..2026-08)
+uv run bp forecast                # live forecast from 2026-11
+uv run bp propose                 # purchase proposals + Mistral explanations (traced)
+uv run bp serve                   # API on http://127.0.0.1:8000/api
+uv run pytest -q
 ```
