@@ -71,6 +71,8 @@ function worstOf(risks: PlanRisk[], kinds: RiskKind[]): { lvl: Level; risk: Plan
 
 const effCost = (p: ProposalResource) => (p.status === "modified" && p.qty_override != null ? p.qty_override : p.qty) * p.expected_unit_price;
 const isOpen = (p: ProposalResource) => p.status === "pending";
+/** The plan's projection row for the month a proposal is delivered: same product id, same `YYYY-MM-DD` period. */
+const needOf = (projections: InventoryProjection[], p: ProposalResource) => projections.find((x) => x.product_id === p.material_id && x.period === p.delivery_period);
 
 function buildRows(d: PlanData): Row[] {
   return d.materials.map((m) => {
@@ -458,7 +460,7 @@ function MaterialFile({
         {props.length > 0 && (
           <Section label={`Decide · ${props.filter(isOpen).length} open`}>
             {props.map((p) => (
-              <PlanProposal key={p.proposal_id} proposal={p} companyId={data.companyId} decidedBy={who} />
+              <PlanProposal key={p.proposal_id} proposal={p} need={needOf(row.projection, p)} companyId={data.companyId} decidedBy={who} />
             ))}
           </Section>
         )}
@@ -583,7 +585,7 @@ function DecisionsScreen({ data, who, onDrill, onMaterial }: { data: PlanData; w
       />
       <Section label={`Plan ${data.plan.plan_id} · purchase proposals`}>
         {props.map((p) => (
-          <PlanProposal key={p.proposal_id} proposal={p} companyId={data.companyId} decidedBy={who} onMaterial={onMaterial} />
+          <PlanProposal key={p.proposal_id} proposal={p} need={needOf(data.projections, p)} companyId={data.companyId} decidedBy={who} onMaterial={onMaterial} />
         ))}
       </Section>
       {concept.length > 0 && (

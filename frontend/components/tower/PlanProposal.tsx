@@ -8,7 +8,7 @@ import { EventAdjustedBadge, ProposalEvents } from "@/components/events";
 import { cx, ReasonBadge, TraceLink } from "@/components/ui";
 import { contract } from "@/lib/contract/client";
 import { useRefreshProposals } from "@/lib/contract/hooks";
-import type { DecisionCreate, ProposalResource } from "@/lib/contract/types";
+import type { DecisionCreate, InventoryProjection, ProposalResource } from "@/lib/contract/types";
 import { fmtEur2, fmtEurCompact, fmtPeriod, fmtQty } from "@/lib/format";
 import { Label, Square, type Level } from "./parts";
 
@@ -16,11 +16,14 @@ const STATUS_LEVEL: Record<ProposalResource["status"], Level> = { pending: "watc
 
 export function PlanProposal({
   proposal: p,
+  need,
   companyId,
   decidedBy,
   onMaterial,
 }: {
   proposal: ProposalResource;
+  /** The plan's inventory projection of this material for the delivery month, when the plan has one. */
+  need?: InventoryProjection;
   companyId: string;
   decidedBy: string;
   onMaterial?: (id: string) => void;
@@ -74,6 +77,15 @@ export function PlanProposal({
             {p.supplier_name} · order {fmtPeriod(p.order_period)} → delivery {fmtPeriod(p.delivery_period)} · {fmtEur2(p.expected_unit_price)}/{p.unit}
             {p.status === "modified" && <span className="text-muted"> (proposed {fmtQty(p.qty, p.unit)})</span>}
           </p>
+          {/* The plan's need in the delivery month: the range the order is read against, not another quantity to order.
+              Left out on a forward buy, which is bought ahead for later months. */}
+          {need && p.reason_code !== "forward_buy" && (
+            <p className="mt-0.5 text-[12.5px] leading-snug text-ink-2">
+              Need in {fmtPeriod(need.period)}: <span className="text-ink">{fmtQty(need.need_p50, need.unit)}</span> at the median,{" "}
+              <span className="text-ink">{fmtQty(need.need_p90, need.unit)}</span> at P90
+              {need.safety_stock > 0 && <> · safety stock {fmtQty(need.safety_stock, need.unit)}</>}
+            </p>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-x-4">
             <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="font-mono text-[11px] text-muted underline underline-offset-2 hover:text-ink">
               {open ? "Hide explanation" : "Explanation"}
