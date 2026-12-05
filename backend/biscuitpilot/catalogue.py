@@ -33,7 +33,7 @@ PREFIX = {
     "ext": "external",
 }
 UNITS = {"prod": "index 2021=100", "imp": "t", "uv": "EUR/kg"}
-# NACE Rev. 2 labels used when the API labels are not available (offline load from the CSV snapshot)
+# NACE Rev. 2 labels used when the API labels are not available (offline load from a partial raw cache)
 NACE_LABELS = {
     "B08": "Other mining and quarrying",
     "B089": "Mining and quarrying n.e.c.",
