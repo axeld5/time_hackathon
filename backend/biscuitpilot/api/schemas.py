@@ -15,9 +15,12 @@ quantities in the material's unit (kg), demand in tonnes. Text is in English.
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Literal
+from enum import StrEnum
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ..prescribe.publish import RiskKind
 
 RiskLevel = Literal["low", "medium", "high"]
 ProposalStatus = Literal["pending", "approved", "rejected", "modified"]
@@ -333,8 +336,397 @@ class Job(Response):
 
 # --------------------------------------------------------------------------- health
 class Health(Response):
-    status: Literal["ok"]
+    status: Literal["ok", "unavailable"] = Field(description="'unavailable' (HTTP 503) when the database cannot answer")
     database: str
     storage: Literal["local", "cloud"]
     db_released: bool = Field(description="the DB is temporarily released for a job (read routes answer 503)")
     schema_version: int | None = Field(description="highest applied migration; null if unknown right now")
+
+
+# =========================================================================== company-scoped resources
+# docs/API_CONTRACT.md: every route below lives under /api/companies/{company_id}. Collections are
+# paginated: `items` in a stable order, `next_cursor` (opaque, tied to the filters) or null on the last page.
+
+
+class ProductKind(StrEnum):
+    FINISHED = "finished"
+    INTERMEDIATE = "intermediate"
+    MATERIAL = "material"
+
+
+class ForecastTarget(StrEnum):
+    DEMAND = "demand"
+    PRICE = "price"
+    VOLUME = "volume"
+
+
+class ForecastKind(StrEnum):
+    LIVE = "live"
+    BACKTEST = "backtest"
+
+
+class MeasuredQuantity(StrEnum):
+    SALES_DEMAND = "sales_demand"
+    PURCHASE_PRICE = "purchase_price"
+    IMPORT_VOLUME = "import_volume"
+
+
+class DecisionKind(StrEnum):
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    MODIFIED = "modified"
+
+
+class PurchaseOrderStatus(StrEnum):
+    OUTBOX = "outbox"
+
+
+class Company(Response):
+    company_id: str
+    name: str
+    country: str = Field(description="ISO2")
+    sector: str = Field(description="NACE Rev. 2 code, '' if unknown")
+    description: str
+
+
+class CompanyCollection(Response):
+    items: list[Company]
+    next_cursor: str | None
+
+
+class CompanySite(Response):
+    site_id: str
+    company_id: str
+    name: str
+    city: str
+    region: str
+    country: str
+    lat: float
+    lon: float
+
+
+class SiteCollection(Response):
+    items: list[CompanySite]
+    next_cursor: str | None
+
+
+class CatalogProduct(Response):
+    product_id: str
+    name: str
+    kind: ProductKind
+    unit: str = Field(description="base unit: 't' for manufactured items, the purchase unit for materials")
+    has_recipe: bool = Field(description="a recipe is stored for this product (GET .../recipe answers 200)")
+
+
+class ProductCollection(Response):
+    items: list[CatalogProduct]
+    next_cursor: str | None
+
+
+class RecipeInput(Response):
+    product_id: str
+    name: str
+    kind: ProductKind
+    quantity: float = Field(description="input quantity per `output_quantity` of the output, in `unit`")
+    unit: str
+    has_recipe: bool = Field(description="an intermediate input links to its own recipe")
+
+
+class Recipe(Response):
+    product_id: str
+    name: str
+    output_quantity: float
+    output_unit: str
+    inputs: list[RecipeInput]
+
+
+class CompanySupplier(Response):
+    supplier_id: str = Field(description="'<material_id>__<ISO2>', e.g. 'hazelnuts__TR'")
+    company_id: str
+    name: str
+    product_id: str = Field(description="the purchased material it supplies")
+    country: str = Field(description="ISO2")
+    city: str
+    lat: float
+    lon: float
+    nominal_lead_days: int
+    min_order: float = Field(description="in the material's unit")
+    unit: str
+    source: str = Field(description="'comext' (real import flow) or 'synthetic'")
+
+
+class SupplierCollection(Response):
+    items: list[CompanySupplier]
+    next_cursor: str | None
+
+
+class InventoryLine(Response):
+    product_id: str
+    name: str
+    quantity: float
+    unit: str
+
+
+class InventoryCollection(Response):
+    site_id: str
+    as_of: date | None = Field(description="snapshot date; null when the site has no snapshot")
+    items: list[InventoryLine]
+    next_cursor: str | None
+
+
+class ForecastSeries(Response):
+    target: ForecastTarget
+    series_id: str
+    product_id: str
+    site_id: str | None
+    channel_id: str | None
+    supplier_id: str | None
+    quantity: MeasuredQuantity
+    unit: str
+    decision_periods: list[date]
+    methods: list[str]
+
+
+class ForecastRunTarget(Response):
+    target: ForecastTarget
+    models: list[str]
+    methods: list[str]
+    config_vars: list[str] = Field(description="covariates used by the run for this target")
+    cutoffs: list[date] = Field(description="decision periods: the first forecast period of each window")
+    horizon_months: int
+
+
+class ForecastRunSummary(Response):
+    run_id: str
+    kind: ForecastKind
+    created_at: str = Field(description="ISO timestamp (UTC)")
+    targets: list[ForecastTarget]
+    series_count: int
+
+
+class ForecastRun(ForecastRunSummary):
+    target_configs: list[ForecastRunTarget]
+    trace_url: str | None = Field(description="null: forecast runs store no trace reference yet")
+    series: list[ForecastSeries]
+
+
+class ForecastRunCollection(Response):
+    items: list[ForecastRunSummary]
+    next_cursor: str | None
+
+
+class ForecastPoint(Response):
+    decision_period: date
+    method: str
+    period: date
+    p10: float | None
+    p50: float | None
+    p90: float | None
+
+
+class ForecastPointCollection(Response):
+    run_id: str
+    target: ForecastTarget
+    series_id: str
+    unit: str
+    items: list[ForecastPoint]
+    next_cursor: str | None
+
+
+class BacktestSummary(Response):
+    backtest_id: str = Field(description="'<run_id>.<target>.<decision_period>'")
+    run_id: str
+    target: ForecastTarget
+    decision_period: date
+    created_at: str = Field(description="ISO timestamp (UTC)")
+    methods: list[str]
+
+
+class BacktestCollection(Response):
+    items: list[BacktestSummary]
+    next_cursor: str | None
+
+
+class BacktestDetail(BacktestSummary):
+    test_from: date | None = Field(description="first evaluated period")
+    test_to: date | None = Field(description="last evaluated period (inclusive)")
+    baseline_method: str
+    scores: list[BacktestMethodScore]
+    series_ids: list[str]
+    trace_url: str | None
+
+
+class EvaluationPoint(Response):
+    method: str
+    period: date
+    p10: float | None
+    p50: float | None
+    p90: float | None
+    actual: float | None
+
+
+class EvaluationPointCollection(Response):
+    backtest_id: str
+    series_id: str
+    unit: str
+    items: list[EvaluationPoint]
+    next_cursor: str | None
+
+
+class ExperimentFold(Response):
+    fold: date
+    wape: float | None
+    bias: float | None
+    coverage: float | None
+    wql: float | None
+    mase: float | None
+
+
+class ExperimentSummary(Response):
+    experiment_id: str
+    target: ForecastTarget
+    created_at: str = Field(description="ISO timestamp (UTC) of the first fold")
+    agent: str
+    vars: list[str]
+    note: str
+    mean_wape: float | None
+
+
+class ExperimentCollection(Response):
+    items: list[ExperimentSummary]
+    next_cursor: str | None
+
+
+class ExperimentDetail(ExperimentSummary):
+    folds: list[ExperimentFold]
+    trace_url: str | None
+
+
+class Plan(Response):
+    plan_id: str = Field(description="the `bp propose` run that published the plan")
+    company_id: str
+    site_id: str
+    product_id: str = Field(description="finished product planned")
+    created_at: str = Field(description="ISO timestamp (UTC)")
+    decision_period: date
+    horizon_months: int
+    forecast_run_ids: list[str] = Field(description="forecast runs the plan used (GET .../forecast-runs/{run_id})")
+    inventory_as_of: date = Field(description="inventory snapshot the plan started from")
+    proposal_count: int
+    expected_cost_eur: float
+
+
+class PlanCollection(Response):
+    items: list[Plan]
+    next_cursor: str | None
+
+
+class PlanRequirement(Response):
+    output_product_id: str = Field(description="finished good or intermediate causing the requirement")
+    product_id: str = Field(description="required input")
+    period: date
+    qty_p50: float
+    qty_p90: float
+    unit: str
+
+
+class PlanRequirementCollection(Response):
+    plan_id: str
+    items: list[PlanRequirement]
+    next_cursor: str | None
+
+
+class InventoryProjection(Response):
+    product_id: str
+    period: date
+    need_p50: float
+    need_p90: float
+    incoming_qty: float = Field(description="open orders and executed purchase orders arriving in the period")
+    planned_qty: float = Field(description="receipts the plan schedules (proposed now or re-planned later)")
+    safety_stock: float
+    projected_qty: float = Field(description="end-of-period stock, floored at 0")
+    shortfall_qty: float = Field(description="need the stock cannot cover in the period")
+    cover_months: float | None = Field(description="projected stock / mean need of the next months; null without need")
+    unit: str
+
+
+class InventoryProjectionCollection(Response):
+    plan_id: str
+    items: list[InventoryProjection]
+    next_cursor: str | None
+
+
+class PlanRisk(Response):
+    risk_id: str
+    product_id: str
+    supplier_id: str | None = Field(description="null for a material-wide risk")
+    kind: RiskKind
+    level: RiskLevel
+    period: date | None
+    message: str
+
+
+class PlanRiskCollection(Response):
+    plan_id: str
+    items: list[PlanRisk]
+    next_cursor: str | None
+
+
+class Decision(Response):
+    decision_id: str
+    proposal_id: str
+    decision: DecisionKind
+    quantity: float | None = Field(description="approved quantity of a modification, null otherwise")
+    decided_by: str
+    comment: str
+    decided_at: str = Field(description="ISO timestamp (UTC)")
+
+
+class DecisionCollection(Response):
+    items: list[Decision]
+    next_cursor: str | None
+
+
+class DecisionCreate(BaseModel):
+    decision: DecisionKind
+    decided_by: str = Field(min_length=1)
+    comment: str = ""
+    quantity: float | None = Field(default=None, gt=0, description="required for a modification")
+
+    @model_validator(mode="after")
+    def _quantity_iff_modified(self) -> Self:
+        if (self.decision == DecisionKind.MODIFIED) != (self.quantity is not None):
+            raise ValueError("quantity is required for a modification and only for a modification")
+        return self
+
+
+class ProposalResource(Proposal):
+    plan_id: str
+    current_decision: Decision | None
+    purchase_order_id: str | None
+
+
+class ProposalCollection(Response):
+    items: list[ProposalResource]
+    next_cursor: str | None
+
+
+class PurchaseOrder(Response):
+    purchase_order_id: str
+    proposal_id: str
+    supplier_id: str
+    product_id: str
+    quantity: float
+    unit: str
+    order_period: date
+    status: PurchaseOrderStatus
+    created_at: str = Field(description="ISO timestamp (UTC)")
+
+
+class PurchaseOrderCollection(Response):
+    items: list[PurchaseOrder]
+    next_cursor: str | None
+
+
+class PurchaseOrderCreate(BaseModel):
+    proposal_id: str = Field(min_length=1)

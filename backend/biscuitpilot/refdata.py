@@ -76,6 +76,12 @@ def materials_frame() -> pd.DataFrame:
     return pd.DataFrame([asdict(m) for m in materials()]).astype({"shelf_life_months": "uint16"})
 
 
+# --------------------------------------------------------------------------- companies
+def companies_frame() -> pd.DataFrame:
+    """Seed companies (master/companies.csv): rows of the `companies` table."""
+    return pd.read_csv(MASTER_DIR / "companies.csv", dtype=str, keep_default_na=False)
+
+
 # --------------------------------------------------------------------------- countries
 @lru_cache(maxsize=1)
 def countries() -> dict[str, dict]:
@@ -97,6 +103,7 @@ class Supplier:
     nominal_lead_days: int  # synthetic
     min_order: float  # synthetic, in material unit
     source: str = "comext"  # 'comext' (real import flow) | 'synthetic'
+    company_id: str = ""  # the buying company (companies table)
 
 
 SUPPLIER_COLUMNS = [f for f in Supplier.__dataclass_fields__]

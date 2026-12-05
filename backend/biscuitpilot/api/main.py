@@ -19,12 +19,12 @@ import sys
 from contextlib import asynccontextmanager
 from datetime import date
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from .. import config, db, refdata
 from ..prescribe import approvals
-from . import jobs, views
+from . import jobs, resources, views
 from . import schemas as s
 
 
@@ -171,15 +171,19 @@ def get_job(job_id: str):
     return job
 
 
-@api.get("/health", response_model=s.Health)
-def health():
+@api.get(
+    "/health", response_model=s.Health, responses={503: {"model": s.Health, "description": "database unavailable"}}
+)
+def health(response: Response):
     released = jobs.DB_RELEASED.is_set()
     try:
         version = None if released else db.schema_version()
     except Exception:  # noqa: BLE001 - health must answer even when the database does not
         version = None
+    if version is None:
+        response.status_code = 503
     return {
-        "status": "ok",
+        "status": "ok" if version is not None else "unavailable",
         "database": config.DATABASE,
         "storage": db.STORAGE,
         "db_released": released,
@@ -187,6 +191,7 @@ def health():
     }
 
 
+dbr.include_router(resources.router)
 app.include_router(dbr)
 app.include_router(api)
 

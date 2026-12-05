@@ -42,6 +42,7 @@ PORT_STRIKE = (date(2026, 4, 1), date(2026, 5, 1), date(2026, 4, 1))  # announce
 STALE_END = date(2023, 12, 1)  # DE/C1061 stops publishing here
 
 TABLES = [
+    "companies",
     "sites",
     "channels",
     "materials",
@@ -61,6 +62,11 @@ TABLES = [
     "backtests",
     "procurement_proposals",
     "approvals",
+    "decisions",
+    "plans",
+    "plan_requirements",
+    "plan_inventory_projections",
+    "plan_risks",
     "purchase_orders",
     "catalogue",
     "screening",

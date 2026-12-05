@@ -1,0 +1,2 @@
+site_id,company_id,name,city,lat,lon,region,country
+quimper,biscuiterie_demo,"Biscuiterie de Quimper (use case, synthetic company data)",Quimper,47.996,-4.102,Brittany,France

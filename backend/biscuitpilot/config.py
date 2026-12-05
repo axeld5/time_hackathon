@@ -136,6 +136,9 @@ def index_lag(index_id: str) -> int:
 
 
 # --------------------------------------------------------------------------- business
+MASTER_DIR = Path(__file__).resolve().parent / "master"  # seed data (refdata.MASTER_DIR is the same folder)
+
+
 @dataclass(frozen=True)
 class Site:
     site_id: str
@@ -145,18 +148,19 @@ class Site:
     lon: float
     region: str = ""
     country: str = "France"
+    company_id: str = ""
 
 
-SITES = [
-    Site(
-        "quimper",
-        "Biscuiterie de Quimper (use case, synthetic company data)",
-        "Quimper",
-        47.996,
-        -4.102,
-        region="Brittany",
-    )
-]
+def _seed_sites() -> list[Site]:
+    """Sites of the seed companies (master/sites.csv): the demo factory is data, not code."""
+    df = pd.read_csv(MASTER_DIR / "sites.csv", dtype=str, keep_default_na=False)
+    return [
+        Site(r.site_id, r.name, r.city, float(r.lat), float(r.lon), r.region, r.country, r.company_id)
+        for r in df.itertuples()
+    ]
+
+
+SITES = _seed_sites()
 MAIN_SITE = SITES[0].site_id
 
 PRODUCT_ID = "choc_hazelnut_biscuit"

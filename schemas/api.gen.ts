@@ -21,6 +21,508 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Companies */
+        get: operations["list_companies_api_companies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Company */
+        get: operations["get_company_api_companies__company_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Backtests */
+        get: operations["list_backtests_api_companies__company_id__backtests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/backtests/{backtest_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Backtest */
+        get: operations["get_backtest_api_companies__company_id__backtests__backtest_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/backtests/{backtest_id}/points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Backtest Points */
+        get: operations["get_backtest_points_api_companies__company_id__backtests__backtest_id__points_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Experiments */
+        get: operations["list_experiments_api_companies__company_id__experiments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/experiments/{experiment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Experiment */
+        get: operations["get_experiment_api_companies__company_id__experiments__experiment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/forecast-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Forecast Runs */
+        get: operations["list_forecast_runs_api_companies__company_id__forecast_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/forecast-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Forecast Run */
+        get: operations["get_forecast_run_api_companies__company_id__forecast_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/forecast-runs/{run_id}/points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Forecast Points */
+        get: operations["get_forecast_points_api_companies__company_id__forecast_runs__run_id__points_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Plans */
+        get: operations["list_plans_api_companies__company_id__plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan */
+        get: operations["get_plan_api_companies__company_id__plans__plan_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/plans/{plan_id}/inventory-projections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Projections */
+        get: operations["get_plan_projections_api_companies__company_id__plans__plan_id__inventory_projections_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/plans/{plan_id}/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan Requirements
+         * @description `product_id` selects the output product (finished good or intermediate) whose requirements are read.
+         */
+        get: operations["get_plan_requirements_api_companies__company_id__plans__plan_id__requirements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/plans/{plan_id}/risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Plan Risks */
+        get: operations["get_plan_risks_api_companies__company_id__plans__plan_id__risks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Products */
+        get: operations["list_products_api_companies__company_id__products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Product */
+        get: operations["get_product_api_companies__company_id__products__product_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/products/{product_id}/recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Recipe
+         * @description Stored composition for 1 output unit. `ratio` is a mass fraction (kg of input per kg of output),
+         *     so each input quantity is the ratio expressed in the input's own unit.
+         */
+        get: operations["get_recipe_api_companies__company_id__products__product_id__recipe_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Proposals */
+        get: operations["list_proposals_api_companies__company_id__proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal */
+        get: operations["get_proposal_api_companies__company_id__proposals__proposal_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/proposals/{proposal_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Decisions */
+        get: operations["list_decisions_api_companies__company_id__proposals__proposal_id__decisions_get"];
+        put?: never;
+        /** Create Decision */
+        post: operations["create_decision_api_companies__company_id__proposals__proposal_id__decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/proposals/{proposal_id}/decisions/{decision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Decision */
+        get: operations["get_decision_api_companies__company_id__proposals__proposal_id__decisions__decision_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/purchase-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Purchase Orders */
+        get: operations["list_purchase_orders_api_companies__company_id__purchase_orders_get"];
+        put?: never;
+        /** Create Purchase Order */
+        post: operations["create_purchase_order_api_companies__company_id__purchase_orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/purchase-orders/{purchase_order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Purchase Order */
+        get: operations["get_purchase_order_api_companies__company_id__purchase_orders__purchase_order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sites */
+        get: operations["list_sites_api_companies__company_id__sites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/sites/{site_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Site */
+        get: operations["get_site_api_companies__company_id__sites__site_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/sites/{site_id}/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Inventory */
+        get: operations["get_inventory_api_companies__company_id__sites__site_id__inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Suppliers */
+        get: operations["list_suppliers_api_companies__company_id__suppliers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/suppliers/{supplier_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Supplier */
+        get: operations["get_supplier_api_companies__company_id__suppliers__supplier_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demand": {
         parameters: {
             query?: never;
@@ -295,6 +797,54 @@ export interface components {
             /** Targets */
             targets: components["schemas"]["BacktestTarget"][];
         };
+        /** BacktestCollection */
+        BacktestCollection: {
+            /** Items */
+            items: components["schemas"]["BacktestSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** BacktestDetail */
+        BacktestDetail: {
+            /**
+             * Backtest Id
+             * @description '<run_id>.<target>.<decision_period>'
+             */
+            backtest_id: string;
+            /** Baseline Method */
+            baseline_method: string;
+            /**
+             * Created At
+             * @description ISO timestamp (UTC)
+             */
+            created_at: string;
+            /**
+             * Decision Period
+             * Format: date
+             */
+            decision_period: string;
+            /** Methods */
+            methods: string[];
+            /** Run Id */
+            run_id: string;
+            /** Scores */
+            scores: components["schemas"]["BacktestMethodScore"][];
+            /** Series Ids */
+            series_ids: string[];
+            target: components["schemas"]["ForecastTarget"];
+            /**
+             * Test From
+             * @description first evaluated period
+             */
+            test_from: string | null;
+            /**
+             * Test To
+             * @description last evaluated period (inclusive)
+             */
+            test_to: string | null;
+            /** Trace Url */
+            trace_url: string | null;
+        };
         /** BacktestMethodScore */
         BacktestMethodScore: {
             /** Bias */
@@ -349,6 +899,29 @@ export interface components {
             /** Timestral Vibe */
             timestral_vibe: number | null;
         };
+        /** BacktestSummary */
+        BacktestSummary: {
+            /**
+             * Backtest Id
+             * @description '<run_id>.<target>.<decision_period>'
+             */
+            backtest_id: string;
+            /**
+             * Created At
+             * @description ISO timestamp (UTC)
+             */
+            created_at: string;
+            /**
+             * Decision Period
+             * Format: date
+             */
+            decision_period: string;
+            /** Methods */
+            methods: string[];
+            /** Run Id */
+            run_id: string;
+            target: components["schemas"]["ForecastTarget"];
+        };
         /** BacktestTarget */
         BacktestTarget: {
             /**
@@ -366,6 +939,24 @@ export interface components {
              */
             target: "demand" | "price" | "volume";
         };
+        /** CatalogProduct */
+        CatalogProduct: {
+            /**
+             * Has Recipe
+             * @description a recipe is stored for this product (GET .../recipe answers 200)
+             */
+            has_recipe: boolean;
+            kind: components["schemas"]["ProductKind"];
+            /** Name */
+            name: string;
+            /** Product Id */
+            product_id: string;
+            /**
+             * Unit
+             * @description base unit: 't' for manufactured items, the purchase unit for materials
+             */
+            unit: string;
+        };
         /** ChannelDemand */
         ChannelDemand: {
             /** Channel Id */
@@ -378,6 +969,115 @@ export interface components {
              */
             series: components["schemas"]["QuantilePoint"][];
         };
+        /** Company */
+        Company: {
+            /** Company Id */
+            company_id: string;
+            /**
+             * Country
+             * @description ISO2
+             */
+            country: string;
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /**
+             * Sector
+             * @description NACE Rev. 2 code, '' if unknown
+             */
+            sector: string;
+        };
+        /** CompanyCollection */
+        CompanyCollection: {
+            /** Items */
+            items: components["schemas"]["Company"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** CompanySite */
+        CompanySite: {
+            /** City */
+            city: string;
+            /** Company Id */
+            company_id: string;
+            /** Country */
+            country: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Name */
+            name: string;
+            /** Region */
+            region: string;
+            /** Site Id */
+            site_id: string;
+        };
+        /** CompanySupplier */
+        CompanySupplier: {
+            /** City */
+            city: string;
+            /** Company Id */
+            company_id: string;
+            /**
+             * Country
+             * @description ISO2
+             */
+            country: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Min Order
+             * @description in the material's unit
+             */
+            min_order: number;
+            /** Name */
+            name: string;
+            /** Nominal Lead Days */
+            nominal_lead_days: number;
+            /**
+             * Product Id
+             * @description the purchased material it supplies
+             */
+            product_id: string;
+            /**
+             * Source
+             * @description 'comext' (real import flow) or 'synthetic'
+             */
+            source: string;
+            /**
+             * Supplier Id
+             * @description '<material_id>__<ISO2>', e.g. 'hazelnuts__TR'
+             */
+            supplier_id: string;
+            /** Unit */
+            unit: string;
+        };
+        /** Decision */
+        Decision: {
+            /** Comment */
+            comment: string;
+            /**
+             * Decided At
+             * @description ISO timestamp (UTC)
+             */
+            decided_at: string;
+            /** Decided By */
+            decided_by: string;
+            decision: components["schemas"]["DecisionKind"];
+            /** Decision Id */
+            decision_id: string;
+            /** Proposal Id */
+            proposal_id: string;
+            /**
+             * Quantity
+             * @description approved quantity of a modification, null otherwise
+             */
+            quantity: number | null;
+        };
         /** DecisionBody */
         DecisionBody: {
             /**
@@ -388,6 +1088,34 @@ export interface components {
             /** Decided By */
             decided_by: string;
         };
+        /** DecisionCollection */
+        DecisionCollection: {
+            /** Items */
+            items: components["schemas"]["Decision"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** DecisionCreate */
+        DecisionCreate: {
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            /** Decided By */
+            decided_by: string;
+            decision: components["schemas"]["DecisionKind"];
+            /**
+             * Quantity
+             * @description required for a modification
+             */
+            quantity?: number | null;
+        };
+        /**
+         * DecisionKind
+         * @enum {string}
+         */
+        DecisionKind: "approved" | "rejected" | "modified";
         /** Demand */
         Demand: {
             /** Channels */
@@ -415,6 +1143,37 @@ export interface components {
         DiscoverBody: {
             /** Query */
             query: string;
+        };
+        /** EvaluationPoint */
+        EvaluationPoint: {
+            /** Actual */
+            actual: number | null;
+            /** Method */
+            method: string;
+            /** P10 */
+            p10: number | null;
+            /** P50 */
+            p50: number | null;
+            /** P90 */
+            p90: number | null;
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+        };
+        /** EvaluationPointCollection */
+        EvaluationPointCollection: {
+            /** Backtest Id */
+            backtest_id: string;
+            /** Items */
+            items: components["schemas"]["EvaluationPoint"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Series Id */
+            series_id: string;
+            /** Unit */
+            unit: string;
         };
         /** ExecuteResult */
         ExecuteResult: {
@@ -453,6 +1212,73 @@ export interface components {
             /** Wql */
             wql: number | null;
         };
+        /** ExperimentCollection */
+        ExperimentCollection: {
+            /** Items */
+            items: components["schemas"]["ExperimentSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** ExperimentDetail */
+        ExperimentDetail: {
+            /** Agent */
+            agent: string;
+            /**
+             * Created At
+             * @description ISO timestamp (UTC) of the first fold
+             */
+            created_at: string;
+            /** Experiment Id */
+            experiment_id: string;
+            /** Folds */
+            folds: components["schemas"]["ExperimentFold"][];
+            /** Mean Wape */
+            mean_wape: number | null;
+            /** Note */
+            note: string;
+            target: components["schemas"]["ForecastTarget"];
+            /** Trace Url */
+            trace_url: string | null;
+            /** Vars */
+            vars: string[];
+        };
+        /** ExperimentFold */
+        ExperimentFold: {
+            /** Bias */
+            bias: number | null;
+            /** Coverage */
+            coverage: number | null;
+            /**
+             * Fold
+             * Format: date
+             */
+            fold: string;
+            /** Mase */
+            mase: number | null;
+            /** Wape */
+            wape: number | null;
+            /** Wql */
+            wql: number | null;
+        };
+        /** ExperimentSummary */
+        ExperimentSummary: {
+            /** Agent */
+            agent: string;
+            /**
+             * Created At
+             * @description ISO timestamp (UTC) of the first fold
+             */
+            created_at: string;
+            /** Experiment Id */
+            experiment_id: string;
+            /** Mean Wape */
+            mean_wape: number | null;
+            /** Note */
+            note: string;
+            target: components["schemas"]["ForecastTarget"];
+            /** Vars */
+            vars: string[];
+        };
         /** ExperimentTarget */
         ExperimentTarget: {
             /** Experiments */
@@ -471,6 +1297,138 @@ export interface components {
             /** Targets */
             targets: components["schemas"]["ExperimentTarget"][];
         };
+        /**
+         * ForecastKind
+         * @enum {string}
+         */
+        ForecastKind: "live" | "backtest";
+        /** ForecastPoint */
+        ForecastPoint: {
+            /**
+             * Decision Period
+             * Format: date
+             */
+            decision_period: string;
+            /** Method */
+            method: string;
+            /** P10 */
+            p10: number | null;
+            /** P50 */
+            p50: number | null;
+            /** P90 */
+            p90: number | null;
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+        };
+        /** ForecastPointCollection */
+        ForecastPointCollection: {
+            /** Items */
+            items: components["schemas"]["ForecastPoint"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Run Id */
+            run_id: string;
+            /** Series Id */
+            series_id: string;
+            target: components["schemas"]["ForecastTarget"];
+            /** Unit */
+            unit: string;
+        };
+        /** ForecastRun */
+        ForecastRun: {
+            /**
+             * Created At
+             * @description ISO timestamp (UTC)
+             */
+            created_at: string;
+            kind: components["schemas"]["ForecastKind"];
+            /** Run Id */
+            run_id: string;
+            /** Series */
+            series: components["schemas"]["ForecastSeries"][];
+            /** Series Count */
+            series_count: number;
+            /** Target Configs */
+            target_configs: components["schemas"]["ForecastRunTarget"][];
+            /** Targets */
+            targets: components["schemas"]["ForecastTarget"][];
+            /**
+             * Trace Url
+             * @description null: forecast runs store no trace reference yet
+             */
+            trace_url: string | null;
+        };
+        /** ForecastRunCollection */
+        ForecastRunCollection: {
+            /** Items */
+            items: components["schemas"]["ForecastRunSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** ForecastRunSummary */
+        ForecastRunSummary: {
+            /**
+             * Created At
+             * @description ISO timestamp (UTC)
+             */
+            created_at: string;
+            kind: components["schemas"]["ForecastKind"];
+            /** Run Id */
+            run_id: string;
+            /** Series Count */
+            series_count: number;
+            /** Targets */
+            targets: components["schemas"]["ForecastTarget"][];
+        };
+        /** ForecastRunTarget */
+        ForecastRunTarget: {
+            /**
+             * Config Vars
+             * @description covariates used by the run for this target
+             */
+            config_vars: string[];
+            /**
+             * Cutoffs
+             * @description decision periods: the first forecast period of each window
+             */
+            cutoffs: string[];
+            /** Horizon Months */
+            horizon_months: number;
+            /** Methods */
+            methods: string[];
+            /** Models */
+            models: string[];
+            target: components["schemas"]["ForecastTarget"];
+        };
+        /** ForecastSeries */
+        ForecastSeries: {
+            /** Channel Id */
+            channel_id: string | null;
+            /** Decision Periods */
+            decision_periods: string[];
+            /** Methods */
+            methods: string[];
+            /** Product Id */
+            product_id: string;
+            quantity: components["schemas"]["MeasuredQuantity"];
+            /** Series Id */
+            series_id: string;
+            /** Site Id */
+            site_id: string | null;
+            /** Supplier Id */
+            supplier_id: string | null;
+            target: components["schemas"]["ForecastTarget"];
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * ForecastTarget
+         * @enum {string}
+         */
+        ForecastTarget: "demand" | "price" | "volume";
         /** FrozenConfig */
         FrozenConfig: {
             /**
@@ -506,14 +1464,92 @@ export interface components {
             schema_version: number | null;
             /**
              * Status
-             * @constant
+             * @description 'unavailable' (HTTP 503) when the database cannot answer
+             * @enum {string}
              */
-            status: "ok";
+            status: "ok" | "unavailable";
             /**
              * Storage
              * @enum {string}
              */
             storage: "local" | "cloud";
+        };
+        /** InventoryCollection */
+        InventoryCollection: {
+            /**
+             * As Of
+             * @description snapshot date; null when the site has no snapshot
+             */
+            as_of: string | null;
+            /** Items */
+            items: components["schemas"]["InventoryLine"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Site Id */
+            site_id: string;
+        };
+        /** InventoryLine */
+        InventoryLine: {
+            /** Name */
+            name: string;
+            /** Product Id */
+            product_id: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit */
+            unit: string;
+        };
+        /** InventoryProjection */
+        InventoryProjection: {
+            /**
+             * Cover Months
+             * @description projected stock / mean need of the next months; null without need
+             */
+            cover_months: number | null;
+            /**
+             * Incoming Qty
+             * @description open orders and executed purchase orders arriving in the period
+             */
+            incoming_qty: number;
+            /** Need P50 */
+            need_p50: number;
+            /** Need P90 */
+            need_p90: number;
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+            /**
+             * Planned Qty
+             * @description receipts the plan schedules (proposed now or re-planned later)
+             */
+            planned_qty: number;
+            /** Product Id */
+            product_id: string;
+            /**
+             * Projected Qty
+             * @description end-of-period stock, floored at 0
+             */
+            projected_qty: number;
+            /** Safety Stock */
+            safety_stock: number;
+            /**
+             * Shortfall Qty
+             * @description need the stock cannot cover in the period
+             */
+            shortfall_qty: number;
+            /** Unit */
+            unit: string;
+        };
+        /** InventoryProjectionCollection */
+        InventoryProjectionCollection: {
+            /** Items */
+            items: components["schemas"]["InventoryProjection"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Plan Id */
+            plan_id: string;
         };
         /** Job */
         Job: {
@@ -662,6 +1698,11 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /**
+         * MeasuredQuantity
+         * @enum {string}
+         */
+        MeasuredQuantity: "sales_demand" | "purchase_price" | "import_volume";
         /** ModifyBody */
         ModifyBody: {
             /**
@@ -727,6 +1768,121 @@ export interface components {
              */
             purchase_budget_eur: number;
         };
+        /** Plan */
+        Plan: {
+            /** Company Id */
+            company_id: string;
+            /**
+             * Created At
+             * @description ISO timestamp (UTC)
+             */
+            created_at: string;
+            /**
+             * Decision Period
+             * Format: date
+             */
+            decision_period: string;
+            /** Expected Cost Eur */
+            expected_cost_eur: number;
+            /**
+             * Forecast Run Ids
+             * @description forecast runs the plan used (GET .../forecast-runs/{run_id})
+             */
+            forecast_run_ids: string[];
+            /** Horizon Months */
+            horizon_months: number;
+            /**
+             * Inventory As Of
+             * Format: date
+             * @description inventory snapshot the plan started from
+             */
+            inventory_as_of: string;
+            /**
+             * Plan Id
+             * @description the `bp propose` run that published the plan
+             */
+            plan_id: string;
+            /**
+             * Product Id
+             * @description finished product planned
+             */
+            product_id: string;
+            /** Proposal Count */
+            proposal_count: number;
+            /** Site Id */
+            site_id: string;
+        };
+        /** PlanCollection */
+        PlanCollection: {
+            /** Items */
+            items: components["schemas"]["Plan"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** PlanRequirement */
+        PlanRequirement: {
+            /**
+             * Output Product Id
+             * @description finished good or intermediate causing the requirement
+             */
+            output_product_id: string;
+            /**
+             * Period
+             * Format: date
+             */
+            period: string;
+            /**
+             * Product Id
+             * @description required input
+             */
+            product_id: string;
+            /** Qty P50 */
+            qty_p50: number;
+            /** Qty P90 */
+            qty_p90: number;
+            /** Unit */
+            unit: string;
+        };
+        /** PlanRequirementCollection */
+        PlanRequirementCollection: {
+            /** Items */
+            items: components["schemas"]["PlanRequirement"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Plan Id */
+            plan_id: string;
+        };
+        /** PlanRisk */
+        PlanRisk: {
+            kind: components["schemas"]["RiskKind"];
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "low" | "medium" | "high";
+            /** Message */
+            message: string;
+            /** Period */
+            period: string | null;
+            /** Product Id */
+            product_id: string;
+            /** Risk Id */
+            risk_id: string;
+            /**
+             * Supplier Id
+             * @description null for a material-wide risk
+             */
+            supplier_id: string | null;
+        };
+        /** PlanRiskCollection */
+        PlanRiskCollection: {
+            /** Items */
+            items: components["schemas"]["PlanRisk"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Plan Id */
+            plan_id: string;
+        };
         /** Product */
         Product: {
             /** Name */
@@ -734,6 +1890,18 @@ export interface components {
             /** Product Id */
             product_id: string;
         };
+        /** ProductCollection */
+        ProductCollection: {
+            /** Items */
+            items: components["schemas"]["CatalogProduct"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * ProductKind
+         * @enum {string}
+         */
+        ProductKind: "finished" | "intermediate" | "material";
         /** Proposal */
         Proposal: {
             /**
@@ -793,6 +1961,13 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /** ProposalCollection */
+        ProposalCollection: {
+            /** Items */
+            items: components["schemas"]["ProposalResource"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /**
          * ProposalEvent
          * @description An external event applied to the inputs of a proposal's material (prescribe/events.py).
@@ -820,6 +1995,113 @@ export interface components {
             /** Supplier Ids */
             supplier_ids: string[];
         };
+        /** ProposalResource */
+        ProposalResource: {
+            current_decision: components["schemas"]["Decision"] | null;
+            /**
+             * Delivery Period
+             * Format: date
+             */
+            delivery_period: string;
+            /**
+             * Event Adjusted
+             * @description a supplier of the material had its inputs adjusted by an event
+             */
+            event_adjusted: boolean;
+            /** Events */
+            events: components["schemas"]["ProposalEvent"][];
+            /** Expected Cost */
+            expected_cost: number;
+            /** Expected Unit Price */
+            expected_unit_price: number;
+            /** Explanation */
+            explanation: string;
+            /** Langfuse Url */
+            langfuse_url: string | null;
+            /** Material Id */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /**
+             * Order Period
+             * Format: date
+             */
+            order_period: string;
+            /** Plan Id */
+            plan_id: string;
+            /**
+             * Po Id
+             * @description purchase order id once executed
+             */
+            po_id: string | null;
+            /** Proposal Id */
+            proposal_id: string;
+            /** Purchase Order Id */
+            purchase_order_id: string | null;
+            /** Qty */
+            qty: number;
+            /** Qty Override */
+            qty_override: number | null;
+            /**
+             * Reason Code
+             * @enum {string}
+             */
+            reason_code: "replenish" | "forward_buy" | "supplier_switch" | "safety_stock";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected" | "modified";
+            /** Supplier Id */
+            supplier_id: string;
+            /** Supplier Name */
+            supplier_name: string;
+            /** Unit */
+            unit: string;
+        };
+        /** PurchaseOrder */
+        PurchaseOrder: {
+            /**
+             * Created At
+             * @description ISO timestamp (UTC)
+             */
+            created_at: string;
+            /**
+             * Order Period
+             * Format: date
+             */
+            order_period: string;
+            /** Product Id */
+            product_id: string;
+            /** Proposal Id */
+            proposal_id: string;
+            /** Purchase Order Id */
+            purchase_order_id: string;
+            /** Quantity */
+            quantity: number;
+            status: components["schemas"]["PurchaseOrderStatus"];
+            /** Supplier Id */
+            supplier_id: string;
+            /** Unit */
+            unit: string;
+        };
+        /** PurchaseOrderCollection */
+        PurchaseOrderCollection: {
+            /** Items */
+            items: components["schemas"]["PurchaseOrder"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** PurchaseOrderCreate */
+        PurchaseOrderCreate: {
+            /** Proposal Id */
+            proposal_id: string;
+        };
+        /**
+         * PurchaseOrderStatus
+         * @enum {string}
+         */
+        PurchaseOrderStatus: "outbox";
         /**
          * QuantilePoint
          * @description One forecast period. `actual` is null until the period is observed.
@@ -839,6 +2121,39 @@ export interface components {
              */
             period: string;
         };
+        /** Recipe */
+        Recipe: {
+            /** Inputs */
+            inputs: components["schemas"]["RecipeInput"][];
+            /** Name */
+            name: string;
+            /** Output Quantity */
+            output_quantity: number;
+            /** Output Unit */
+            output_unit: string;
+            /** Product Id */
+            product_id: string;
+        };
+        /** RecipeInput */
+        RecipeInput: {
+            /**
+             * Has Recipe
+             * @description an intermediate input links to its own recipe
+             */
+            has_recipe: boolean;
+            kind: components["schemas"]["ProductKind"];
+            /** Name */
+            name: string;
+            /** Product Id */
+            product_id: string;
+            /**
+             * Quantity
+             * @description input quantity per `output_quantity` of the output, in `unit`
+             */
+            quantity: number;
+            /** Unit */
+            unit: string;
+        };
         /** Risk */
         Risk: {
             /**
@@ -851,6 +2166,11 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * RiskKind
+         * @enum {string}
+         */
+        RiskKind: "shortage" | "unmet_need" | "no_reliable_supplier" | "supplier_availability" | "price_increase" | "late_delivery" | "event";
         /** Site */
         Site: {
             /** City */
@@ -865,6 +2185,20 @@ export interface components {
             name: string;
             /** Site Id */
             site_id: string;
+        };
+        /** SiteCollection */
+        SiteCollection: {
+            /** Items */
+            items: components["schemas"]["CompanySite"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** SupplierCollection */
+        SupplierCollection: {
+            /** Items */
+            items: components["schemas"]["CompanySupplier"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** SupplierForecast */
         SupplierForecast: {
@@ -1025,6 +2359,1086 @@ export interface operations {
             };
         };
     };
+    list_companies_api_companies_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_company_api_companies__company_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Company"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_backtests_api_companies__company_id__backtests_get: {
+        parameters: {
+            query?: {
+                run_id?: string | null;
+                target?: components["schemas"]["ForecastTarget"] | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_backtest_api_companies__company_id__backtests__backtest_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backtest_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_backtest_points_api_companies__company_id__backtests__backtest_id__points_get: {
+        parameters: {
+            query: {
+                series_id: string;
+                from?: string | null;
+                to?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                backtest_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationPointCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_experiments_api_companies__company_id__experiments_get: {
+        parameters: {
+            query?: {
+                target?: components["schemas"]["ForecastTarget"] | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_experiment_api_companies__company_id__experiments__experiment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_forecast_runs_api_companies__company_id__forecast_runs_get: {
+        parameters: {
+            query?: {
+                target?: components["schemas"]["ForecastTarget"] | null;
+                product_id?: string | null;
+                site_id?: string | null;
+                supplier_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastRunCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_forecast_run_api_companies__company_id__forecast_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastRun"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_forecast_points_api_companies__company_id__forecast_runs__run_id__points_get: {
+        parameters: {
+            query: {
+                target: components["schemas"]["ForecastTarget"];
+                series_id: string;
+                from?: string | null;
+                to?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastPointCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plans_api_companies__company_id__plans_get: {
+        parameters: {
+            query?: {
+                site_id?: string | null;
+                product_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_api_companies__company_id__plans__plan_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_projections_api_companies__company_id__plans__plan_id__inventory_projections_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                plan_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryProjectionCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_requirements_api_companies__company_id__plans__plan_id__requirements_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                plan_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRequirementCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_risks_api_companies__company_id__plans__plan_id__risks_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                supplier_id?: string | null;
+                level?: ("low" | "medium" | "high") | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                plan_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRiskCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_products_api_companies__company_id__products_get: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["ProductKind"] | null;
+                q?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_product_api_companies__company_id__products__product_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogProduct"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recipe_api_companies__company_id__products__product_id__recipe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recipe"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_proposals_api_companies__company_id__proposals_get: {
+        parameters: {
+            query: {
+                plan_id: string;
+                product_id?: string | null;
+                supplier_id?: string | null;
+                status?: ("pending" | "approved" | "rejected" | "modified") | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_proposal_api_companies__company_id__proposals__proposal_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalResource"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_decisions_api_companies__company_id__proposals__proposal_id__decisions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                proposal_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_decision_api_companies__company_id__proposals__proposal_id__decisions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_decision_api_companies__company_id__proposals__proposal_id__decisions__decision_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+                decision_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_purchase_orders_api_companies__company_id__purchase_orders_get: {
+        parameters: {
+            query?: {
+                proposal_id?: string | null;
+                supplier_id?: string | null;
+                product_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_purchase_order_api_companies__company_id__purchase_orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseOrderCreate"];
+            };
+        };
+        responses: {
+            /** @description the proposal already has an order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrder"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrder"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_purchase_order_api_companies__company_id__purchase_orders__purchase_order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purchase_order_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrder"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sites_api_companies__company_id__sites_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_site_api_companies__company_id__sites__site_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySite"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_inventory_api_companies__company_id__sites__site_id__inventory_get: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+                product_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                site_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_suppliers_api_companies__company_id__suppliers_get: {
+        parameters: {
+            query?: {
+                product_id?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierCollection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_supplier_api_companies__company_id__suppliers__supplier_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: string;
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySupplier"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_demand_api_demand_get: {
         parameters: {
             query?: never;
@@ -1109,6 +3523,15 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description database unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
