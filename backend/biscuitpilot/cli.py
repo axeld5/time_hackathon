@@ -20,6 +20,7 @@ COMMANDS = {
     "tune": ("biscuitpilot.tuner.run", "Run Vibe (Mistral Large 4) to tune a target"),
     "backtest": ("biscuitpilot.backtest", "Frozen backtest on the holdout (never seen while tuning)"),
     "forecast": ("biscuitpilot.forecast.runner", "Live forecast with the frozen configurations"),
+    "variables-report": ("biscuitpilot.report", "Write reports/variables.md: variables studied and retained"),
     # discovery
     "discover": ("biscuitpilot.discover.events", "H agent: discover external signals"),
     # prescription + approvals

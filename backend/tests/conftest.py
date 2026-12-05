@@ -14,6 +14,7 @@ os.environ["BP_DATABASE"] = "bp_test_forecast"
 os.environ["BP_STORAGE"] = "local"
 # never the dev dir a `bp serve` may hold
 os.environ.setdefault("BP_CHDB_PATH", tempfile.mkdtemp(prefix="bp-chdb-test-"))
+os.environ["BP_REPORTS_DIR"] = tempfile.mkdtemp(prefix="bp-reports-test-")   # never the committed reports/
 os.environ["MISTRAL_API_KEY"] = ""             # explain.py falls back to templates
 os.environ["LANGFUSE_TRACING_ENABLED"] = "false"
 os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
