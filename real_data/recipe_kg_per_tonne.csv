@@ -1,0 +1,24 @@
+component,ingredient,kg_per_tonne,hs6,published
+shell,wheat flour,325,110100,1
+shell,cane sugar,85,170199,1
+shell,palm oil,98,151190,0
+shell,palm kernel oil,25,151329,0
+shell,lactose,18,170211,0
+shell,wheat bran,14,230230,0
+shell,milk powder,11,040221,0
+shell,honey,8,040900,0
+shell,raising agents,4.5,283630,0
+shell,malted barley flour,3,110710,0
+shell,fat-reduced cocoa,2.5,180500,0
+shell,salt,2,250100,0
+shell,malt extract,2,,0
+shell,wheat starch,1.5,110811,0
+shell,soy lecithin,0.4,292320,0
+shell,vanillin,0.1,291241,0
+filling,sugar,200,170199,0
+filling,palm oil,81.8,151190,0
+filling,hazelnuts,52,080222,1
+filling,skimmed milk powder,34.8,040210,0
+filling,fat-reduced cocoa,29.6,180500,0
+filling,soy lecithin,1.75,292320,0
+filling,vanillin,0.05,291241,0

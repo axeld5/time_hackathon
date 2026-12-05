@@ -1,0 +1,297 @@
+"""
+ClickHouse client + schema. This schema is the contract between all modules.
+
+Conventions:
+- `week` columns are Date (the Monday of the week).
+- Timestamps are DateTime64(3, 'UTC'). clickhouse-connect returns naive UTC datetimes/dates by
+  default: when building pandas indices from DateTime columns, call `.tz_localize("UTC")`.
+- Mutable tables use ReplacingMergeTree(version); read them with FINAL.
+- `{TRUTH}` (ground truth of the simulation) is written only by biscuitpilot.simulate.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import tempfile
+import threading
+from functools import lru_cache
+from pathlib import Path
+
+import clickhouse_connect
+import pandas as pd
+
+from . import config
+
+DDL = """
+CREATE TABLE IF NOT EXISTS {DB}.sites (
+    site_id String, name String, city String, lat Float64, lon Float64,
+    region String DEFAULT '', country String DEFAULT 'France'
+) ENGINE = ReplacingMergeTree ORDER BY site_id;
+
+CREATE TABLE IF NOT EXISTS {DB}.channels (
+    channel_id String, name String
+) ENGINE = ReplacingMergeTree ORDER BY channel_id;
+
+CREATE TABLE IF NOT EXISTS {DB}.materials (
+    material_id String, name String, unit String, shelf_life_weeks UInt16, holding_cost_pct_week Float64
+) ENGINE = ReplacingMergeTree ORDER BY material_id;
+
+-- every item: finished goods, semi-finished goods and purchased materials (see biscuitpilot/master)
+CREATE TABLE IF NOT EXISTS {DB}.items (
+    item_code String, name String, unit String, item_type LowCardinality(String)
+) ENGINE = ReplacingMergeTree ORDER BY item_code;
+
+-- bill of materials as a tree (DAG): ratio = input quantity per 1 unit of output, losses included
+CREATE TABLE IF NOT EXISTS {DB}.bom (
+    output_code String, input_code String, ratio Float64, comment String DEFAULT ''
+) ENGINE = ReplacingMergeTree ORDER BY (output_code, input_code);
+
+CREATE TABLE IF NOT EXISTS {DB}.suppliers (
+    supplier_id String, name String, material_id String, city String, lat Float64, lon Float64,
+    nominal_lead_weeks UInt8, min_order Float64, country String DEFAULT 'France'
+) ENGINE = ReplacingMergeTree ORDER BY supplier_id;
+
+-- demand history (kg of finished biscuit)
+CREATE TABLE IF NOT EXISTS {DB}.weekly_sales (
+    week Date, site_id LowCardinality(String), channel_id LowCardinality(String),
+    product_id LowCardinality(String), units_kg Float64, list_price Float64, promo UInt8, revenue Float64
+) ENGINE = MergeTree ORDER BY (site_id, channel_id, product_id, week);
+
+-- weekly covariates in long format (calendar, real weather, noise variables)
+CREATE TABLE IF NOT EXISTS {DB}.weekly_features (
+    week Date, feature LowCardinality(String), value Float64
+) ENGINE = ReplacingMergeTree ORDER BY (feature, week);
+
+-- real monthly indices (FRED), month = first day of month
+CREATE TABLE IF NOT EXISTS {DB}.real_indices (
+    month Date, index_id LowCardinality(String), value Float64, source String
+) ENGINE = ReplacingMergeTree ORDER BY (index_id, month);
+
+-- supplier quotes, EUR per material unit
+CREATE TABLE IF NOT EXISTS {DB}.material_prices (
+    week Date, supplier_id LowCardinality(String), material_id LowCardinality(String), price Float64
+) ENGINE = MergeTree ORDER BY (supplier_id, week);
+
+-- supplier reliability aggregated weekly (targets 'delay' and 'volume')
+CREATE TABLE IF NOT EXISTS {DB}.supplier_weekly (
+    week Date, supplier_id LowCardinality(String), avg_delay_days Float64, fill_rate Float64,
+    available_qty Float64
+) ENGINE = MergeTree ORDER BY (supplier_id, week);
+
+-- individual historical purchase orders and what actually arrived
+CREATE TABLE IF NOT EXISTS {DB}.deliveries (
+    order_id String, supplier_id LowCardinality(String), material_id LowCardinality(String),
+    order_week Date, promised_week Date, received_week Nullable(Date),
+    qty_ordered Float64, qty_delivered Float64, unit_price Float64
+) ENGINE = MergeTree ORDER BY (supplier_id, order_week, order_id);
+
+CREATE TABLE IF NOT EXISTS {DB}.material_stock (
+    week Date, site_id LowCardinality(String), material_id LowCardinality(String), qty Float64
+) ENGINE = MergeTree ORDER BY (site_id, material_id, week);
+
+-- current snapshot of orders placed but not yet received (as of HISTORY_END)
+CREATE TABLE IF NOT EXISTS {DB}.open_orders (
+    order_id String, supplier_id String, material_id String, qty Float64, expected_week Date
+) ENGINE = ReplacingMergeTree ORDER BY order_id;
+
+-- signals discovered by the H computer-use agent (or entered by a human)
+CREATE TABLE IF NOT EXISTS {DB}.external_signals (
+    signal_id String, name LowCardinality(String), kind LowCardinality(String),
+    start_week Date, end_week Date, value Float64,
+    scope LowCardinality(String),           -- 'all' | material_id | supplier_id | channel_id
+    announced_on Date,                      -- leakage control: usable as known-future only after this
+    source_url String, discovered_by String, description String,
+    created_at DateTime64(3, 'UTC') DEFAULT now64(3)
+) ENGINE = ReplacingMergeTree(created_at) ORDER BY (name, signal_id);
+
+CREATE TABLE IF NOT EXISTS {DB}.forecast_experiments (
+    run_id String, ts DateTime64(3, 'UTC'), target LowCardinality(String), fold Date,
+    vars Array(String), wape Float64, bias Float64, coverage Float64,
+    note String, agent String, langfuse_trace_id String,
+    wql Float64 DEFAULT nan, mase Float64 DEFAULT nan
+) ENGINE = MergeTree ORDER BY (target, ts);
+
+CREATE TABLE IF NOT EXISTS {DB}.frozen_configs (
+    target String, vars Array(String), rationale String, run_id String,
+    langfuse_trace_id String, frozen_at DateTime64(3, 'UTC')
+) ENGINE = ReplacingMergeTree(frozen_at) ORDER BY target;
+
+-- kind: 'live' | 'backtest', series_id follows config.TARGETS
+CREATE TABLE IF NOT EXISTS {DB}.forecasts (
+    run_id String, kind LowCardinality(String), target LowCardinality(String),
+    series_id LowCardinality(String), decision_week Date, week Date,
+    p10 Float64, p50 Float64, p90 Float64, model String, config_vars Array(String),
+    method LowCardinality(String), created_at DateTime64(3, 'UTC')
+) ENGINE = MergeTree ORDER BY (kind, target, series_id, decision_week, week, run_id);
+
+-- method: 'seasonal_naive' | 'timestral_history_only' | 'timestral_vibe' | 'timestral_enriched'
+CREATE TABLE IF NOT EXISTS {DB}.backtests (
+    run_id String, target LowCardinality(String), method LowCardinality(String),
+    decision_week Date, wape Float64, bias Float64, coverage Float64, vars Array(String),
+    created_at DateTime64(3, 'UTC'), wql Float64 DEFAULT nan, mase Float64 DEFAULT nan
+) ENGINE = MergeTree ORDER BY (target, method, created_at);
+
+CREATE TABLE IF NOT EXISTS {DB}.procurement_proposals (
+    proposal_id String, run_id String, material_id LowCardinality(String),
+    supplier_id LowCardinality(String), order_week Date, delivery_week Date, qty Float64,
+    expected_unit_price Float64, expected_cost Float64,
+    reason_code LowCardinality(String),     -- 'replenish' | 'forward_buy' | 'supplier_switch' | 'safety_stock'
+    explanation String, langfuse_trace_id String, created_at DateTime64(3, 'UTC')
+) ENGINE = ReplacingMergeTree(created_at) ORDER BY proposal_id;
+
+-- human decisions, latest row per proposal wins
+CREATE TABLE IF NOT EXISTS {DB}.approvals (
+    proposal_id String, status LowCardinality(String),   -- 'approved' | 'rejected' | 'modified'
+    qty_override Nullable(Float64), decided_by String, comment String,
+    decided_at DateTime64(3, 'UTC')
+) ENGINE = ReplacingMergeTree(decided_at) ORDER BY proposal_id;
+
+-- outbox: the ONLY place a purchase order is written, by approvals.execute(), nothing is sent
+CREATE TABLE IF NOT EXISTS {DB}.purchase_orders (
+    po_id String, proposal_id String, supplier_id String, material_id String, qty Float64,
+    order_week Date, status LowCardinality(String), created_at DateTime64(3, 'UTC')
+) ENGINE = ReplacingMergeTree(created_at) ORDER BY po_id;
+"""
+
+TRUTH_DDL = """
+CREATE TABLE IF NOT EXISTS {TRUTH}.true_demand (
+    week Date, channel_id String, demand_kg Float64
+) ENGINE = MergeTree ORDER BY (channel_id, week);
+
+CREATE TABLE IF NOT EXISTS {TRUTH}.true_events (
+    name String, start_week Date, end_week Date, scope String, effect Float64, description String
+) ENGINE = MergeTree ORDER BY (name, start_week);
+"""
+
+
+STORAGE = os.environ.get("BP_STORAGE", "local")   # 'local' (chDB) | 'cloud' (ClickHouse Cloud)
+CHDB_PATH = Path(os.environ.get("BP_CHDB_PATH", config.DATA_DIR / "chdb"))
+
+
+# Serialises access to the embedded chDB session (not thread-safe) across threads of one process
+# (e.g. the FastAPI threadpool + background jobs). Re-entrant so a job can hold it around close().
+LOCK = threading.RLock()
+
+
+class LocalClient:
+    """Tiny subset of the clickhouse-connect client API on top of chDB (embedded ClickHouse).
+
+    Note: a chDB data directory is locked by one process at a time (see `close()`).
+    """
+
+    def __init__(self, path: Path):
+        from chdb import session
+
+        path.mkdir(parents=True, exist_ok=True)
+        self._s = session.Session(str(path))
+
+    def close(self) -> None:
+        with LOCK:
+            self._s.close()
+
+    def command(self, sql: str, parameters: dict | None = None):
+        with LOCK:
+            res = self._s.query(sql, "CSV", params=parameters or None)
+        text = str(res).strip()
+        if not text:
+            return None
+        try:
+            return int(text) if text.lstrip("-").isdigit() else float(text)
+        except ValueError:
+            return text.strip('"')
+
+    def query_df(self, sql: str, parameters: dict | None = None) -> pd.DataFrame:
+        with LOCK:
+            df = self._s.query(sql, "DataFrame", params=parameters or None)
+        return df if isinstance(df, pd.DataFrame) else pd.DataFrame()
+
+    def insert_df(self, table_name: str, df: pd.DataFrame) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".parquet", delete=False) as f:
+            tmp = f.name
+        try:
+            df.to_parquet(tmp, index=False)
+            cols = ", ".join(f"`{c}`" for c in df.columns)
+            with LOCK:
+                self._s.query(f"INSERT INTO {table_name} ({cols}) SELECT {cols} FROM file('{tmp}', Parquet)")
+        finally:
+            os.unlink(tmp)
+
+
+def client():
+    with LOCK:
+        return _client()
+
+
+def close() -> None:
+    """Release the chDB data directory (so a subprocess, e.g. `bp experiment`, can open it).
+
+    Hold `LOCK` around close() + the subprocess so no other thread reopens it meanwhile; the next
+    `client()` call reopens the session lazily.
+    """
+    with LOCK:
+        if _client.cache_info().currsize:
+            c = _client()
+            if hasattr(c, "close"):
+                c.close()
+        _client.cache_clear()
+
+
+@lru_cache(maxsize=1)
+def _client():
+    if STORAGE == "local":
+        return LocalClient(CHDB_PATH)
+    missing = [k for k in ("CLICKHOUSE_HOST", "CLICKHOUSE_PASSWORD") if not os.environ.get(k)]
+    if missing:
+        raise RuntimeError(f"Missing {', '.join(missing)} in .env")
+    return clickhouse_connect.get_client(
+        host=os.environ["CLICKHOUSE_HOST"],
+        port=int(os.environ.get("CLICKHOUSE_PORT", 8443)),
+        username=os.environ.get("CLICKHOUSE_USER", "default"),
+        password=os.environ["CLICKHOUSE_PASSWORD"],
+        secure=True,
+        connect_timeout=90,        # ClickHouse Cloud services idle out; waking takes ~30-60 s
+        send_receive_timeout=600,
+    )
+
+
+def _statements(ddl: str) -> list[str]:
+    """Split a DDL script into statements, dropping full-line `--` comments."""
+    out = []
+    for chunk in re.split(r";[ \t]*\n", ddl + "\n"):
+        lines = [ln for ln in chunk.splitlines() if not ln.strip().startswith("--")]
+        stmt = "\n".join(lines).strip()
+        if stmt:
+            out.append(stmt)
+    return out
+
+
+def init_schema(database: str | None = None) -> None:
+    db = database or config.DATABASE
+    c = client()
+    c.command(f"CREATE DATABASE IF NOT EXISTS {db}")
+    c.command(f"CREATE DATABASE IF NOT EXISTS {db}_truth")
+    for stmt in _statements(DDL.replace("{DB}", db)) + _statements(TRUTH_DDL.replace("{TRUTH}", f"{db}_truth")):
+        c.command(stmt)
+
+
+def table(name: str, database: str | None = None) -> str:
+    return f"{database or config.DATABASE}.{name}"
+
+
+def query_df(sql: str, parameters: dict | None = None) -> pd.DataFrame:
+    """SQL with `{db}` placeholder replaced by the active database; `{name:Type}` parameters.
+
+    Date/DateTime columns come back as naive datetime64 (UTC). Use `.dt.date` for weeks.
+    """
+    return client().query_df(sql.replace("{db}", config.DATABASE), parameters=parameters or {})
+
+
+def command(sql: str, parameters: dict | None = None):
+    return client().command(sql.replace("{db}", config.DATABASE), parameters=parameters or {})
+
+
+def insert_df(name: str, df: pd.DataFrame, database: str | None = None) -> None:
+    """Insert a DataFrame whose columns match the table (subset allowed, defaults for the rest)."""
+    if len(df):
+        client().insert_df(table(name, database), df)
