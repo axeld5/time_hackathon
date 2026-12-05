@@ -1,8 +1,7 @@
 """
-Material needs from the demand forecast, through the bill of materials.
-
-need(material, week) = demand_kg(week) x BOM[material] / PRODUCTION_YIELD   (ingredients)
-need(material, week) = demand_kg(week) x BOM[material]                      (packaging: no yield loss)
+Material needs from the demand forecast, by back-propagating it through the bill-of-materials tree
+(`biscuitpilot.bom.explode`: finished good -> semi-finished goods -> purchased materials, ratios
+including losses and yields). The BOM is data (tables `items` / `bom`), never hard-coded here.
 
 Aggregating channel quantiles into a total-demand quantile
 -----------------------------------------------------------
@@ -17,7 +16,7 @@ independent, so spreads add in quadrature. This is exact for independent Gaussia
 lies between "fully independent" and "fully correlated" (sum of P90s) for skewed ones; it slightly
 under-states the total spread when channels move together (e.g. a national promotion), which the
 safety stock in procurement.py partly absorbs. Needs are linear in demand, so the same quantiles
-carry through the BOM.
+carry through the BOM (explosion is linear in demand).
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .. import config
+from .. import bom, config
 
 
 def aggregate_demand(demand_forecast: pd.DataFrame) -> pd.DataFrame:
@@ -45,12 +44,6 @@ def aggregate_demand(demand_forecast: pd.DataFrame) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
-def bom_factor(material_id: str) -> float:
-    """Material units per kg of finished biscuit sold (yield loss applied to ingredients only)."""
-    per_kg = config.BOM[material_id]
-    return per_kg if material_id in config.PACKAGING else per_kg / config.PRODUCTION_YIELD
-
-
 def material_needs(demand_forecast: pd.DataFrame) -> pd.DataFrame:
     """Demand forecast per channel -> needs per week & material.
 
@@ -58,15 +51,13 @@ def material_needs(demand_forecast: pd.DataFrame) -> pd.DataFrame:
     Output: columns week, material_id, need_p50, need_p90 (material unit: kg or unit).
     """
     total = aggregate_demand(demand_forecast)
-    rows = []
-    for m in config.MATERIALS:
-        f = bom_factor(m.material_id)
-        rows.append(pd.DataFrame({
-            "week": total["week"].to_numpy(),
-            "material_id": m.material_id,
-            "need_p50": total["p50"].to_numpy() * f,
-            "need_p90": total["p90"].to_numpy() * f,
-        }))
-    if not rows or total.empty:
+    if total.empty:
         return pd.DataFrame(columns=["week", "material_id", "need_p50", "need_p90"])
+    edges = bom.load_edges()
+    root = config.PRODUCT_ID           # demand is forecast for the finished good
+    p50 = bom.explode({root: total["p50"].to_numpy()}, edges)
+    p90 = bom.explode({root: total["p90"].to_numpy()}, edges)
+    rows = [pd.DataFrame({"week": total["week"].to_numpy(), "material_id": m,
+                          "need_p50": p50[m], "need_p90": p90[m]})
+            for m in sorted(p50)]
     return pd.concat(rows, ignore_index=True)

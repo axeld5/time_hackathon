@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from biscuitpilot import config
+from biscuitpilot import bom, config
 from biscuitpilot.prescribe import procurement as P
 from biscuitpilot.prescribe.needs import aggregate_demand, material_needs
 
@@ -41,7 +41,11 @@ def plan(suppliers, need=100.0, stock=0.0, m=None, need90=None, window=26):
 def test_needs_bom_and_yield():
     fc = pd.DataFrame({"series_id": ["a"], "week": [W0], "p10": [900.0], "p50": [1000.0], "p90": [1100.0]})
     n = material_needs(fc).set_index("material_id")
-    assert n.loc["farine", "need_p50"] == pytest.approx(1000 * 0.35 / 0.95)
+    e = bom.edges_from_csv().set_index(["output_code", "input_code"])["ratio"]
+    # back-propagated along the tree: finished -> biscuit_nu -> pate_sablee -> farine
+    path = (e[("petit_choco_noisette", "biscuit_nu")] * e[("biscuit_nu", "pate_sablee")]
+            * e[("pate_sablee", "farine")])
+    assert n.loc["farine", "need_p50"] == pytest.approx(1000 * path)
     assert n.loc["sachets", "need_p50"] == pytest.approx(1000 / 0.150)        # packaging: no yield loss
     assert n.loc["cartons", "need_p90"] == pytest.approx(1100 / (0.150 * 24))
     assert set(n.index) == {m.material_id for m in config.MATERIALS}

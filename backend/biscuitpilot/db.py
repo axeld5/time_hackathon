@@ -37,9 +37,15 @@ CREATE TABLE IF NOT EXISTS {DB}.materials (
     material_id String, name String, unit String, shelf_life_weeks UInt16, holding_cost_pct_week Float64
 ) ENGINE = ReplacingMergeTree ORDER BY material_id;
 
+-- every item: finished goods, semi-finished goods and purchased materials (see biscuitpilot/master)
+CREATE TABLE IF NOT EXISTS {DB}.items (
+    item_code String, name String, unit String, item_type LowCardinality(String)
+) ENGINE = ReplacingMergeTree ORDER BY item_code;
+
+-- bill of materials as a tree (DAG): ratio = input quantity per 1 unit of output, losses included
 CREATE TABLE IF NOT EXISTS {DB}.bom (
-    product_id String, material_id String, qty_per_kg Float64
-) ENGINE = ReplacingMergeTree ORDER BY (product_id, material_id);
+    output_code String, input_code String, ratio Float64, comment String DEFAULT ''
+) ENGINE = ReplacingMergeTree ORDER BY (output_code, input_code);
 
 CREATE TABLE IF NOT EXISTS {DB}.suppliers (
     supplier_id String, name String, material_id String, city String, lat Float64, lon Float64,

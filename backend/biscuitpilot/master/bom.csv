@@ -1,0 +1,12 @@
+output_code,input_code,ratio,comment
+petit_choco_noisette,biscuit_nu,1.0,1 kg conditionné = 1 kg de biscuit cuit
+petit_choco_noisette,sachets,6.666667,sachets de 150 g
+petit_choco_noisette,cartons,0.277778,cartons de 24 sachets (3.6 kg)
+biscuit_nu,pate_sablee,0.842105,0.80 kg de pâte par kg cuit / rendement cuisson 95 %
+biscuit_nu,garniture_choco_noisette,0.210526,0.20 kg de garniture par kg cuit / rendement 95 %
+pate_sablee,farine,0.44,
+pate_sablee,beurre,0.25,
+pate_sablee,sucre,0.17,
+pate_sablee,oeufs,0.05,reste : eau et sel (non achetés)
+garniture_choco_noisette,chocolat,0.60,
+garniture_choco_noisette,noisettes,0.40,

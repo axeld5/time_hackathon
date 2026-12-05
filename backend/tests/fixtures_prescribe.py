@@ -27,7 +27,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from biscuitpilot import config, db  # noqa: E402
+from biscuitpilot import bom, config, db  # noqa: E402
 
 RNG_SEED = 7
 CHANNEL_BASE = {"gms_ouest": 2250.0, "epiceries_fines": 900.0, "boutiques": 850.0, "ecommerce": 500.0, "export": 500.0}
@@ -105,8 +105,8 @@ def build() -> None:
     db.insert_df("sites", pd.DataFrame([s.__dict__ for s in config.SITES]))
     db.insert_df("channels", pd.DataFrame({"channel_id": list(config.CHANNELS), "name": list(config.CHANNELS.values())}))
     db.insert_df("materials", pd.DataFrame([m.__dict__ for m in config.MATERIALS]))
-    db.insert_df("bom", pd.DataFrame({"product_id": config.PRODUCT_ID, "material_id": list(config.BOM),
-                                      "qty_per_kg": list(config.BOM.values())}))
+    for name, frame in bom.frames_for_db().items():
+        db.insert_df(name, frame)
     db.insert_df("suppliers", pd.DataFrame([s.__dict__ for s in config.SUPPLIERS]))
 
     hist = config.history_weeks()

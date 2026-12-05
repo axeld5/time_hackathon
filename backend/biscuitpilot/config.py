@@ -1,5 +1,5 @@
 """
-Single source of truth for BiscuitPilot: dates, site, channels, materials, BOM, suppliers,
+Single source of truth for BiscuitPilot: dates, site, channels, materials, suppliers,
 forecast targets and the base variable registry.
 
 Everything is weekly; a week is identified by its Monday (datetime.date).
@@ -116,14 +116,7 @@ MATERIALS = [
 ]
 MATERIALS_BY_ID = {m.material_id: m for m in MATERIALS}
 
-# per kg of finished biscuit
-BOM = {
-    "farine": 0.35, "beurre": 0.20, "sucre": 0.18, "chocolat": 0.15,
-    "noisettes": 0.08, "oeufs": 0.04,
-    "sachets": 1 / 0.150, "cartons": 1 / (0.150 * 24),
-}
-PRODUCTION_YIELD = 0.95          # ingredients: need = demand * BOM / yield (packaging not affected)
-PACKAGING = {"sachets", "cartons"}
+# The bill of materials is data, not code: see biscuitpilot/master/bom.csv and biscuitpilot/bom.py.
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,7 @@ from datetime import timedelta  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from biscuitpilot import config, db  # noqa: E402
+from biscuitpilot import bom, config, db  # noqa: E402
 from biscuitpilot.simulate import _truth, generate, realdata  # noqa: E402
 
 TEST_DB = "bp_test_data"
@@ -100,7 +100,7 @@ def test_supplier_tables_cover_all_suppliers(loaded):
 
 def test_dimensions_loaded(loaded):
     for t, n in (("sites", len(config.SITES)), ("channels", len(config.CHANNELS)),
-                 ("materials", len(config.MATERIALS)), ("bom", len(config.BOM)),
+                 ("materials", len(config.MATERIALS)), ("bom", len(bom.edges_from_csv())),
                  ("suppliers", len(config.SUPPLIERS))):
         assert q(f"SELECT count() n FROM {{db}}.{t}").n[0] == n
 

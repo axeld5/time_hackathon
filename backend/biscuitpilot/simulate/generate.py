@@ -10,16 +10,17 @@ from __future__ import annotations
 
 import argparse
 import math
+from functools import lru_cache
 from dataclasses import asdict
 from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
 
-from .. import config, db
+from .. import bom, config, db
 from . import _truth, realdata
 
-SIM_TABLES = ["sites", "channels", "materials", "bom", "suppliers", "weekly_sales", "weekly_features",
+SIM_TABLES = ["sites", "channels", "materials", "items", "bom", "suppliers", "weekly_sales", "weekly_features",
               "real_indices", "material_prices", "supplier_weekly", "deliveries", "material_stock",
               "open_orders"]
 TRUTH_TABLES = ["true_demand", "true_events"]
@@ -29,9 +30,14 @@ SAFETY_WEEKS = 1.5          # naive policy: order-up-to = avg4 × (lead + review
 REVIEW_WEEKS = 1
 
 
+@lru_cache(maxsize=1)
+def _unit_requirements() -> dict[str, float]:
+    return bom.unit_requirements(config.PRODUCT_ID, bom.edges_from_csv())
+
+
 def _npk(material_id: str) -> float:
-    """Material need per kg of finished biscuit."""
-    return config.BOM[material_id] / (1.0 if material_id in config.PACKAGING else config.PRODUCTION_YIELD)
+    """Material need per kg of finished biscuit (flattened BOM tree, from master data)."""
+    return _unit_requirements().get(material_id, 0.0)
 
 
 def _suppliers_of(material_id: str) -> list[config.Supplier]:
@@ -54,8 +60,7 @@ def dimension_frames() -> dict[str, pd.DataFrame]:
         "sites": pd.DataFrame([asdict(s) for s in config.SITES]),
         "channels": pd.DataFrame([{"channel_id": k, "name": v} for k, v in config.CHANNELS.items()]),
         "materials": pd.DataFrame([asdict(m) for m in config.MATERIALS]),
-        "bom": pd.DataFrame([{"product_id": config.PRODUCT_ID, "material_id": k, "qty_per_kg": float(v)}
-                             for k, v in config.BOM.items()]),
+        **bom.frames_for_db(),
         "suppliers": pd.DataFrame([{**asdict(s), "min_order": float(s.min_order)} for s in config.SUPPLIERS]),
     }
 

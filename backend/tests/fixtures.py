@@ -30,9 +30,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("BP_DATABASE", "bp_test_forecast")
 
-from biscuitpilot import config, db  # noqa: E402
+from biscuitpilot import bom, config, db  # noqa: E402
 
-TABLES = ["sites", "channels", "materials", "bom", "suppliers", "weekly_sales", "weekly_features",
+TABLES = ["sites", "channels", "materials", "items", "bom", "suppliers", "weekly_sales", "weekly_features",
           "real_indices", "material_prices", "supplier_weekly", "external_signals",
           "forecast_experiments", "frozen_configs", "forecasts", "backtests"]
 
@@ -208,8 +208,7 @@ def build(seed: int = config.SEED) -> dict[str, pd.DataFrame]:
         "sites": pd.DataFrame([vars(s) for s in config.SITES]),
         "channels": pd.DataFrame([{"channel_id": k, "name": v} for k, v in config.CHANNELS.items()]),
         "materials": pd.DataFrame([vars(m) for m in config.MATERIALS]).astype({"shelf_life_weeks": "uint16"}),
-        "bom": pd.DataFrame([{"product_id": config.PRODUCT_ID, "material_id": k, "qty_per_kg": v}
-                             for k, v in config.BOM.items()]),
+        **bom.frames_for_db(),
         "suppliers": pd.DataFrame([vars(s) for s in config.SUPPLIERS]).astype({"nominal_lead_weeks": "uint8"}),
     }
     return {**dims, "weekly_sales": weekly_sales, "weekly_features": weekly_features,
