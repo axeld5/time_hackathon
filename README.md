@@ -230,6 +230,8 @@ data from `frontend/lib/intel/` and are marked as demo.
 
 ## Backend architecture
 
+Shorter diagrams (what the app does, front end and back end, the agent loop): [`docs/diagrams.md`](docs/diagrams.md).
+
 ```mermaid
 flowchart LR
     subgraph SRC["Data sources"]
