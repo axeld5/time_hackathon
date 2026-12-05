@@ -10,6 +10,7 @@
 | `CLICKHOUSE_PORT` | `443` | HTTPS port; 8443 also works, unless the network blocks it |
 | `BP_CORS_ORIGINS` | `http://localhost:3000` | comma-separated UI origins allowed by the API (`*.vercel.app` always allowed) |
 | `MISTRAL_API_KEY`, `HAI_API_KEY` | | Mistral (Vibe, Large 4), H agent |
+| `MISTRAL_PRICE_INPUT_PER_MTOK`, `MISTRAL_PRICE_CACHED_INPUT_PER_MTOK`, `MISTRAL_PRICE_OUTPUT_PER_MTOK` | `0.7`, `0.07`, `2.1` | Mistral Large 4 list prices in USD per million tokens, used for the cost recorded on Langfuse generations |
 | `LANGFUSE_*` | | tracing |
 
 ## Dev: local chDB

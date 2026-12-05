@@ -62,6 +62,28 @@ def _text_of(content) -> str:
     return "".join(p.get("text", "") for p in content or [] if isinstance(p, dict))
 
 
+def generation_cost(
+    input_tokens: int | None,
+    output_tokens: int | None,
+    cached_input_tokens: int | None = None,
+    *,
+    input_price: float | None = config.MISTRAL_PRICE_INPUT_PER_MTOK,
+    cached_input_price: float | None = config.MISTRAL_PRICE_CACHED_INPUT_PER_MTOK,
+    output_price: float | None = config.MISTRAL_PRICE_OUTPUT_PER_MTOK,
+) -> dict[str, float] | None:
+    """Cost of a generation in USD, as Langfuse `cost_details`; None when a token count or a price is missing.
+
+    Prices are per million tokens. `input_tokens` counts every prompt token, like Mistral's `prompt_tokens`:
+    the cached ones among them are billed at the cached price, the others at the input price.
+    """
+    if None in (input_tokens, output_tokens, input_price, cached_input_price, output_price):
+        return None
+    cached = cached_input_tokens or 0
+    cost_in = ((input_tokens - cached) * input_price + cached * cached_input_price) / 1e6
+    cost_out = output_tokens * output_price / 1e6
+    return {"input": cost_in, "output": cost_out, "total": cost_in + cost_out}
+
+
 def vibe_run(
     prompt: str,
     *,
@@ -161,7 +183,12 @@ def vibe_run(
                         "output": usage.get("output_tokens", 0),
                         "cached_input": usage.get("cached_input_tokens", 0),
                     },
-                    metadata={"note": "token usage is the total for the whole Vibe run"},
+                    # Vibe's input_tokens include the cached ones. A Vibe version that reports no cached
+                    # tokens makes this cost an upper bound.
+                    cost_details=generation_cost(
+                        usage.get("input_tokens"), usage.get("output_tokens"), usage.get("cached_input_tokens")
+                    ),
+                    metadata={"note": "token usage and cost are the totals for the whole Vibe run"},
                 )
                 answer_gen.end()
             root.update(
