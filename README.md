@@ -34,7 +34,7 @@ it, and what is still missing. The figures come from the files in `reports/`, ge
 
 | Criterion | Points | Check first | Still missing |
 |---|---:|---|---|
-| Forecast and prescription quality | 25 | The holdout backtest in [`reports/backtests.csv`](reports/backtests.csv), charted below | The naive forecast wins on demand; the configurations frozen last are not scored on the holdout |
+| Forecast and prescription quality | 25 | The holdout backtest in [`reports/backtests.csv`](reports/backtests.csv), charted below | The naive forecast wins on demand; the agent's variables help price only slightly |
 | Multi-agent design | 25 | The tuning agent's calls to the web agent in [`reports/variables.md`](reports/variables.md); the approval gate in [`approvals.py`](backend/biscuitpilot/prescribe/approvals.py) | An agent that plans the run |
 | Observability and evaluation | 20 | [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from Langfuse alone | A cost per run; more than one Langfuse score |
 | Using ClickHouse at scale | 15 | 25 tables, 746 candidate series, the Cloud push in [`docs/operations.md`](docs/operations.md) | Error metrics computed in SQL |
@@ -44,7 +44,10 @@ it, and what is still missing. The figures come from the files in `reports/`, ge
 
 The last six months of data, March to August 2026, were kept out of tuning. The tuning agent cannot score
 on that window ([`forecast/folds.py`](backend/biscuitpilot/forecast/folds.py) refuses it), and `bp backtest`
-runs once per window unless someone passes `--force`. The run counter in `reports/variables.md` reads 1.
+runs once per window unless someone passes `--force`. The window was backtested twice: first with the
+configurations frozen at 12:44–12:51, then, with `--force`, after the tuning agent re-selected its variables
+on the screened catalogue. The run counter in `reports/variables.md` reads 2 and both runs are kept in
+`reports/backtests.csv`; the figures below are from the second run.
 On that window Timestral-209M was compared with a seasonal naive forecast, the value of the same month one
 year earlier.
 
@@ -52,23 +55,23 @@ year earlier.
 
 | WAPE on the holdout, lower is better | Seasonal naive | Timestral, history only | Timestral with the agent's variables |
 |---|---:|---:|---:|
-| Company demand (synthetic) | 2.8 % | 5.4 % | 6.5 % |
-| Import price per origin country (Eurostat) | 32.4 % | 21.8 % | 21.8 % |
+| Company demand (synthetic) | 2.8 % | 5.4 % | 6.3 % |
+| Import price per origin country (Eurostat) | 32.4 % | 21.8 % | 21.6 % |
 | Import volume per origin country (Eurostat) | 40.9 % | 27.1 % | 27.1 % |
 
-Source: `reports/backtests.csv`, run `bt-20261205T125156-fe72f2`. On the two real series Timestral cuts
+Source: `reports/backtests.csv`, run `bt-20261205T141909-fa700b`. On the two real series Timestral cuts
 the naive error by a third. Its P10–P90 band should contain 80 % of the actual values; with history only it
 contained 83 % for demand, 79 % for price and 76 % for volume.
 
 What the same backtest says against us:
 
 - On demand, the naive forecast wins: 2.8 % against 5.4 %.
-- The variables chosen by the tuning agent did not help on the holdout. Demand got worse with them, 6.5 %
-  against 5.4 %. For price and volume the agent had kept none when the backtest ran, so the two Timestral
-  columns are equal.
-- The configurations frozen last (two variables for demand, five for price, none for volume) came after
-  that backtest and are not scored on the holdout. On the validation folds they score 5.8 % against 6.5 %
-  for history only on demand, and 20.6 % against 21.0 % on price.
+- On demand the tuning agent's variables (French working days, German biscuit production index) make the
+  forecast worse: 6.3 % against 5.4 % with history only.
+- On price its five variables help slightly, 21.6 % against 21.8 %, in line with the gain it measured on the
+  validation folds (20.6 % against 21.0 %). On volume it kept none, so the two Timestral columns are equal.
+- The first run on this window, with the configurations frozen earlier (`working_days_fr` alone for demand,
+  nothing for price and volume), gave 6.5 % on demand and 21.8 % on price (run `bt-20261205T125156-fe72f2`).
 
 Purchase proposals are computed by code, not by a language model
 ([`prescribe/procurement.py`](backend/biscuitpilot/prescribe/procurement.py)). The planner applies a lead
@@ -247,7 +250,8 @@ A planning run, end to end:
 3. `bp tune`: Mistral Vibe explores the catalogue (`search-vars`), can ask the H agent for recent events
    or extra datasets (`discover`, `fetch-series`), tests hypotheses with `bp experiment` (Timestral on the
    validation folds), then freezes a configuration with its rationale.
-4. `bp backtest` scores the frozen configurations once on the final holdout; `bp forecast` produces the
+4. `bp backtest` scores the frozen configurations on the final holdout (a re-run of the window needs `--force`
+   and is counted); `bp forecast` produces the
    live 6-month forecast.
 5. `bp propose` turns the demand forecast into material needs (BOM back-propagation), purchase proposals
    and Mistral explanations; a human approves, modifies or rejects each one before `execute` writes it
@@ -258,11 +262,11 @@ A planning run, end to end:
 ## Evaluation
 Timestral reads history from 2015-01 (`config.HISTORY_START`). Mistral Vibe selects the covariates of each
 target on three validation folds (`bp tune`, criterion `wape` for demand and price, `mase` for volume);
-the final holdout 2026-03..2026-08 is never scored while tuning and is backtested once (`bp backtest`,
-run counter per window). `reports/variables.md` lists every variable studied, retained or dropped.
+the final holdout 2026-03..2026-08 is never scored while tuning; every backtest run on it is counted
+(`bp backtest`, run counter per window; a re-run needs `--force`). `reports/variables.md` lists every variable studied, retained or dropped.
 
 Variables are selected by the tuner on validation folds only (2024-09, 2025-03, 2025-09). The tuner never
-scores on the 2026-03 window (enforced in code). The final backtest uses frozen configurations and is run once.
+scores on the 2026-03 window (enforced in code). The final backtest uses frozen configurations; each run of it is counted (two runs so far, see above).
 
 ## Backend
 ```bash
