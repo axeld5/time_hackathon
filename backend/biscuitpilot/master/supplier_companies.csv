@@ -1,0 +1,77 @@
+supplier_id,company
+wheat_flour__DE,Breitenau Mühlenwerke GmbH
+wheat_flour__BE,Meunerie Val-de-Dyle SA
+wheat_flour__IT,Molitura Bassa Padana S.r.l.
+wheat_flour__ES,Harinas Ribera del Cinca S.L.
+cane_sugar__DE,Nordhafen Zuckerhandel GmbH
+cane_sugar__NL,Suikerkade Trading B.V.
+cane_sugar__BE,Sucrerie Mehaigne SA
+cane_sugar__ES,Azúcares Vega Baja S.L.
+palm_oil__NL,Oliehaven Refining B.V.
+palm_oil__ES,Aceites Bahía Sur S.L.
+palm_oil__IT,Oleificio Porto Corsini S.r.l.
+palm_oil__DE,Jadebusen Ölwerke GmbH
+palm_kernel_oil__NL,Kernolie Partners B.V.
+palm_kernel_oil__BE,Scheldt Oleo NV
+palm_kernel_oil__ES,Aceites Bahía Sur S.L.
+palm_kernel_oil__DE,Jadebusen Ölwerke GmbH
+lactose__DE,Allgäuer Molkenwerk GmbH
+lactose__DK,Jyske Mælkeprodukter A/S
+lactose__GB,Pennine Dairy Ingredients Ltd
+lactose__IT,Derivati del Latte Oltrepò S.r.l.
+wheat_bran__DE,Breitenau Mühlenwerke GmbH
+wheat_bran__BE,Meunerie Val-de-Dyle SA
+wheat_bran__NL,Maalderij De Lage Vaart B.V.
+wheat_bran__ES,Harinas Ribera del Cinca S.L.
+milk_powder__DE,Allgäuer Molkenwerk GmbH
+milk_powder__BE,Laiterie des Hautes Fagnes SA
+milk_powder__NL,Zuivelpoeder Friese Meren B.V.
+milk_powder__ES,Lácteos Sierra de Ancares S.L.
+honey__ES,Mieles Sierra Alta S.L.
+honey__UA,Poltava Bee Products LLC
+honey__BE,Honingpakkerij Kempenland NV
+honey__DE,Honigkontor Wümmetal GmbH
+honey__BG,Dobrudzha Apiaries OOD
+raising_agents__ES,Química Levante S.A.
+raising_agents__DE,Backtriebmittel Rhein GmbH
+raising_agents__TR,Sakarya Bikarbonat Kimya A.Ş.
+raising_agents__BE,Kempense Bakgrondstoffen NV
+malted_barley_flour__BE,Malterie Haute-Meuse SA
+malted_barley_flour__DE,Bamberger Malzmühle GmbH
+malted_barley_flour__GB,Fenland Malt & Milling Ltd
+fat_reduced_cocoa__NL,Zaanstad Cacao B.V.
+fat_reduced_cocoa__DE,Elbe Kakaowerke GmbH
+fat_reduced_cocoa__BE,Cacaoterie Flandria NV
+fat_reduced_cocoa__IT,Lavorazione Cacao Ligure S.r.l.
+fat_reduced_cocoa__ES,Cacao Ribera Alta S.L.
+salt__ES,Salinas del Cabo S.A.
+salt__DE,Solewerk Südharz GmbH
+salt__NL,Twentekanaal Zout B.V.
+salt__TN,Sels du Cap Bon SARL
+salt__BE,Zoutraffinaderij Waasland NV
+wheat_starch__BE,Amidonnerie de l'Escaut SA
+wheat_starch__NL,Zetmeel Noord B.V.
+wheat_starch__IT,Amideria del Ticino S.r.l.
+wheat_starch__DE,Weizenstärke Hellweg GmbH
+soy_lecithin__NL,Lecithine Europoort B.V.
+soy_lecithin__IT,Emulsioni Padane S.r.l.
+soy_lecithin__DE,Jadebusen Ölwerke GmbH
+soy_lecithin__BE,Scheldt Oleo NV
+vanillin__US,Great Lakes Aroma Corp.
+vanillin__DE,Weser Aromastoffe GmbH
+vanillin__CN,Taihu Aroma Chemicals Co. Ltd
+vanillin__IN,Narmada Fine Aromatics Pvt. Ltd.
+vanillin__ES,Química Levante S.A.
+vanillin__NL,Aromachemie Maasmond B.V.
+sugar__DE,Börde Rübenzucker GmbH
+sugar__BE,Sucrerie Mehaigne SA
+sugar__NL,Suikerkade Trading B.V.
+sugar__ES,Azúcares Vega Baja S.L.
+hazelnuts__TR,Karadeniz Fındık İhracat A.Ş.
+hazelnuts__IT,Nocciolificio Tre Colline S.r.l.
+hazelnuts__GE,Kolkheti Nuts LLC
+hazelnuts__NL,Notenhandel Merwehaven B.V.
+skimmed_milk_powder__DE,Allgäuer Molkenwerk GmbH
+skimmed_milk_powder__GB,Pennine Dairy Ingredients Ltd
+skimmed_milk_powder__NL,Zuivelpoeder Friese Meren B.V.
+skimmed_milk_powder__BE,Laiterie des Hautes Fagnes SA

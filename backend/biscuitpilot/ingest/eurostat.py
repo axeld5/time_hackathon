@@ -23,8 +23,9 @@ the master data into the active database.
 - Master data (site, channel, materials, items, BOM) and the SUPPLIERS derived from the flows: per
   material, the top config.MAX_SUPPLIERS_PER_MATERIAL origin countries by tonnes over the tuning window
   (REFERENCE_WINDOW_START .. HOLDOUT_DECISION, never the holdout). Supplier lead time (from the distance to the
-  site) and minimum order are SYNTHETIC. A material without an HS6 code gets one synthetic domestic
-  supplier.
+  site) and minimum order are SYNTHETIC. So is the company name shown for a supplier
+  (master/supplier_companies.csv): it labels the country's flow and changes no number. A material
+  without an HS6 code gets one synthetic domestic supplier.
 
 Raw API answers are cached in backend/data/raw/ (gitignored); `--offline` uses that cache only. No data
 snapshot is committed: without network and without cache the load stops (DataUnavailable). To get the
@@ -513,10 +514,12 @@ def select_suppliers(flows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
             c = countries[iso]
             lead = synthetic_lead_days(c["lat"], c["lon"])
             sid = refdata.supplier_id(m.material_id, iso)
+            label = refdata.supplier_companies().get(sid)  # fictional company: a name only
+            name = f"{label} — {c['name']} (fictional company)" if label else f"{m.name} — {c['name']} (import flow)"
             sup_rows.append(
                 {
                     "supplier_id": sid,
-                    "name": f"{m.name} — {c['name']} (import flow)",
+                    "name": name,
                     "material_id": m.material_id,
                     "country": iso,
                     "city": c["name"],
