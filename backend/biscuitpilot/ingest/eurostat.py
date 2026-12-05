@@ -27,9 +27,9 @@ the master data into the active database.
   (master/supplier_companies.csv): it labels the country's flow and changes no number. A material
   without an HS6 code gets one synthetic domestic supplier.
 
-Raw API answers are cached in backend/data/raw/ (gitignored). Without network the cache is used;
-without cache (or with --offline) the CSV snapshots in datasets/eurostat/ are read (quantities only: prices
-then fall back to the materials' synthetic reference price).
+Raw API answers are cached in backend/data/raw/ (gitignored); `--offline` uses that cache only. No data
+snapshot is committed: without network and without cache the load stops (DataUnavailable). To get the
+real data without the public APIs, copy it from ClickHouse Cloud instead: `bp db pull` (make pull-cloud).
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ import hashlib
 import io
 import json
 import math
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -69,13 +70,21 @@ OWNED_TABLES = [
 ]
 NOTES: list[str] = []
 LABELS: dict[str, str] = {}  # 'geo:<ISO2>' / 'nace:<code>' / 'hs6:<code>' -> label read from the APIs
+OFFLINE_HINT = "run once with network access, or copy the data from ClickHouse Cloud with `make pull-cloud`"
+
+
+class DataUnavailable(RuntimeError):
+    """A required public dataset is neither reachable nor in the raw cache."""
 
 
 # --------------------------------------------------------------------------- fetch helpers
-def _get(url: str, params: list[tuple[str, str]] | None, path: Path, refresh: bool) -> str:
-    """GET with an on-disk cache: cached text unless `refresh`; on failure the cache is used if any."""
+def _get(url: str, params: list[tuple[str, str]] | None, path: Path, refresh: bool, offline: bool = False) -> str:
+    """GET with an on-disk cache: cached text unless `refresh`; on failure the cache is used if any.
+    `offline`: the cache only (DataUnavailable if the file is missing)."""
     if path.exists() and not refresh:
         return path.read_text()
+    if offline:
+        raise DataUnavailable(f"{path.name} is not in the cache ({path.parent}): {OFFLINE_HINT}")
     try:
         r = httpx.get(
             url, params=params, timeout=180, follow_redirects=True, headers={"User-Agent": "biscuitpilot-loader/0.2"}
@@ -140,42 +149,32 @@ def _since() -> str:
 def production_indices(refresh: bool = False, offline: bool = False) -> pd.DataFrame:
     """Long frame: period, index_id ('FR/C1072'), value, source."""
     wanted = config.PRODUCTION_SERIES
-    if not offline:
-        geos = sorted({s.split("/")[0] for s in wanted})
-        naces = sorted({s.split("/")[1] for s in wanted})
-        params = (
-            [("geo", g) for g in geos]
-            + [("nace_r2", n) for n in naces]
-            + [("unit", "I21"), ("s_adj", "NSA"), ("sinceTimePeriod", _since()), ("format", "JSON"), ("lang", "EN")]
-        )
-        try:
-            key = hashlib.sha1(repr(params).encode()).hexdigest()[:8]
-            text = _get(EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_{_since()}_{key}.json", refresh)
-            df = jsonstat_frame(json.loads(text))
-            df["index_id"] = df["geo"] + "/" + df["nace_r2"]
-            df = df[df["index_id"].isin(wanted)]
-            out = pd.DataFrame(
-                {
-                    "period": df["time"].map(_month),
-                    "index_id": df["index_id"],
-                    "value": df["value"],
-                    "source": "eurostat:sts_inpr_m",
-                }
-            )
-            return out.sort_values(["index_id", "period"]).reset_index(drop=True)
-        except Exception as e:  # noqa: BLE001
-            NOTES.append(f"Eurostat production API unavailable ({type(e).__name__}: {e}); CSV snapshot used")
-    csv = pd.read_csv(config.DATASETS_DIR / "observations_production.csv")
-    csv = csv[csv["series_id"].isin(wanted)]
+    geos = sorted({s.split("/")[0] for s in wanted})
+    naces = sorted({s.split("/")[1] for s in wanted})
+    params = (
+        [("geo", g) for g in geos]
+        + [("nace_r2", n) for n in naces]
+        + [("unit", "I21"), ("s_adj", "NSA"), ("sinceTimePeriod", _since()), ("format", "JSON"), ("lang", "EN")]
+    )
+    key = hashlib.sha1(repr(params).encode()).hexdigest()[:8]
+    try:
+        text = _get(EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_{_since()}_{key}.json", refresh, offline)
+    except DataUnavailable:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise DataUnavailable(f"Eurostat production API unavailable ({type(e).__name__}: {e}): {OFFLINE_HINT}") from e
+    df = jsonstat_frame(json.loads(text))
+    df["index_id"] = df["geo"] + "/" + df["nace_r2"]
+    df = df[df["index_id"].isin(wanted)]
     out = pd.DataFrame(
         {
-            "period": pd.to_datetime(csv["ts"]).dt.date,
-            "index_id": csv["series_id"],
-            "value": csv["value"].astype(float),
-            "source": "eurostat:sts_inpr_m (datasets/eurostat CSV)",
+            "period": df["time"].map(_month),
+            "index_id": df["index_id"],
+            "value": df["value"],
+            "source": "eurostat:sts_inpr_m",
         }
     )
-    return out[out["period"] >= config.DATA_START].reset_index(drop=True)
+    return out.sort_values(["index_id", "period"]).reset_index(drop=True)
 
 
 def sector_indices(countries: list[str], refresh: bool = False, offline: bool = False) -> pd.DataFrame:
@@ -186,9 +185,7 @@ def sector_indices(countries: list[str], refresh: bool = False, offline: bool = 
     cols = ["period", "index_id", "value", "source"]
     naces = sorted({c for m in refdata.materials() for c in refdata.nace_chain(m.nace)})
     isos = sorted({"FR", *countries})
-    if offline or not naces:
-        if naces:
-            NOTES.append("sector indices per origin country need the Eurostat API (not in the CSV snapshot)")
+    if not naces:
         return pd.DataFrame(columns=cols)
     to_iso = {v: k for k, v in config.EUROSTAT_GEO.items()}
     geos = [config.EUROSTAT_GEO.get(i, i) for i in isos]
@@ -199,7 +196,9 @@ def sector_indices(countries: list[str], refresh: bool = False, offline: bool = 
     )
     try:
         key = hashlib.sha1(repr(params).encode()).hexdigest()[:8]
-        text = _get(EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_sectors_{_since()}_{key}.json", refresh)
+        text = _get(
+            EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_sectors_{_since()}_{key}.json", refresh, offline
+        )
         df = jsonstat_frame(json.loads(text))
     except Exception as e:  # noqa: BLE001
         NOTES.append(f"Eurostat sector indices unavailable ({type(e).__name__}: {e}); matched covariates absent")
@@ -221,60 +220,44 @@ def sector_indices(countries: list[str], refresh: bool = False, offline: bool = 
 def catalogue_production(refresh: bool = False, offline: bool = False) -> pd.DataFrame:
     """Production indices of EVERY Eurostat country (+ config.EUROSTAT_AGGREGATES) for config.CATALOGUE_NACE,
     the materials' NACE codes and their parents, and the codes of PRODUCTION_SERIES -> '<ISO2>/<nace>'.
-    Offline: every series of the real_data CSV snapshot."""
-    cols = ["period", "index_id", "value", "source"]
+    Offline: the raw API cache only."""
     naces = sorted(
         set(config.CATALOGUE_NACE)
         | {s.split("/")[1] for s in config.PRODUCTION_SERIES}
         | {c for m in refdata.materials() for c in refdata.nace_chain(m.nace)}
     )
-    if not offline:
-        params = [("nace_r2", n) for n in naces] + [
-            ("unit", "I21"),
-            ("s_adj", "NSA"),
-            ("sinceTimePeriod", _since()),
-            ("format", "JSON"),
-            ("lang", "EN"),
-        ]
-        try:
-            key = hashlib.sha1(repr(params).encode()).hexdigest()[:8]
-            d = json.loads(
-                _get(EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_all_{_since()}_{key}.json", refresh)
-            )
-            for geo, lab in jsonstat_labels(d, "geo").items():
-                if _iso(geo):
-                    LABELS.setdefault(f"geo:{_iso(geo)}", lab)
-            for code, lab in jsonstat_labels(d, "nace_r2").items():
-                LABELS.setdefault(f"nace:{code}", lab)
-            df = jsonstat_frame(d)
-            iso = df["geo"].map(_iso)
-            df = df[iso.notna()]
-            out = pd.DataFrame(
-                {
-                    "period": df["time"].map(_month),
-                    "index_id": iso[iso.notna()] + "/" + df["nace_r2"],
-                    "value": df["value"],
-                    "source": "eurostat:sts_inpr_m",
-                }
-            )
-            return out.sort_values(["index_id", "period"]).reset_index(drop=True)
-        except Exception as e:  # noqa: BLE001
-            NOTES.append(f"Eurostat catalogue API unavailable ({type(e).__name__}: {e}); CSV snapshot used")
-    path = config.DATASETS_DIR / "observations_production.csv"
-    if not path.exists():
-        return pd.DataFrame(columns=cols)
-    csv = pd.read_csv(path)
-    geo = csv["series_id"].str.split("/").str[0].map(_iso)
-    csv = csv[geo.notna()]
+    params = [("nace_r2", n) for n in naces] + [
+        ("unit", "I21"),
+        ("s_adj", "NSA"),
+        ("sinceTimePeriod", _since()),
+        ("format", "JSON"),
+        ("lang", "EN"),
+    ]
+    key = hashlib.sha1(repr(params).encode()).hexdigest()[:8]
+    try:
+        text = _get(EUROSTAT, params, RAW_DIR / "eurostat" / f"sts_inpr_m_all_{_since()}_{key}.json", refresh, offline)
+    except DataUnavailable:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise DataUnavailable(f"Eurostat catalogue API unavailable ({type(e).__name__}: {e}): {OFFLINE_HINT}") from e
+    d = json.loads(text)
+    for geo, lab in jsonstat_labels(d, "geo").items():
+        if _iso(geo):
+            LABELS.setdefault(f"geo:{_iso(geo)}", lab)
+    for code, lab in jsonstat_labels(d, "nace_r2").items():
+        LABELS.setdefault(f"nace:{code}", lab)
+    df = jsonstat_frame(d)
+    iso = df["geo"].map(_iso)
+    df = df[iso.notna()]
     out = pd.DataFrame(
         {
-            "period": pd.to_datetime(csv["ts"]).dt.date,
-            "index_id": geo[geo.notna()] + "/" + csv["series_id"].str.split("/").str[1],
-            "value": csv["value"].astype(float),
-            "source": "eurostat:sts_inpr_m (real_data CSV)",
+            "period": df["time"].map(_month),
+            "index_id": iso[iso.notna()] + "/" + df["nace_r2"],
+            "value": df["value"],
+            "source": "eurostat:sts_inpr_m",
         }
     )
-    return out[out["period"] >= config.DATA_START].reset_index(drop=True)
+    return out.sort_values(["index_id", "period"]).reset_index(drop=True)
 
 
 def partner_series(flows: pd.DataFrame, cutoff: date | None) -> pd.DataFrame:
@@ -361,46 +344,45 @@ def hs6_totals(flows: pd.DataFrame) -> pd.DataFrame:
 
 # --------------------------------------------------------------------------- trade flows
 def trade_flows(hs6_codes: list[str], refresh: bool = False, offline: bool = False) -> pd.DataFrame:
-    """Long frame: period, hs6, partner (ISO2), qty_t, value_eur (NaN if unknown)."""
+    """Long frame: period, hs6, partner (ISO2), qty_t, value_eur."""
     frames = []
     for hs6 in hs6_codes:
-        df = None
-        if not offline:
-            params = [
-                ("reporter", "FR"),
-                ("product", hs6),
-                ("flow", "1"),
-                ("indicators", "QUANTITY_IN_100KG"),
-                ("indicators", "VALUE_IN_EUROS"),
-                ("freq", "M"),
-                ("sinceTimePeriod", _since()),
-                ("format", "JSON"),
-            ]
-            try:
-                text = _get(COMEXT, params, RAW_DIR / "eurostat" / f"comext_FR_{hs6}_{_since()}.json", refresh)
-                d = json.loads(text)
-                for code, lab in jsonstat_labels(d, "partner").items():
-                    LABELS.setdefault(f"geo:{code}", lab)
-                for code, lab in jsonstat_labels(d, "product").items():
-                    LABELS.setdefault(f"hs6:{code}", lab)
-                raw = jsonstat_frame(d)
-                wide = raw.pivot_table(
-                    index=["time", "partner"], columns="indicators", values="value", aggfunc="sum"
-                ).reset_index()
-                df = pd.DataFrame(
-                    {
-                        "period": wide["time"].map(_month),
-                        "hs6": hs6,
-                        "partner": wide["partner"],
-                        "qty_t": wide.get("QUANTITY_IN_100KG", np.nan) / 10.0,
-                        "value_eur": wide.get("VALUE_IN_EUROS", np.nan),
-                    }
-                )
-            except Exception as e:  # noqa: BLE001
-                NOTES.append(f"Comext API unavailable for {hs6} ({type(e).__name__}); CSV snapshot used")
-        if df is None:
-            df = _trade_from_csv(hs6)
-        frames.append(df)
+        params = [
+            ("reporter", "FR"),
+            ("product", hs6),
+            ("flow", "1"),
+            ("indicators", "QUANTITY_IN_100KG"),
+            ("indicators", "VALUE_IN_EUROS"),
+            ("freq", "M"),
+            ("sinceTimePeriod", _since()),
+            ("format", "JSON"),
+        ]
+        try:
+            text = _get(COMEXT, params, RAW_DIR / "eurostat" / f"comext_FR_{hs6}_{_since()}.json", refresh, offline)
+        except DataUnavailable:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise DataUnavailable(f"Comext API unavailable for {hs6} ({type(e).__name__}): {OFFLINE_HINT}") from e
+        d = json.loads(text)
+        for code, lab in jsonstat_labels(d, "partner").items():
+            LABELS.setdefault(f"geo:{code}", lab)
+        for code, lab in jsonstat_labels(d, "product").items():
+            LABELS.setdefault(f"hs6:{code}", lab)
+        raw = jsonstat_frame(d)
+        wide = raw.pivot_table(
+            index=["time", "partner"], columns="indicators", values="value", aggfunc="sum"
+        ).reset_index()
+        frames.append(
+            pd.DataFrame(
+                {
+                    "period": wide["time"].map(_month),
+                    "hs6": hs6,
+                    "partner": wide["partner"],
+                    "qty_t": wide.get("QUANTITY_IN_100KG", np.nan) / 10.0,
+                    "value_eur": wide.get("VALUE_IN_EUROS", np.nan),
+                }
+            )
+        )
     out = (
         pd.concat(frames, ignore_index=True)
         if frames
@@ -408,22 +390,6 @@ def trade_flows(hs6_codes: list[str], refresh: bool = False, offline: bool = Fal
     )
     out = out[out["partner"].str.fullmatch(r"[A-Z]{2}") & (out["partner"] != "FR")]
     return out.reset_index(drop=True)
-
-
-def _trade_from_csv(hs6: str) -> pd.DataFrame:
-    csv = pd.read_csv(config.DATASETS_DIR / "observations_imports.csv")
-    parts = csv["series_id"].str.split("/", expand=True)
-    csv = csv[parts[1] == hs6]
-    parts = parts[parts[1] == hs6]
-    return pd.DataFrame(
-        {
-            "period": pd.to_datetime(csv["ts"]).dt.date,
-            "hs6": hs6,
-            "partner": parts[2],
-            "qty_t": csv["value"].astype(float),
-            "value_eur": np.nan,
-        }
-    )
 
 
 def comext_cutoff(flows: pd.DataFrame) -> date | None:
@@ -737,13 +703,17 @@ def main(argv: list[str] | None = None) -> int:
         prog="bp load-eurostat", description="Load the real public data (Eurostat, FRED) and the master data"
     )
     p.add_argument("--refresh", action="store_true", help="re-download instead of using the cache")
-    p.add_argument("--offline", action="store_true", help="read the CSV snapshots in datasets/eurostat/ only")
+    p.add_argument("--offline", action="store_true", help="use the raw API cache in backend/data/raw/ only")
     p.add_argument("--reset", action="store_true", help="drop and recreate the database (agent outputs too)")
     p.add_argument("--database", default=None, help="database name (default: BP_DATABASE)")
     a = p.parse_args(argv)
     if a.database:
         config.DATABASE = a.database
-    tables = build(a.refresh, a.offline)
+    try:
+        tables = build(a.refresh, a.offline)
+    except DataUnavailable as e:
+        print(f"bp load-eurostat: {e}", file=sys.stderr)
+        return 2
     write(tables, config.DATABASE, reset=a.reset)
     print(summary(tables, config.DATABASE))
     return 0

@@ -23,6 +23,18 @@ make serve       # API on :8000
 A chDB directory can be held by only one process at a time. A running `bp serve` blocks other `bp`
 commands on the same directory. Use another `BP_CHDB_PATH`, or stop the API.
 
+## Data is not versioned
+
+ClickHouse is the source of truth, and the repo holds code, master seed data (`backend/biscuitpilot/master/`)
+and generated contracts only:
+- `make load` downloads the public data (Eurostat, FRED; raw answers cached in `backend/data/raw/`).
+  `--offline` uses that cache only, and stops with a hint if it is empty: no data is ever invented.
+- `make pull-cloud` (`bp db pull`) copies the prod database from ClickHouse Cloud into your local chDB,
+  using the push rules in reverse: prod decisions (`approvals`, `purchase_orders`) stay in prod.
+- `make data-snapshot` restores the exploration CSVs that used to be versioned in `real_data/`, byte
+  for byte, from git history (`DATA_REF` in the Makefile), into `analysis/eurostat_exploration/`. Git
+  ignores them there, along with `real_data/` and `datasets/`.
+
 ## Prod: ClickHouse Cloud
 
 Prod reads ClickHouse Cloud. Data is computed locally, then published:
@@ -31,6 +43,7 @@ Prod reads ClickHouse Cloud. Data is computed locally, then published:
 make push-cloud-dry                        # what would be written, per table
 make push-cloud                            # bp db push: local biscuitpilot -> cloud biscuitpilot
 make db-status ARGS=--cloud                # schema version + row counts, local and cloud
+make pull-cloud                            # the other way: cloud -> local (dev setup)
 bp db push --database biscuitpilot_staging # rehearse on a scratch database first
 ```
 
