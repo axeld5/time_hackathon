@@ -54,5 +54,6 @@ def render_profile(ctx: dict | None = None) -> str:
 def trace_metadata(ctx: dict | None = None) -> dict[str, str]:
     """Flat string metadata for Langfuse (company name lives here, not in the prompt)."""
     ctx = ctx or business_context()
-    return {f"ctx_{k}": (", ".join(v) if isinstance(v, list) else str(v)) for k, v in ctx.items()
-            if k != "sourcing_countries"}
+    out = {f"ctx_{k}": (", ".join(v) if isinstance(v, list) else str(v)) for k, v in ctx.items()
+           if k != "sourcing_countries"}
+    return {k: v if len(v) <= 190 else v[:187] + "..." for k, v in out.items()}   # Langfuse caps values at 200

@@ -149,7 +149,7 @@ def _client():
         from mistralai.client import Mistral
     except ImportError:  # older SDK layout
         from mistralai import Mistral
-    return Mistral(api_key=os.environ["MISTRAL_API_KEY"], timeout_ms=90_000)
+    return Mistral(api_key=os.environ["MISTRAL_API_KEY"], timeout_ms=300_000)   # the model may think at length
 
 
 def _call_mistral(messages: list[dict]):
@@ -179,7 +179,9 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
                     raise RuntimeError("MISTRAL_API_KEY missing")
                 resp = _call_mistral(messages)
                 content = resp.choices[0].message.content
-                content = content if isinstance(content, str) else "".join(getattr(c, "text", "") for c in content)
+                # Mistral Large 4 may return [ThinkChunk, TextChunk]: keep the text chunks only
+                content = content if isinstance(content, str) else "".join(
+                    c.text for c in content if getattr(c, "type", "text") == "text" and isinstance(getattr(c, "text", None), str))
                 parsed = json.loads(content)
                 got = {e["proposal_id"]: str(e["explanation"]).strip()
                        for e in parsed.get("explanations", []) if e.get("proposal_id") and e.get("explanation")}
