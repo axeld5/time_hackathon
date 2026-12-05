@@ -1,0 +1,7 @@
+target,config,frozen_at,metric,vars,experiments,h_calls,wape,wql,mase,tuner_trace
+demand,previous,2026-12-05 12:45,wape,working_days_fr,15,0,0.0587,0.0396,0.829,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/7fd2549e1d743e2dda7b453677971ed1
+demand,current,2026-12-05 13:21,wape,"working_days_fr,de_biscuit_index",25,0,0.0579,0.0391,0.818,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/5a126ea1d9c909e7f4dbb300d6c4c064
+price,previous,2026-12-05 12:48,wape,,35,0,0.2104,0.1414,0.975,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/f3593e87f482e6057997d491246da696
+price,current,2026-12-05 13:22,wape,"cocoa_price,hs6_total_imports,uv_151110_all@palm_oil,uv_180500_all@fat_reduced_cocoa,uv_040210_all@milk_powder",19,0,0.2063,0.1395,0.942,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6a668a99a8805f8f89921598102ac902
+volume,previous,2026-12-05 12:51,mase,,30,0,0.2773,0.1801,1.061,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/8a19c227311995251c397f247fb8618e
+volume,current,2026-12-05 13:25,mase,,13,2,0.2773,0.1801,1.061,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6c83db3ef2af32429043e0ba88f750e7

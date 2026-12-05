@@ -14,6 +14,10 @@ Leakage rules (the backtest is only honest if these hold):
 - calendar features in `period_features` are 'known' over the context and the horizon;
 - `external_signals` rows are usable only if `announced_on <= d`; they become known-future covariates
   (start_period..end_period = value, else 0) scoped by `scope`;
+- catalogue covariates (biscuitpilot/catalogue.py: any public series loaded by `bp load-eurostat`, named
+  prod_<iso2>_<nace>, imp_<hs6>_<iso2>, uv_<hs6>_<iso2>, fred_<id>, ext_<slug>) are 'past' covariates read with
+  the same SQL cutoff as the base indices (d - config.index_lag(index_id)); with a scope suffix
+  `@<material_id>` only the series of that material get the values, the others a masked (all-NaN) row;
 - per-series ('matched') past covariates give each supplier series the index of ITS material sector /
   origin country / HS6 code (config.Variable.index_id template, e.g. '{country}/{nace}') or its own flow's
   unit value; same SQL cutoffs as above (Eurostat lag 1, Comext lag 2). A series without any published
@@ -35,7 +39,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from .. import config, db, refdata
+from .. import catalogue, config, db, refdata
 from .folds import as_date
 
 TARGET_SQL = {
@@ -187,6 +191,39 @@ def available_variables(target: str, decision) -> list[dict]:
             )
             taken.add(var)
     return out
+
+
+def catalogue_variable(name: str, target: str, decision=None) -> dict | None:
+    """Registry entry of a catalogue covariate `name` (`<base>` or `<base>@<scope>`) for `target`, or None
+    when it is not in the catalogue, excluded for the target, wrongly scoped, or (given a decision) has no
+    value published at that decision."""
+    _check_target(target)
+    base, scope = catalogue.split_scope(name)
+    entry = catalogue.lookup(base)
+    if entry is None or catalogue.excluded(target, entry["index_id"]):
+        return None
+    if scope != "all" and (config.TARGETS[target] == "channel_id" or not _scope_relevant(scope, target)):
+        return None
+    if decision is not None:
+        cut = config.add_periods(as_date(decision), -config.index_lag(entry["index_id"]))
+        if entry["first_period"] >= cut:
+            return None
+    desc = entry["description"] + ("" if scope == "all" else f" [only for the {scope} series]")
+    return {
+        "name": name,
+        "kind": "past",
+        "source": "catalogue",
+        "description": desc,
+        "index_id": entry["index_id"],
+        "scope": scope,
+    }
+
+
+def is_available(target: str, name: str, decision) -> bool:
+    """`name` is usable for `target` at `decision`: base variable / announced signal, or catalogue series."""
+    if name in {v["name"] for v in available_variables(target, decision)}:
+        return True
+    return catalogue_variable(name, target, decision) is not None
 
 
 # --------------------------------------------------------------------------- covariate values
@@ -365,6 +402,9 @@ def build_inputs(
         actuals = a if np.isfinite(a).any() else None
 
     registry = {v["name"]: v for v in available_variables(target, d)}
+    for v in variables:
+        if v not in registry and (cv := catalogue_variable(v, target, d)) is not None:
+            registry[v] = cv
     unknown = [v for v in variables if v not in registry]
     if unknown:
         raise ValueError(f"variables not available for {target} at {d}: {unknown}; available: {sorted(registry)}")
@@ -377,6 +417,12 @@ def build_inputs(
         per_series = base is not None and base.per_series
         if meta["source"] == "external_signals":
             x = _signal_matrix(name, target, ids, full, d)
+        elif meta["source"] == "catalogue":
+            x = np.tile(_index_values(meta["index_id"], hist, d), (B, 1))
+            if meta["scope"] != "all":  # only the series of that material / supplier
+                per_series = True
+                sups = refdata.suppliers_by_id()
+                x[[not _scope_applies(meta["scope"], target, s, sups) for s in ids]] = np.nan
         elif per_series:
             if meta["kind"] != "past":
                 raise ValueError(f"per-series variable {name} must be 'past'")

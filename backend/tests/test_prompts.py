@@ -6,6 +6,7 @@ import re
 
 from biscuitpilot import context
 from biscuitpilot.discover.events import TASK_TEMPLATE, build_task
+from biscuitpilot.discover.fetch import TASK_TEMPLATE as FETCH_TEMPLATE
 from biscuitpilot.prescribe.explain import SYSTEM_PROMPT
 from biscuitpilot.tuner.run import PROMPT as TUNER_PROMPT
 from biscuitpilot.tuner.run import build_prompt
@@ -18,7 +19,12 @@ FRENCH = re.compile(r"[éèàùç]|\b(les|des|une|pour|avec)\b", re.I)
 
 
 def test_templates_are_generic_and_english():
-    for name, text in {"discover": TASK_TEMPLATE, "tuner": TUNER_PROMPT, "explain": SYSTEM_PROMPT}.items():
+    for name, text in {
+        "discover": TASK_TEMPLATE,
+        "tuner": TUNER_PROMPT,
+        "explain": SYSTEM_PROMPT,
+        "fetch-series": FETCH_TEMPLATE,
+    }.items():
         assert not COMPANY_HINTS.search(text), f"{name} prompt hard-codes the company/location"
         assert not EXPECTED_EVENT_HINTS.search(text), f"{name} prompt hints at an expected event"
         assert not FRENCH.search(text), f"{name} prompt is not in English"
@@ -29,6 +35,9 @@ def test_rendered_prompts_never_contain_company_name():
     name = context.business_context()["company_name"]
     assert name not in build_task("harvests")
     assert name not in build_prompt("demand", 15, 0.003)
+    for target in ("price", "volume"):
+        assert name not in build_prompt(target, 40)
+        assert not EXPECTED_EVENT_HINTS.search(build_prompt(target, 40))
     assert name not in context.render_profile()
     assert name == context.trace_metadata()["ctx_company_name"]  # ...it is metadata instead
 

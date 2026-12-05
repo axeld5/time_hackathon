@@ -1,10 +1,11 @@
 """
-`bp tune --target T [--metric wape|wql|mase] [--max-turns 25] [--min-gain G]`: Mistral Vibe (Mistral
+`bp tune --target T [--metric wape|wql|mase] [--max-turns 45] [--min-gain G]`: Mistral Vibe (Mistral
 Large 4) acts as the forecast tuner. `--metric` is the tuning criterion (default config.tuning_metric:
 `mase` for volume, `wape` otherwise) and `--min-gain` the margin on that metric to keep a variable
 (default config.MIN_GAIN[metric]). The run is recorded in `tuning_runs` and the variables report
-(reports/variables.md) is regenerated at the end. It works in backend/agent_workspace/ with only the `./bp vars|experiment|history|freeze`
-tools (validation folds only), and must end with `./bp freeze`.
+(reports/variables.md) is regenerated at the end. It works in backend/agent_workspace/ with only the `./bp vars|search-vars|experiment|history|freeze`
+tools (validation folds only) and the web-agent tools `./bp fetch-series|discover` (H agent, traced in the
+same Langfuse session), and must end with `./bp freeze`.
 
 The whole Vibe run is one Langfuse trace (tracing.vibe_run); each `bp experiment` it launches is its own
 trace in the same Langfuse session (BP_SESSION_ID). After the run, Vibe's tool calls are audited for any
@@ -74,13 +75,14 @@ AUDIT_PATTERNS = {
 }
 
 WRAPPER = """#!/bin/sh
-# BiscuitPilot tuner tools for Mistral Vibe. Only the tuning commands are exposed here:
-# vars | experiment | history | freeze. They evaluate on validation folds only.
+# BiscuitPilot tuner tools for Mistral Vibe. Only these commands are exposed here:
+# vars | search-vars | experiment | history | freeze (validation folds only) and
+# fetch-series | discover (web agent: public data series / dated events, traced).
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BACKEND="$(cd "$HERE/.." && pwd)"
 case "$1" in
-  vars|experiment|history|freeze) ;;
-  *) echo '{"error":"only `./bp vars|experiment|history|freeze` are available in this workspace"}'; exit 2 ;;
+  vars|search-vars|experiment|history|freeze|fetch-series|discover) ;;
+  *) echo '{"error":"only `./bp vars|search-vars|experiment|history|freeze|fetch-series|discover` are available in this workspace"}'; exit 2 ;;
 esac
 export HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_PROGRESS_BARS=1 TOKENIZERS_PARALLELISM=false
 [ -n "$BP_DATABASE" ] && export BP_DATABASE
@@ -99,38 +101,61 @@ METRIC_HELP = {
 
 PROMPT = """You are the forecast tuner of BiscuitPilot, a raw-material procurement assistant for a manufacturer.
 Timestral, a time-series foundation model, forecasts the target `{target}`
-{horizon} {period}s ahead. Your job: decide WHICH covariates Timestral should use for `{target}`, by experiment,
-then freeze that choice.
+{horizon} {period}s ahead. Your job: find WHICH covariates help Timestral forecast `{target}` by exploring a
+large pool of public series and testing economic hypotheses, then freeze that choice.
 
-Read README.md in this directory first. Your only tools are the `./bp` commands it describes
-(vars, experiment, history, freeze). Each prints one JSON line. Experiments are scored on 3 validation
-folds only.
+Read README.md in this directory first. Your only tools are the `./bp` commands it describes. Each prints
+one JSON line. Experiments are scored on 3 validation folds only.
 
 Tuning criterion: `{metric}` = {metric_help}. Lower is better. Each experiment prints `score`
 (= `mean_{metric}`) and `delta_vs_baseline` on this criterion, plus mean_wape, mean_wql and mean_mase for
 context. Decide on `{metric}` only; mention the other metrics in your rationale when they disagree.
-Some variables are per series: each series gets the values that match it (its own material, origin or
-flow), as described by `./bp vars`.
+
+The candidate pool (you are an explorer, not a selector in a short list):
+- `./bp vars --target {target}`: base variables (calendar, a few indices, per-series matched series) and
+  dated event signals.
+- `./bp search-vars --target {target}`: a catalogue of public series (production indices of many countries
+  and industries, imports by product and origin country in tonnes and unit value, commodity prices,
+  exchange rates). Results are pre-ranked by a screening score computed on data BEFORE the validation
+  folds; `--query "words"` searches the whole catalogue.{scope_help} The screening score is a hint, not proof:
+  with hundreds of candidates some high scores are chance.
+- `./bp fetch-series --target {target} --query "<what series and why>"`: a web agent looks for a public
+  dataset, downloads it and adds it to the catalogue as `ext_...`. Use it only for an economic hypothesis
+  the catalogue cannot test, then test the new series like any other candidate.
+- `./bp discover --query "<what kind of events>"`: a web agent looks for dated external events; they
+  become event signals in `./bp vars` (usable only after their announcement date).
 
 Protocol:
-1. `./bp vars --target {target}` to see the candidate variables, then `./bp history --target {target}`.
-2. Run the history-only baseline: `./bp experiment --target {target} --vars "" --note "baseline"`.
-3. Add variables one at a time (or a small group that shares one hypothesis, e.g. calendar effects).
-   Every `--note` must state the hypothesis you are testing in one sentence
-   (e.g. "working days should explain the monthly dips").
+1. `./bp history --target {target}`, then run the history-only baseline FIRST:
+   `./bp experiment --target {target} --vars "" --note "baseline"`.
+2. Browse the pool: `./bp vars`, `./bp search-vars` (overall{material_step}), and `--query` searches for
+   your own ideas.
+3. Every `--note` states the economic hypothesis being tested in one sentence (why this series should lead
+   the target, through which mechanism). Test promising candidates alone or in small groups (2-4) that
+   share one hypothesis; then test the best ones alone.
 4. Keep a variable only if it lowers the mean validation `{metric}` by at least {min_gain} versus the best
-   set without it (a meaningful margin, not noise). Look at per_fold too: a gain on one fold that is lost
-   on the others is noise.
-5. Once you have a good set, try dropping each kept variable that looks doubtful; drop it if `{metric}`
-   does not get meaningfully worse. Prefer the smaller set when two sets are within {min_gain}.
-6. Finish with `./bp freeze --target {target} --vars <final,set> --why "<rationale>"`. The rationale must
-   list the variables KEPT (with their `{metric}` gain) AND the variables DROPPED or not kept (with why),
-   and the final `{metric}` vs the baseline. Freezing the empty set ("") is allowed if nothing helps.
+   set without it AND the gain holds on every fold (look at `per_fold`): a gain on one fold that is lost on
+   another is noise. A high screening score never justifies keeping a variable; only validation does.
+5. Combine the kept variables, then try dropping each one; drop it if `{metric}` does not get meaningfully
+   worse. Prefer the smaller set when two sets are within {min_gain}.
+6. Finish with `./bp freeze --target {target} --vars <final,set> --why "<rationale>"`. The rationale lists
+   the variables KEPT (with their `{metric}` gain and per-fold behaviour) AND every variable tested but
+   DROPPED (with why), and the final `{metric}` vs the baseline. Freezing the empty set ("") is allowed if
+   nothing helps.
 
 Budget: at most {max_turns} turns in total. To save turns, chain 2-4 experiments in one shell command
-separated by `;`. Freeze no later than turn {freeze_by}: a run that does not freeze is a failure.
+separated by `;`. Spend roughly the first half exploring, the rest confirming and pruning. Freeze no later
+than turn {freeze_by}: a run that does not freeze is a failure.
 Rules: use only `./bp` in this directory; do not read files elsewhere, do not query databases, do not try
 to evaluate on the test period. End with a short summary of the frozen set and the `{metric}` gain."""
+
+
+SCOPE_HELP = (
+    " For this target each series is one import flow (a material from one origin country): "
+    "`--material <material_id>` ranks candidates for the flows of that material, and a name with "
+    "the suffix `@<material_id>` (as printed) applies the series to that material's flows only "
+    "(the other series get no value)."
+)
 
 
 def ensure_workspace() -> None:
@@ -147,15 +172,18 @@ def ensure_workspace() -> None:
 def build_prompt(target: str, max_turns: int, min_gain: float | None = None, metric: str | None = None) -> str:
     metric = metric or config.tuning_metric(target)
     min_gain = config.MIN_GAIN[metric] if min_gain is None else min_gain
+    per_flow = config.TARGETS[target] == "supplier_id"
     return PROMPT.format(
         target=target,
         max_turns=max_turns,
         min_gain=min_gain,
-        freeze_by=max(3, max_turns - 2),
+        freeze_by=max(3, max_turns - 3),
         horizon=config.HORIZON,
         period=config.PERIOD_NAME,
         metric=metric,
         metric_help=METRIC_HELP[metric],
+        scope_help=SCOPE_HELP if per_flow else "",
+        material_step=" and per material with `--material` for the materials that matter most" if per_flow else "",
     )
 
 
@@ -176,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         argv = argv[1:]
     p = argparse.ArgumentParser(prog="bp tune", description="Vibe + Mistral Large 4 tunes a target's covariates")
     p.add_argument("--target", required=True, choices=list(config.TARGETS))
-    p.add_argument("--max-turns", type=int, default=25)
+    p.add_argument("--max-turns", type=int, default=45)
     p.add_argument(
         "--metric",
         choices=list(config.TUNING_METRICS),
@@ -265,6 +293,10 @@ def main(argv: list[str] | None = None) -> int:
     n_exp = len(
         [r for r in cli.runs(args.target) if r["agent"] == "vibe" and r["ts"] >= started.isoformat(sep=" ")[:19]]
     )
+    h_calls = db.query_df(
+        "SELECT tool, count() AS n FROM {db}.agent_calls WHERE session_id = {s:String} GROUP BY tool", {"s": session_id}
+    )
+    h_calls = {r.tool: int(r.n) for r in h_calls.itertuples()} if len(h_calls) else {}
     db.insert_df(
         "tuning_runs",
         pd.DataFrame(
@@ -281,6 +313,7 @@ def main(argv: list[str] | None = None) -> int:
                     "experiments": n_exp,
                     "returncode": int(res["returncode"]),
                     "started_at": started,
+                    "h_calls": int(sum(h_calls.values())),
                     "history_start": config.HISTORY_START,
                     "rationale": frozen["rationale"] if fresh else "",
                     "finished_at": datetime.now(timezone.utc).replace(tzinfo=None),
@@ -296,6 +329,7 @@ def main(argv: list[str] | None = None) -> int:
         "min_gain": args.min_gain,
         "langfuse_url": res["trace_url"],
         "experiments_run": n_exp,
+        "h_calls": h_calls,
         "frozen": frozen if fresh else None,
         "audit_warnings": len(warnings),
         "vibe_outcome": (res.get("export") or {}).get("outcome"),

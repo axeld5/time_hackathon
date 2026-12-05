@@ -121,3 +121,53 @@ def test_previous_context_is_kept_as_previous_run(loaded_db, tmp_path, monkeypat
     df = pd.read_csv(tmp_path / "variables.csv")
     prev = df[(df["context"] == "previous") & (df["name"] == "cocoa_price")]
     assert len(prev) == 1 and abs(prev["best_delta_wape"].iloc[0] + 0.1) < 1e-9
+
+
+def test_report_lists_screened_catalogue_and_previous_configs(loaded_db, tmp_path, capsys, monkeypatch):
+    from datetime import datetime
+
+    from biscuitpilot import db, screening
+
+    monkeypatch.delenv("BP_METRIC", raising=False)
+    screening.run("volume", top_k=4)
+    top = screening.latest("volume")
+    cand = top[(top["scope"] == "hazelnuts") & (top["rank"] == 1)]["name"].iloc[0] + "@hazelnuts"
+    assert cli.main(["experiment", "--target", "volume", "--vars", cand, "--note", "catalogue candidate"]) == 0
+    capsys.readouterr()
+    now = datetime(2030, 1, 1)
+    for i, vars_ in enumerate(([], [cand])):
+        db.insert_df(
+            "tuning_runs",
+            pd.DataFrame(
+                [
+                    {
+                        "session_id": f"tune-report-{i}",
+                        "target": "volume",
+                        "trace_id": "",
+                        "metric": "mase",
+                        "min_gain": 0.01,
+                        "agent_model": "m",
+                        "tuning_model": "t",
+                        "frozen_vars": vars_,
+                        "experiments": 3,
+                        "returncode": 0,
+                        "started_at": now.replace(hour=i),
+                        "finished_at": now.replace(hour=i, minute=5),
+                        "history_start": config.HISTORY_START,
+                        "rationale": f"config {i}",
+                        "h_calls": i,
+                    }
+                ]
+            ),
+        )
+    md = report.write(tmp_path, ["volume"]).read_text()
+    assert "Candidate catalogue and pre-screening" in md and "data before 2024-09 only" in md
+    assert "Frozen configs of this context" in md and "Current vs previous config" in md
+    scr = pd.read_csv(tmp_path / "screening.csv")
+    assert set(scr["scope"]) >= {"all", "hazelnuts"} and (scr.groupby("scope")["rank"].max() <= 4).all()
+    assert scr.set_index("name").loc[cand, "status"] in ("dropped", "retained")
+    cfg = pd.read_csv(tmp_path / "frozen_configs.csv")
+    assert list(cfg["config"]) == ["previous", "current"]
+    var = pd.read_csv(tmp_path / "variables.csv")
+    row = var[(var["target"] == "volume") & (var["name"] == cand)]
+    assert len(row) == 1 and row["source"].iloc[0] == "catalogue" and bool(row["per_series"].iloc[0])

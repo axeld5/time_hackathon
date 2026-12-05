@@ -17,6 +17,7 @@ dependencies = [
     "httpx>=0.27",
     "chdb>=4.5.1",
     "pyarrow>=26.0.1",
+    "openpyxl>=3.1.5",
     "torch>=2.15",   # pulled by timestral; declared so Linux can use the CPU index (tool.uv.sources)
 ]
 
