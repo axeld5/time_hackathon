@@ -14,7 +14,8 @@ final report (the integrator merges the branches).
 - Publication lag (`config.PUBLICATION_LAG`): at a decision on period d the latest value of a source is
   d − 1 − lag (company 0, Eurostat production 1, FRED 1, Comext imports 2). Targets published late are
   forecast from their last published month; the nowcast steps are dropped (see `forecast/features.py`).
-- REAL (public): Eurostat production indices (`real_indices`, `FR/C1072` = French rusks & biscuits),
+- REAL (public): Eurostat production indices (`real_indices`, `FR/C1072` = French rusks & biscuits; per-flow
+  sector indices `<ISO2>/<nace>` for France and every supplier country; HS6 import totals `COMEXT/<hs6>`),
   French imports by HS6 × origin country in tonnes and euros (`supply_flows`, Comext), FRED commodity
   prices, calendar. SYNTHETIC: company sales (anchored on `FR/C1072`), stock, open orders, supplier lead
   times and minimum orders.
@@ -32,7 +33,8 @@ final report (the integrator merges the branches).
 ## Master / reference data
 - `backend/biscuitpilot/master/`: `items.csv` (finished + semi-finished items), `bom.csv` (the recipe as a
   tree: ratio = input per unit of output, mass fraction), `materials.csv` (purchased materials: id, English
-  name, unit, HS6 code, shelf life, holding cost, default min order, synthetic reference price),
+  name, unit, HS6 code, shelf life, holding cost, default min order, synthetic reference price, `nace` =
+  NACE Rev. 2 sector producing it, e.g. `C1051` dairies, `C1061` grain milling; see master/README.md),
   `countries.csv` (ISO2 → name, centroid). Read through `biscuitpilot/refdata.py`.
 - Item ids: `choc_hazelnut_biscuit` (finished, tonnes), `shell`, `filling`. Material ids (kg):
   `wheat_flour, cane_sugar, palm_oil, palm_kernel_oil, lactose, wheat_bran, milk_powder, honey,
@@ -48,7 +50,21 @@ final report (the integrator merges the branches).
 `periods_between`), dates above, `HORIZON`, `SEASON_LENGTH = 12`, `PUBLICATION_LAG`, `CHANNELS`
 (one: `all_channels`), `PRODUCT_ID`, `DISCLAIMER`, `PRODUCTION_SERIES`, `FRED_SERIES`, supplier selection
 (`MAX_SUPPLIERS_PER_MATERIAL`, `MIN_SUPPLIER_SHARE`), `MAX_SHARE_OF_FLOW`, `TARGETS`, `BASE_VARIABLES`,
-models (`TIMESTRAL_TUNING_MODEL`, `TIMESTRAL_FINAL_MODEL`, `MISTRAL_MODEL`).
+models (`TIMESTRAL_TUNING_MODEL`, `TIMESTRAL_FINAL_MODEL`, `MISTRAL_MODEL`), tuning criterion
+(`TUNING_METRICS = ("wape","wql","mase")`, `tuning_metric(target)`: `mase` for volume, `wape` otherwise;
+`MIN_GAIN[metric]`: 0.003 WAPE/WQL, 0.01 MASE), `EUROSTAT_GEO` (ISO2 -> Eurostat geo where they differ).
+
+### Variable registry (`BASE_VARIABLES`)
+`Variable(name, kind, targets, source, description, index_id)`. A variable is **per series** (`.per_series`)
+when `index_id` is a template or `source == "supply_flows"`: each supplier series gets its own values.
+- `matched_sector_fr` (`FR/{nace}`), `matched_sector_origin` (`{country}/{nace}`): production index of the
+  flow's material sector in France / in the flow's origin country. `{nace}` falls back to parent codes by
+  truncation (C1061 -> C106 -> C10) when a code has < 80 % coverage or no value in the last 3 published
+  months at the decision. No usable series -> an all-NaN row (Timestral masks it).
+- `hs6_total_imports` (`COMEXT/{hs6}`, Comext lag 2): French imports of the flow's HS6 from all origins.
+- `own_unit_price` (`supply_flows.unit_price` of the series itself, Comext lag 2; volume only).
+All are `past` covariates; price and volume targets (own_unit_price: volume). The unscoped indices stay
+candidates.
 
 ## Tracing
 `backend/biscuitpilot/tracing.py`: `langfuse()`, `session(...)`, `trace_url(id)`, `vibe_run(...)`.
@@ -70,12 +86,21 @@ def build_inputs(target: str, variables: list[str], decision: date, horizon: int
     # {"series_ids": [...], "context": np.ndarray (B,1,T), "past_covariates": (B,Cp,T) | None,
     #  "known_covariates": (B,Ck,T+lag+H) | None, "history_index", "future_index" (lag+H),
     #  "scored_index" (H), "n_nowcast": lag, "actuals": np.ndarray (B,H) | None}
+def matched_sources(var_name, target, decision) -> dict[series_id, str | None]
+    # which index id a per-series variable uses for each series at a decision (None = masked)
 # forecast/runner.py
 def forecast(target, variables, decision, horizon=6, model=None) -> pd.DataFrame
     # columns: series_id, period, p10, p50, p90, actual (periods from the decision on)
 # forecast/folds.py
 class HoldoutAccessError(Exception)
 def assert_tuning_allowed(decision)                 # raises if decision + horizon touches the holdout
+class BacktestWindowError(ValueError)
+def assert_backtest_allowed(decision, horizon, targets=None) -> date
+    # the holdout, or a window overlapping no validation fold window nor the holdout window, with
+    # >= SEASON_LENGTH months of published context for every target (computed from config -> 2024-03)
+def earlier_backtest_decisions(horizon) -> list[date]
+# report.py
+def write(out_dir=None, targets=None) -> Path    # reports/variables.md + variables.csv + backtests.csv
 # forecast/metrics.py
 def wape(actual, pred) -> float; def bias(actual, pred) -> float; def coverage(actual, p10, p90) -> float
 def weighted_quantile_loss(actual, p10, p50, p90) -> float   # WQL, pinball over P10/P50/P90 / sum|a|
@@ -146,8 +171,9 @@ POST /api/proposals/{id}/modify   body {"decided_by":"...","qty":0,"comment":""}
 POST /api/proposals/{id}/reject   body {"decided_by":"...","comment":""}            -> Proposal
 POST /api/proposals/{id}/execute                                                     -> {"po_id":"...","status":"outbox"}
 
-GET /api/backtest
-{ "targets": [{"target":"demand","decision_period":"2026-03-01",
+GET /api/backtest[?decision=YYYY-MM-01]          // default: the frozen holdout (config.HOLDOUT_DECISION)
+{ "decision_period": "2026-03-01", "available_decisions": ["2024-03-01", "2026-03-01"],   // additive
+  "targets": [{"target":"demand","decision_period":"2026-03-01",
    "methods":[{"method":"seasonal_naive","wape":0,"bias":0,"coverage":0,"wql":0,"mase":0,"vars":[]}],
    "series":[{"period":"...","actual":0,"seasonal_naive":0,"timestral_history_only":0,
               "timestral_vibe":0,"timestral_enriched":0,"p10":0,"p90":0}] }] }
@@ -173,3 +199,14 @@ GET  /api/health
 values in tonnes; suppliers gain `country`; site gains `country`; material detail `weekly` → `monthly`;
 `delay_days` is `[]` and `delay_days_p50` is `null`; supplier detail gains `import_volume_t`; the
 `delay` target disappears from `/api/backtest` and `/api/experiments`.
+
+### Additive changes (feat/eurostat-model)
+- `GET /api/backtest` takes an optional `?decision=YYYY-MM-01` (default unchanged: the holdout) and returns
+  `decision_period` and `available_decisions` (every backtested window) at the top level.
+- Tables: `materials.nace`, `frozen_configs.metric` (tuning criterion of the frozen config),
+  `backtests.langfuse_trace_id`, new `tuning_runs` (one row per `bp tune`: Vibe trace id, metric, min gain,
+  models, frozen vars). `db.init_schema()` adds them to an existing database (`ALTER ... IF NOT EXISTS`).
+- CLI: `bp experiment|history|freeze|tune --metric {wape,wql,mase}`; the experiment JSON adds `metric`,
+  `score`, `baseline_history_only` {wape,wql,mase}, `deltas_vs_baseline`, and `delta_vs_baseline` is now on
+  the selected metric (`mean_wape` / `baseline_wape_history_only` are unchanged). `bp backtest --decision
+  YYYY-MM`. `bp variables-report` writes `reports/` (committed; also run by `bp tune` and `bp backtest`).

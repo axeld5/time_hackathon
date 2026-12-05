@@ -26,8 +26,10 @@ cp .env.example .env              # fill in the keys
 cd backend && uv sync
 uv run bp load-eurostat           # real data: Eurostat production + imports, FRED, calendar, suppliers
 uv run bp generate                # synthetic company layer: sales, stock, open orders
-uv run bp tune --target demand    # Vibe picks covariates on the validation folds (traced)
+uv run bp tune --target demand    # Vibe picks covariates on the validation folds (traced); --metric wape|wql|mase
 uv run bp backtest                # once, on the holdout (2026-03..2026-08)
+uv run bp backtest --decision 2024-03   # extra window before the validation folds (short context)
+uv run bp variables-report        # reports/variables.md: variables studied and retained (also run by tune/backtest)
 uv run bp forecast                # live forecast from 2026-11
 uv run bp propose                 # purchase proposals + Mistral explanations (traced)
 uv run bp serve                   # API on http://127.0.0.1:8000/api
