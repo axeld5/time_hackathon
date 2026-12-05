@@ -16,9 +16,12 @@ Demo product: a chocolate-hazelnut biscuit (600 kg of shell + 400 kg of filling 
 - **Langfuse** traces every agent run.
 - **Nothing is ordered without a human approval** (`purchase_orders` outbox).
 
-See `CONTRACTS.md` (interfaces), `backend/biscuitpilot/config.py` (parameters and dates),
-`backend/biscuitpilot/master/README.md` (recipe), `backend/biscuitpilot/simulate/README.md` (what is
-synthetic) and `real_data/` (the public data and its sources).
+See `docs/contracts.md` (rules and interfaces; the generated table and API schemas are in `schemas/`),
+`backend/biscuitpilot/config.py` (parameters and dates), `backend/biscuitpilot/master/README.md` (recipe),
+`backend/biscuitpilot/simulate/README.md` (what is synthetic), `datasets/eurostat/` (the public data
+snapshots and their sources) and `analysis/eurostat_exploration/` (the first exploration of that data).
+
+`make` lists every command (install, load, pipeline, serve, schema, push-cloud, docker, ...).
 
 ## Evaluation
 Timestral reads history from 2015-01 (`config.HISTORY_START`). Mistral Vibe selects the covariates of each
