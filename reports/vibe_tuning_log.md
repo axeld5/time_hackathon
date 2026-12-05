@@ -10,6 +10,20 @@ All scores below are **mean scores on the three validation folds** (decisions 20
 6-month horizon) unless stated otherwise. Lower is better. WAPE and WQL are comparable across runs; MASE is
 only comparable between runs that read the same history length (its scale comes from the history).
 
+## Summary (end of 2026-12-05)
+- **Validation, first baseline → current configuration:** demand WAPE 0.0793 → 0.0579 (−27 %), price 0.2146 →
+  0.2063 (−3.9 %), volume: no covariate gain in four runs (only the longer history helps).
+- **Backtest 2026-03..2026-08** (3 counted runs, Timestral-209M): on the two real Eurostat targets Timestral
+  cuts the seasonal-naive error by about a third (price 21.6 % vs 32.4 %, volume 26.8–27.1 % vs 40.9 %); on the
+  synthetic demand the naive forecast wins (2.8 % vs 5.4 % history only, 6.3 % with Vibe's variables).
+- **What helped:** a longer history (demand), Vibe's covariate choices with a short history, and the screened
+  catalogue for price (material-scoped import unit values, a gain that held on the backtest).
+- **External events (H web agent):** verified dated events give marginal gains (≤ 0.3 point) because none has an
+  effect inside the test window; their value is in the **live plan** as an early warning months before Eurostat
+  publishes (see "Live plan" below).
+- **To improve:** enforce the margin rule in `bp freeze`, check the 28M → 209M transfer, use more folds; see
+  [`docs/vibe_agent.md`](../docs/vibe_agent.md).
+
 ## Timeline
 
 | # | Time (UTC) | Target | History read | Candidates offered | Metric | Exp. | H calls | Frozen set | Frozen score | History-only baseline | Δ vs baseline |
@@ -81,6 +95,8 @@ that the pre-screening scores did not predict validation gains.
    (material-scoped unit values), nothing new for demand or volume.
 4. **The tuning criterion** (MASE for volume, so every import flow counts equally): changed what Vibe could
    detect but did not produce a gain above the margin with the long history.
+5. **External events found by the H web agent**: once restricted to verified, dated signals, they move the
+   validation score by at most 0.15 point and the backtest by 0.3 point on volume; none passes the margin.
 
 ## Process quality (from the traces)
 - **Margin rule**: 14 flags over the 11 runs. In the latest runs, `de_biscuit_index` (demand, +0.0008) and all
@@ -90,19 +106,24 @@ that the pre-screening scores did not predict validation gains.
 - **Turn limits**: runs 0, 9 and 10 ended on the turn limit right after freezing (12 turns for the catalogue
   runs); more turns would allow cleaner ablations.
 - **H agent**: 2 calls inside tuning (run 10: one `discover` returning 2022 events, one failed
-  `fetch-series`). The discovery window has since been moved to recent and forward-looking events, and
-  `fetch-series` now downloads real files; see `reports/variables.md`.
+  `fetch-series`), then standalone runs:
+  - 2 discoveries of recent and forward-looking events (14 signals);
+  - 2 `discover --history` runs (7 dated events, 5 verified);
+  - 3 `fetch-series` calls: a US producer price index for raw cane sugar and NASA's global temperature
+    anomaly downloaded, a freight index not found.
+
+  `bp verify-signals` rejected 3 signals on their source date, including a 2023 article presented as 2026.
 
 ## Backtest on 2026-03..2026-08 (Timestral-209M, history from 2015)
 The window was backtested three times (run counter), all runs kept in `reports/backtests.csv`: first with the configurations of
 runs 5–7 (`bt-20261205T125156-fe72f2`), then with `--force` for the configurations of runs 8–10
-(`bt-20261205T141909-fa700b`); the third run adds the verified dated events, see below. WAPE (WQL, MASE in the CSV):
+(`bt-20261205T141909-fa700b`), and a third time (`bt-20261205T144341-caa6f7`) to add the verified dated events, see below. WAPE (WQL, MASE in the CSV):
 
-| Target | Seasonal naive | Timestral, history only | Runs 5–7 configuration | Runs 8–10 configuration |
-|---|---:|---:|---:|---:|
-| demand | 0.0278 | 0.0543 | 0.0648 (`working_days_fr`) | 0.0635 (`working_days_fr`, `de_biscuit_index`) |
-| price | 0.3237 | 0.2184 | 0.2184 (none) | 0.2162 (five catalogue variables) |
-| volume | 0.4087 | 0.2710 | 0.2710 (none) | 0.2710 (none) |
+| Target | Seasonal naive | Timestral, history only | Runs 5–7 configuration | Runs 8–10 configuration | Run 3: + verified events |
+|---|---:|---:|---:|---:|---:|
+| demand | 0.0278 | 0.0543 | 0.0648 (`working_days_fr`) | 0.0635 (`working_days_fr`, `de_biscuit_index`) | 0.0635 (no event applies) |
+| price | 0.3237 | 0.2184 | 0.2184 (none) | 0.2162 (five catalogue variables) | 0.2159 |
+| volume | 0.4087 | 0.2710 | 0.2710 (none) | 0.2710 (none) | 0.2683 |
 
 ## Dated events: verified only, and measured (2026-12-05, after run 10)
 Two findings fixed in `feat/dated-events`:
@@ -136,3 +157,16 @@ Each event alone moves mean WAPE by at most ±0.0015; nothing passes the 0.003 m
 configuration was changed. A third, counted backtest of the 2026-03 window (`bt-20261205T144341-caa6f7`,
 Timestral-209M) gives, enriched vs the frozen variables: price WAPE 0.2159 vs 0.2162 (WQL 0.1425 vs 0.1402),
 volume 0.2683 vs 0.2710, demand unchanged (no event).
+
+## Live plan (decision 2026-11, events as a scenario)
+Events announced after every fold cannot be scored, and Timestral cannot learn a covariate that is zero over
+its whole history. They are therefore applied on the prescription side, as a labelled scenario, when they are
+verified and announced before the decision (`prescribe/events.py`):
+- **Georgian hazelnut crop damage** (announced 2026-10-29): Georgia's availability is set to ×0.70. The
+  hazelnut order from Georgia drops from 25,960 kg to 18,170 kg, capped at the reduced capacity. The rest of
+  January's need moves to the Netherlands and Türkiye.
+- **Palm oil:** El Niño (×0.97) and Indonesia's B50 mandate (×0.70 from January 2027).
+- **Ukrainian honey disruption** (×0.70, November–December 2026).
+
+Each affected proposal is tagged `event_adjusted`, Mistral's explanation cites the source and its date, and
+`bp propose --no-events` gives the plan on the model forecasts alone.
