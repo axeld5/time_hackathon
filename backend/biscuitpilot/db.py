@@ -132,7 +132,8 @@ def cloud_client():
         raise RuntimeError(f"Missing {', '.join(missing)} in .env (needed for ClickHouse Cloud)")
     return clickhouse_connect.get_client(
         host=os.environ["CLICKHOUSE_HOST"],
-        port=int(os.environ.get("CLICKHOUSE_PORT", 8443)),
+        # 443 and 8443 both serve HTTPS on ClickHouse Cloud; 443 also passes networks that block 8443
+        port=int(os.environ.get("CLICKHOUSE_PORT", 443)),
         username=os.environ.get("CLICKHOUSE_USER", "default"),
         password=os.environ["CLICKHOUSE_PASSWORD"],
         secure=True,

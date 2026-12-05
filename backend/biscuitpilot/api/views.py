@@ -65,6 +65,13 @@ def clean(o):
     return o
 
 
+def utc_iso(ts) -> str:
+    """ISO timestamp with an explicit UTC offset, whatever the driver returned: chDB gives tz-aware
+    values, clickhouse-connect (ClickHouse Cloud) naive UTC ones (see db.py)."""
+    t = pd.Timestamp(ts)
+    return (t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")).isoformat()
+
+
 def _site() -> dict:
     s = config.SITES[0]
     return {"site_id": s.site_id, "name": s.name, "city": s.city, "country": s.country, "lat": s.lat, "lon": s.lon}
@@ -529,14 +536,14 @@ def experiments() -> dict:
             frozen_obj = {
                 "vars": list(r["vars"]),
                 "rationale": r["rationale"],
-                "frozen_at": pd.Timestamp(r["frozen_at"]).isoformat(),
+                "frozen_at": utc_iso(r["frozen_at"]),
                 "langfuse_url": approvals.safe_trace_url(r["langfuse_trace_id"]),
             }
         ex = exps[exps["target"] == target] if len(exps) else exps
         ex_list = [
             {
                 "run_id": r.run_id,
-                "ts": pd.Timestamp(r.ts).isoformat(),
+                "ts": utc_iso(r.ts),
                 "fold": pd.Timestamp(r.fold).date(),
                 "vars": list(r.vars),
                 "wape": _num(r.wape),
