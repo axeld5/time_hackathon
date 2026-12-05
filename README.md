@@ -27,6 +27,42 @@ used to live in `real_data/` stay in git history: `make data-snapshot` restores 
 
 `make` lists every command (install, load, pipeline, serve, schema, push-cloud, docker, ...).
 
+## Where to look, by stack
+
+| If you work on | Start here |
+|---|---|
+| **Mistral** (Timestral, Vibe, Large 4) | [`forecast/runner.py`](backend/biscuitpilot/forecast/runner.py) (Timestral-28M for tuning, 209M final); [`tuner/run.py`](backend/biscuitpilot/tuner/run.py) and the agent's instructions in [`backend/agent_workspace/README.md`](backend/agent_workspace/README.md); [`reports/vibe_tuning_log.md`](reports/vibe_tuning_log.md) (11 Vibe runs, score by score); [`prescribe/explain.py`](backend/biscuitpilot/prescribe/explain.py) (Large 4 explanations) |
+| **Langfuse** | [`tracing.py`](backend/biscuitpilot/tracing.py); [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from the Langfuse API alone by [`backend/scripts/langfuse_summary.py`](backend/scripts/langfuse_summary.py); the `tuner_audit_clean` score; human decisions attached to the trace of the explanation they answer |
+| **ClickHouse** | [`migrations/`](backend/biscuitpilot/migrations) (31 tables, chDB in dev, ClickHouse Cloud in prod); point-in-time cut-offs in SQL in [`forecast/features.py`](backend/biscuitpilot/forecast/features.py); the verified append-only push in [`docs/operations.md`](docs/operations.md) |
+
+## What happened during the hackathon
+
+All on 5 December 2026, in roughly this order:
+
+1. **Prototype on synthetic weekly data**: simulator with hidden mechanisms, Timestral forecasts, the Vibe
+   tuner with folds and a holdout guard, the H agent, purchase proposals, the approval gate, FastAPI and a
+   Next.js frontend.
+2. **Switch to real, monthly data**: Eurostat production indices and Comext imports per ingredient and
+   origin country, FRED commodity prices, a new recipe as master data (BOM tree), English UI. Only the
+   company layer (sales, stock, open orders) stays synthetic; suppliers are fictional companies placed on
+   real import flows.
+3. **Metrics**: WQL and MASE next to WAPE; `--metric` chooses the tuning criterion (MASE for volumes).
+4. **Wider search space**: a catalogue of 746 public series, pre-screened on pre-fold data
+   (`bp screen-vars`, `bp search-vars`). Vibe can ask the H agent for dated events (`discover`) or for a new
+   series to download (`fetch-series`). History extended back to 2015.
+5. **Re-tuning and the final backtest**: 11 Vibe runs, then the holdout 2026-03..08 scored twice (counted,
+   the second with `--force`). Results, including where we lose, are below.
+6. **Event overlay**: web-found events change the live plan only after `bp verify-signals` checks the
+   source page; adjusted proposals are tagged and the UI shows the events behind them.
+7. **Shippable**: versioned migrations, no data files in git (ClickHouse is the source of truth), push to
+   ClickHouse Cloud, Docker/compose, CI, generated OpenAPI schema and TypeScript types.
+8. **Company-scoped API** ([`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)): companies, catalogue,
+   forecasts, evaluations, plans, decisions, orders. `bp propose` now publishes a plan with its
+   requirements, inventory projections and risks (migration 0006), and every human decision is kept.
+9. **Control Tower** (`/control-tower`) on that API: the latest plan's risks, projections and proposals,
+   with approve / modify / reject and order. Dark theme, design system page, narrow-screen layout, and a
+   one-command offline demo (`npm run demo`, see [`frontend/DEMO.md`](frontend/DEMO.md)).
+
 ## How the project answers the judging criteria
 
 The jury scores five things. For each one this section says what the repository contains, where to check
@@ -37,7 +73,7 @@ it, and what is still missing. The figures come from the files in `reports/`, ge
 | Forecast and prescription quality | 25 | The holdout backtest in [`reports/backtests.csv`](reports/backtests.csv), charted below | The naive forecast wins on demand; the agent's variables help price only slightly |
 | Multi-agent design | 25 | The tuning agent's calls to the web agent in [`reports/variables.md`](reports/variables.md); the approval gate in [`approvals.py`](backend/biscuitpilot/prescribe/approvals.py) | An agent that plans the run |
 | Observability and evaluation | 20 | [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from Langfuse alone | More than one Langfuse score |
-| Using ClickHouse at scale | 15 | 25 tables, 746 candidate series, the Cloud push in [`docs/operations.md`](docs/operations.md) | Error metrics computed in SQL |
+| Using ClickHouse at scale | 15 | 31 tables, 746 candidate series, the Cloud push in [`docs/operations.md`](docs/operations.md) | Error metrics computed in SQL |
 | Decision and impact | 15 | `/procurement`: approve, modify, reject, execute | A range on the proposal itself |
 
 ### Forecast and prescription quality (25 points)
@@ -143,7 +179,7 @@ change show no cost.
 
 ### Using ClickHouse at scale (15 points)
 
-Everything the pipeline reads or writes is in ClickHouse: 25 tables defined in
+Everything the pipeline reads or writes is in ClickHouse: 31 tables defined in
 [`backend/biscuitpilot/migrations/`](backend/biscuitpilot/migrations), on embedded chDB in development and
 on ClickHouse Cloud in production. The repository versions no data file.
 
@@ -154,8 +190,9 @@ on ClickHouse Cloud in production. The repository versions no data file.
   ([`forecast/features.py`](backend/biscuitpilot/forecast/features.py)). The API reads the latest backtest
   of each target and method with `argMax` ([`api/views.py`](backend/biscuitpilot/api/views.py)).
 - **Forecasts kept.** Each forecast row stores the run id, the decision month, P10, P50 and P90, the model
-  and the variables it used (table `forecasts`). Experiments, frozen configurations, backtests and
-  proposals are kept too. The push to ClickHouse Cloud only adds rows to these tables, and it is checked
+  and the variables it used (table `forecasts`). Experiments, frozen configurations, backtests,
+  proposals, published plans (requirements, inventory projections, risks) and every human decision are
+  kept too; a plan row is written last, so readers never see a half-written plan. The push to ClickHouse Cloud only adds rows to these tables, and it is checked
   table by table with `count()` and a hash of all rows on both sides
   ([`docs/operations.md`](docs/operations.md)).
 
@@ -168,16 +205,18 @@ A proposal names a material, a supplier, a quantity, the month to order and the 
 expected price and the total cost. It carries one of four reasons (`replenish`, `safety_stock`,
 `supplier_switch`, `forward_buy`) and a paragraph of explanation. On `/procurement` the buyer approves it,
 changes the quantity or rejects it, and an approved proposal is then executed into the `purchase_orders`
-outbox.
+outbox. The Control Tower (`/control-tower`) does the same on the company API: it reads the latest
+published plan (risks, inventory projections, proposals) and posts decisions and orders. Every decision
+is kept as its own row in the `decisions` table, so the full history survives, not only the latest one.
 
 The uncertainty feeds the decision. Every forecast is stored with its P10, P50 and P90, and the demand
 chart draws the band. The safety stock grows with the gap between the P90 and the P50 need, and with the
 gap between the P50 and the P10 of a supplier's availability.
 
 Missing: the proposal shows one quantity. It does not say "order 420 to cover the P90, or 310 at the
-median"; the range is in the charts and inside the safety-stock formula. The Control Tower screen
-(`/control-tower`) runs on sample data from `frontend/lib/intel/`, and its approve, defer and reject
-buttons do not call the API yet.
+median"; the range is in the charts and inside the safety-stock formula. Some Control Tower columns the
+backend does not produce yet (price paid vs market, supplier benchmark, market watch) still use sample
+data from `frontend/lib/intel/` and are marked as demo.
 
 ## Backend architecture
 
@@ -285,3 +324,11 @@ uv run bp propose                 # purchase proposals + Mistral explanations (t
 uv run bp serve                   # API on http://127.0.0.1:8000/api
 uv run pytest -q
 ```
+
+## Frontend
+```bash
+cd frontend && npm install
+npm run demo                      # offline demo on sample data: http://localhost:3077/control-tower
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 npm run dev   # against the backend
+```
+See [`frontend/README.md`](frontend/README.md) and [`frontend/DEMO.md`](frontend/DEMO.md).
