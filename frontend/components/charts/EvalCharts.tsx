@@ -20,7 +20,7 @@ import {
 import { asRatio, fmtDateTime, fmtNumber, fmtPct, fmtPeriod, fmtRatioPct } from "@/lib/format";
 import { METHOD_LABEL } from "@/lib/reference";
 import type { BacktestMethod, BacktestMethodScore, BacktestPoint, Experiment } from "@/lib/types";
-import { CHRISTMAS_FILL, ChartLegend, DataTable, GRID, INK, METHOD_COLOR, NEUTRAL, SERIES, axisProps, makeTooltip, yAxisProps } from "./common";
+import { CHART_HOVER, CHRISTMAS_FILL, ChartLegend, DataTable, GRID, HALO, INK, METHOD_COLOR, NEUTRAL, SERIES, axisProps, makeTooltip, yAxisProps } from "./common";
 
 const methodLabel = (m: string) => METHOD_LABEL[m as BacktestMethod] ?? m;
 
@@ -41,7 +41,7 @@ export function WapeBars({ methods, height }: { methods: BacktestMethodScore[]; 
           <CartesianGrid horizontal={false} stroke={GRID} />
           <XAxis type="number" {...axisProps} tickFormatter={(v: number) => `${v}%`} domain={[0, "auto"]} />
           <YAxis type="category" dataKey="label" tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} width={170} />
-          <Tooltip content={tooltip} cursor={{ fill: "rgba(22,32,46,0.04)" }} />
+          <Tooltip content={tooltip} cursor={{ fill: CHART_HOVER }} />
           <Bar dataKey="pct" maxBarSize={24} isAnimationActive={false}>
             {rows.map((r) => (
               <Cell key={r.method} fill={METHOD_COLOR[r.method] ?? NEUTRAL} />
@@ -107,7 +107,7 @@ export function HoldoutChart({
             <CartesianGrid vertical={false} stroke={GRID} />
             <XAxis dataKey="period" {...axisProps} tickFormatter={fmtPeriod} minTickGap={16} />
             <YAxis {...yAxisProps} domain={["auto", "auto"]} />
-            <Tooltip content={tooltip} cursor={{ stroke: "#1c1a17", strokeWidth: 1 }} />
+            <Tooltip content={tooltip} cursor={{ stroke: INK, strokeWidth: 1 }} />
             {highlight && (
               <ReferenceArea
                 x1={highlight.x1}
@@ -115,7 +115,7 @@ export function HoldoutChart({
                 fill={CHRISTMAS_FILL}
                 fillOpacity={0.14}
                 stroke="none"
-                label={{ value: highlight.label, position: "insideTop", fill: "#1c1a17", fontSize: 11, fontFamily: "var(--font-geist-mono), monospace" }}
+                label={{ value: highlight.label, position: "insideTop", fill: INK, fontSize: 11, fontFamily: "var(--font-geist-mono), monospace" }}
               />
             )}
             {hasBand && <Area dataKey="band" stroke="none" fill={SERIES[0]} fillOpacity={0.1} isAnimationActive={false} activeDot={false} />}
@@ -132,7 +132,7 @@ export function HoldoutChart({
                 />
               ) : null,
             )}
-            <Line dataKey="actual" stroke={INK} strokeWidth={2.5} dot={{ r: 2.5, fill: INK, stroke: "#fff", strokeWidth: 1 }} isAnimationActive={false} />
+            <Line dataKey="actual" stroke={INK} strokeWidth={2.5} dot={{ r: 2.5, fill: INK, stroke: HALO, strokeWidth: 1 }} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -169,7 +169,7 @@ export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { 
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis dataKey="idx" {...axisProps} />
           <YAxis {...yAxisProps} tickFormatter={(v: number) => `${fmtNumber(v, 1)}%`} domain={["auto", "auto"]} />
-          <Tooltip content={tooltip} cursor={{ stroke: "#1c1a17", strokeWidth: 1 }} />
+          <Tooltip content={tooltip} cursor={{ stroke: INK, strokeWidth: 1 }} />
           <Line
             dataKey="pct"
             stroke={SERIES[0]}
@@ -183,8 +183,8 @@ export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { 
                   cx={p.cx}
                   cy={p.cy}
                   r={r?.frozen ? 6 : 4}
-                  fill={r?.frozen ? "#1c1a17" : "#c9c1b4"}
-                  stroke="#fff"
+                  fill={r?.frozen ? INK : SERIES[3]}
+                  stroke={HALO}
                   strokeWidth={2}
                 />
               );

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { USE_MOCKS } from "@/lib/api";
 import { Logo } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
 import { cx } from "./ui";
 
 const NAV = [
@@ -29,7 +30,7 @@ export function MockBadge() {
 /** Company / site selector and plan id, right side of the top bar. */
 export function PlanContext() {
   return (
-    <div className="flex items-center gap-4 font-mono text-[12px] text-muted">
+    <div className="flex items-center gap-2 font-mono text-[12px] text-muted sm:gap-4">
       <label className="hidden items-center gap-1 lg:flex">
         <span className="sr-only">Company and site</span>
         <select defaultValue="quimper" className="cursor-pointer appearance-none bg-transparent pr-3 text-ink hover:underline">
@@ -38,6 +39,7 @@ export function PlanContext() {
         <span aria-hidden>▾</span>
       </label>
       <span className="hidden sm:inline">plan_2026m12</span>
+      <ThemeToggle />
       <MockBadge />
     </div>
   );
@@ -48,7 +50,7 @@ export function SiteHeader() {
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   return (
     <header data-topbar className="sticky top-0 z-20 border-b border-line bg-paper">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-8 px-8 sm:px-10">
+      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-3 px-8 sm:gap-8 sm:px-10">
         <Logo />
         <nav aria-label="Main navigation" className="-mx-1 min-w-0 flex-1 overflow-x-auto">
           <ul className="flex gap-6 px-1">

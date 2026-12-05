@@ -52,14 +52,14 @@ export function SuppliersView() {
             {data ? <SupplierMap site={data.site} suppliers={data.suppliers} view={view} materialName={materialName} /> : <Loading height={440} />}
             <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted" aria-label="Map legend">
               <li className="flex items-center gap-1.5">
-                <span aria-hidden className="inline-block h-3 w-3 rounded-full border-2 border-white bg-navy-900 shadow" />
+                <span aria-hidden className="inline-block h-3 w-3 rounded-full border-2 border-halo bg-navy-900 shadow" />
                 Production site ({data?.site.city ?? "Quimper"})
               </li>
               {(["high", "medium", "low"] as RiskLevel[]).map((r) => (
                 <li key={r} className="flex items-center gap-1.5">
                   <span
                     aria-hidden
-                    className="inline-block rounded-full border-2 border-white shadow"
+                    className="inline-block rounded-full border-2 border-halo shadow"
                     style={{ background: RISK_COLOR[r], width: r === "high" ? 16 : r === "medium" ? 13 : 10, height: r === "high" ? 16 : r === "medium" ? 13 : 10 }}
                   />
                   {RISK_LABEL[r]} risk
