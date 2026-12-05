@@ -74,9 +74,12 @@ class Site:
     city: str
     lat: float
     lon: float
+    region: str = ""
+    country: str = "France"
 
 
-SITES = [Site("quimper", "Biscuiterie de Quimper (cas d'usage, données synthétiques)", "Quimper", 47.996, -4.102)]
+SITES = [Site("quimper", "Biscuiterie de Quimper (cas d'usage, données synthétiques)", "Quimper", 47.996, -4.102,
+              region="Bretagne")]
 MAIN_SITE = SITES[0].site_id
 
 PRODUCT_ID = "petit_choco_noisette"
@@ -133,6 +136,7 @@ class Supplier:
     lon: float
     nominal_lead_weeks: int
     min_order: float             # in material unit
+    country: str = "France"
 
 
 SUPPLIERS = [
@@ -144,8 +148,8 @@ SUPPLIERS = [
     Supplier("sucrerie_champagne", "Sucrerie de Champagne (fictif)", "sucre", "Bazancourt", 49.370, 4.170, 2, 1000),
     Supplier("chocolatier_rhone", "Chocolaterie du Rhône (fictif)", "chocolat", "Tain-l'Hermitage", 45.070, 4.850, 3, 200),
     Supplier("chocolatier_basque", "Chocolaterie Basque (fictif)", "chocolat", "Bayonne", 43.490, -1.470, 3, 200),
-    Supplier("noisettes_piemont", "Noisettes du Piémont (fictif)", "noisettes", "Alba (IT)", 44.700, 8.030, 4, 100),
-    Supplier("noisettes_turquie", "Fındık Karadeniz (fictif)", "noisettes", "Giresun (TR)", 40.910, 38.390, 8, 500),
+    Supplier("noisettes_piemont", "Noisettes du Piémont (fictif)", "noisettes", "Alba (IT)", 44.700, 8.030, 4, 100, country="Italie"),
+    Supplier("noisettes_turquie", "Fındık Karadeniz (fictif)", "noisettes", "Giresun (TR)", 40.910, 38.390, 8, 500, country="Turquie"),
     Supplier("oeufs_bretagne", "Ovoproduits de Bretagne (fictif)", "oeufs", "Loudéac", 48.180, -2.750, 1, 100),
     Supplier("emballages_rennes", "Emballages de Rennes (fictif)", "sachets", "Rennes", 48.110, -1.680, 3, 10000),
     Supplier("cartonnerie_vannes", "Cartonnerie de Vannes (fictif)", "cartons", "Vannes", 47.660, -2.760, 2, 1000),

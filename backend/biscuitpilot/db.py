@@ -25,7 +25,8 @@ from . import config
 
 DDL = """
 CREATE TABLE IF NOT EXISTS {DB}.sites (
-    site_id String, name String, city String, lat Float64, lon Float64
+    site_id String, name String, city String, lat Float64, lon Float64,
+    region String DEFAULT '', country String DEFAULT 'France'
 ) ENGINE = ReplacingMergeTree ORDER BY site_id;
 
 CREATE TABLE IF NOT EXISTS {DB}.channels (
@@ -42,7 +43,7 @@ CREATE TABLE IF NOT EXISTS {DB}.bom (
 
 CREATE TABLE IF NOT EXISTS {DB}.suppliers (
     supplier_id String, name String, material_id String, city String, lat Float64, lon Float64,
-    nominal_lead_weeks UInt8, min_order Float64
+    nominal_lead_weeks UInt8, min_order Float64, country String DEFAULT 'France'
 ) ENGINE = ReplacingMergeTree ORDER BY supplier_id;
 
 -- demand history (kg of finished biscuit)

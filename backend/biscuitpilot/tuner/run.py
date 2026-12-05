@@ -20,7 +20,7 @@ import re
 import stat
 from datetime import datetime, timezone
 
-from .. import config, tracing
+from .. import config, context, tracing
 
 
 def validate_variables(target: str, variables: list[str], note: str = "") -> dict:
@@ -68,8 +68,8 @@ export HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_PROGRESS_BARS=1 TOKENIZERS
 exec "$BACKEND/.venv/bin/bp" "$@"
 """
 
-PROMPT = """You are the forecast tuner of BiscuitPilot, a raw-material procurement assistant for a biscuit maker
-in Quimper (synthetic data). Timestral, a time-series foundation model, forecasts the target `{target}`
+PROMPT = """You are the forecast tuner of BiscuitPilot, a raw-material procurement assistant for a manufacturer.
+Timestral, a time-series foundation model, forecasts the target `{target}`
 26 weeks ahead. Your job: decide WHICH covariates Timestral should use for `{target}`, by experiment,
 then freeze that choice.
 
@@ -144,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         prompt, workdir=config.AGENT_WORKSPACE, max_turns=args.max_turns, session_id=session_id,
         trace_name=f"vibe-tuner:{args.target}", tags=["tuner", args.target],
         metadata={"target": args.target, "database": config.DATABASE,
-                  "tuning_model": config.TIMESTRAL_TUNING_MODEL, "min_gain": args.min_gain},
+                  "tuning_model": config.TIMESTRAL_TUNING_MODEL, "min_gain": args.min_gain,
+                  **context.trace_metadata()},
         env={"BP_SESSION_ID": session_id, "BP_AGENT": "vibe", "BP_DATABASE": config.DATABASE,
              "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1"},
         echo=not args.quiet,

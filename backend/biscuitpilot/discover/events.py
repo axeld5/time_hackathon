@@ -1,7 +1,7 @@
 """
 `bp discover [--query "..."] [--max-time 300] [--dry-run]`: the H Company web agent
 (`h/web-surfer-flash`, a cloud browser agent) searches the web for dated external signals relevant to
-a Quimper biscuit maker's suppliers and demand, with source URLs and announcement dates, and inserts
+the manufacturer's suppliers and demand (business profile injected by the harness), with source URLs and announcement dates, and inserts
 them into `external_signals` (discovered_by='h-agent').
 
 `announced_on` is the leakage control: a signal becomes a usable (known-future) covariate only for
@@ -20,27 +20,34 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from .. import config, tracing
+from .. import config, context, tracing
 
 AGENT = "h/web-surfer-flash"
 
 SCOPES = ["all", *sorted({m.material_id for m in config.MATERIALS}), *config.CHANNELS]
 
-TASK = f"""Find dated, real-world external events (2023 to 2026) that could affect a biscuit maker in
-Quimper (Brittany, France) making chocolate-hazelnut biscuits: its raw-material suppliers (hazelnuts
-mostly from Turkey and Piedmont, cocoa/chocolate, butter, flour/wheat, sugar, eggs, packaging) or its
-demand (local tourism, festivals, retail).
-Look in particular for:
-- the 2025 spring frost in Turkey's Black Sea hazelnut region and its effect on the 2025 harvest and prices;
-- cocoa price shocks (West Africa harvests, 2024-2025 record prices);
-- French port or transport strikes affecting imports;
-- the Festival de Cornouaille in Quimper (exact dates of each edition);
-- any other clearly dated event of the same kind.
+# Generic template: the harness injects the business profile (context.render_profile). It must NOT name
+# the company nor any specific event we hope the agent finds (prompt overfitting / circular discovery).
+TASK_TEMPLATE = """Find dated, real-world external events from {start_year} to {end_year} that could affect the
+raw-material supply, purchase prices, logistics or sales of the manufacturer described below.
+
+{profile}
+
+Consider any kind of event: supply shocks (harvests, weather, disease), commodity price movements,
+logistics or transport disruptions, regulatory changes, and local or seasonal events near the production
+site or in its sales channels. Search broadly; do not assume which events exist.
 For EACH event give: a short snake_case `name` (same name for the same recurring event), when it starts
 and ends (YYYY-MM-DD), the date it was first publicly announced or reported (`announced_on`, YYYY-MM-DD,
-as stated on the source page), the scope (one of: {", ".join(SCOPES)}), a value (1 for an on/off event,
+as stated on the source page), the scope (one of: {scopes}), a value (1 for an on/off event,
 or the size of the effect, e.g. 0.3 for +30%), a one-sentence description and the URL of the source page
 you read. Only report what you saw on the pages you opened, not from memory. 4 to 10 events."""
+
+
+def build_task(query: str | None = None, ctx: dict | None = None) -> str:
+    """Prompt for the H agent = generic template + injected profile (+ the user's optional focus)."""
+    task = TASK_TEMPLATE.format(start_year=config.HISTORY_START.year, end_year=config.LIVE_DECISION.year,
+                                profile=context.render_profile(ctx), scopes=", ".join(SCOPES))
+    return task + (f"\nFocus requested by the user: {query}" if query else "")
 
 
 class Signal(BaseModel):
@@ -115,13 +122,15 @@ def discover(query: str | None = None, max_time_s: float = 300, max_steps: int =
              dry_run: bool = False, echo: bool = True) -> dict:
     from hai_agents import Client
 
-    task = query if query and len(query) > 200 else TASK + (f"\nFocus: {query}" if query else "")
+    ctx = context.business_context()
+    task = build_task(query, ctx)
     log = (lambda *a: print(*a, flush=True)) if echo else (lambda *a: None)
     lf = tracing.langfuse()
     sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("discover")
     with tracing.session(sid, "h-agent-discover", tags=["h-agent", AGENT, "discover"]):
         with lf.start_as_current_observation(as_type="agent", name="h-agent discover", input=task,
-                                             metadata={"agent": AGENT, "max_time_s": max_time_s}) as root:
+                                             metadata={"agent": AGENT, "max_time_s": max_time_s,
+                                                       **context.trace_metadata(ctx)}) as root:
             trace_id = lf.get_current_trace_id()
             client = Client()   # HAI_API_KEY from .env
             session = client.start_session(agent=AGENT, messages=task, answer_schema=Signals,

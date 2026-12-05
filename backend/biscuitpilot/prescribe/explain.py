@@ -16,7 +16,7 @@ from datetime import date
 
 import numpy as np
 
-from .. import config, tracing
+from .. import config, context, tracing
 
 TEMPLATE_MARK = "[Explication automatique — Mistral indisponible] "
 OFFLINE_MARK = "[Explication automatique] "
@@ -28,7 +28,8 @@ REASONS_FR = {
     "forward_buy": "achat anticipé : la hausse de prix prévue dépasse le coût de stockage",
 }
 
-SYSTEM_PROMPT = """Tu es l'assistant achats d'une biscuiterie artisanale-industrielle bretonne (données synthétiques).
+# Generic: the harness appends the business profile (context.render_profile); no company name here.
+SYSTEM_PROMPT = """Tu es l'assistant achats d'un industriel agroalimentaire dont le profil est donné ci-dessous.
 Un moteur de planification déterministe a calculé des propositions de commandes de matières premières.
 Pour CHAQUE proposition, rédige une explication courte en français (2 à 4 phrases, ton professionnel, destinée
 à l'acheteur qui doit approuver) : pourquoi cette quantité, pourquoi cette semaine de commande, pourquoi ce
@@ -155,11 +156,13 @@ def _call_mistral(messages: list[dict]):
 def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: str) -> None:
     """One traced Mistral Large 4 call for all proposals of one material (sets explanation fields)."""
     facts = material_facts(material_id, orders, plan)
-    messages = [{"role": "system", "content": SYSTEM_PROMPT},
+    ctx = context.business_context()
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nProfil :\n" + context.render_profile(ctx, lang="fr")},
                 {"role": "user", "content": json.dumps(facts, ensure_ascii=False, default=str)}]
     lf = tracing.langfuse()
     with tracing.session(run_id, trace_name=f"explain-{material_id}", tags=["propose", "explain", material_id],
-                         metadata={"run_id": run_id, "material_id": material_id, "n_proposals": len(orders)}):
+                         metadata={"run_id": run_id, "material_id": material_id, "n_proposals": len(orders),
+                                   **context.trace_metadata(ctx)}):
         with lf.start_as_current_observation(
             as_type="generation", name=f"explain-{material_id}", model=config.MISTRAL_MODEL, input=messages,
             model_parameters={"temperature": 0.2, "response_format": "json_object"},
