@@ -1,11 +1,12 @@
 #!/bin/sh
-# BiscuitPilot tuner tools for Mistral Vibe. Only the tuning commands are exposed here:
-# vars | experiment | history | freeze. They evaluate on validation folds only.
+# BiscuitPilot tuner tools for Mistral Vibe. Only these commands are exposed here:
+# vars | search-vars | experiment | history | freeze (validation folds only) and
+# fetch-series | discover (web agent: public data series / dated events, traced).
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BACKEND="$(cd "$HERE/.." && pwd)"
 case "$1" in
-  vars|experiment|history|freeze) ;;
-  *) echo '{"error":"only `./bp vars|experiment|history|freeze` are available in this workspace"}'; exit 2 ;;
+  vars|search-vars|experiment|history|freeze|fetch-series|discover) ;;
+  *) echo '{"error":"only `./bp vars|search-vars|experiment|history|freeze|fetch-series|discover` are available in this workspace"}'; exit 2 ;;
 esac
 export HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_PROGRESS_BARS=1 TOKENIZERS_PARALLELISM=false
 [ -n "$BP_DATABASE" ] && export BP_DATABASE

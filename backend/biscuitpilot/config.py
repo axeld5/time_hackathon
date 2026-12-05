@@ -117,13 +117,20 @@ def history_periods() -> list[date]:
 # Publication lag: at a decision taken on the first day of period d, the latest value available from a
 # source is the one of period d - 1 - lag. The company knows its own sales up to last month (0);
 # Eurostat production indices come ~6 weeks after the month (1); Comext trade flows ~10 weeks (2).
-PUBLICATION_LAG = {"company": 0, "eurostat": 1, "fred": 1, "comext": 2}
+# External series fetched by the tuner (`bp fetch-series`) get the lag their source states, else "external".
+PUBLICATION_LAG = {"company": 0, "eurostat": 1, "fred": 1, "comext": 2, "external": 1}
 
 
 def index_lag(index_id: str) -> int:
+    """Publication lag of a `real_indices` series from its id: 'FRED/..', 'COMEXT/..' and 'COMEXT_UV/..'
+    (Comext tonnes / unit values), 'EXT/<slug>/lag<n>' (fetched series: n months, else the "external"
+    default), else a Eurostat production index '<geo>/<nace>'."""
+    if index_id.startswith("EXT/"):
+        tail = index_id.rsplit("/", 1)[-1]
+        return int(tail[3:]) if tail.startswith("lag") and tail[3:].isdigit() else PUBLICATION_LAG["external"]
     if index_id.startswith("FRED/"):
         return PUBLICATION_LAG["fred"]
-    if index_id.startswith("COMEXT/"):
+    if index_id.startswith("COMEXT"):
         return PUBLICATION_LAG["comext"]
     return PUBLICATION_LAG["eurostat"]
 
@@ -178,6 +185,89 @@ FRED_SERIES = ["PCOCOUSDM", "PSUGAISAUSDM", "PWHEAMTUSDM", "PPOILUSDM"]  # store
 # (fallback when the specific code is not published). Stored as '<ISO2>/<nace>'.
 EUROSTAT_GEO = {"GB": "UK", "GR": "EL"}  # ISO2 -> Eurostat geo code where they differ
 # Total French imports of each material's HS6 code from all origins (tonnes), stored as 'COMEXT/<hs6>'.
+
+# --------------------------------------------------------------------------- candidate catalogue
+# `bp load-eurostat` also loads a CATALOGUE of candidate covariate series (table `catalogue`, values in
+# `real_indices`) that the tuner explores (`bp screen-vars`, `bp search-vars`) beyond BASE_VARIABLES:
+# - production indices of every Eurostat country (+ the EU aggregate) for CATALOGUE_NACE and the NACE
+#   codes of the materials (and their parents)                       '<ISO2>/<nace>'          prod_<iso2>_<nace>
+# - French imports of every HS6 code of the materials (+ CATALOGUE_EXTRA_HS6) from EVERY origin country,
+#   tonnes                                                           'COMEXT/<hs6>/<ISO2>'    imp_<hs6>_<iso2>
+#   and their unit value, EUR/kg                                     'COMEXT_UV/<hs6>/<ISO2>' uv_<hs6>_<iso2>
+#   (all origins together: 'COMEXT/<hs6>' imp_<hs6>_all, 'COMEXT_UV/<hs6>' uv_<hs6>_all)
+# - FRED commodity / FX series FRED_SERIES + CATALOGUE_FRED_SERIES   'FRED/<id>'              fred_<id>
+# A series enters the catalogue when it covers >= CATALOGUE_MIN_COVERAGE of the months from DATA_START to the
+# last month of its dataset (non-zero months for import tonnes, valid months for unit values).
+CATALOGUE_NACE = [
+    "C10",
+    "C101",
+    "C102",
+    "C103",
+    "C104",
+    "C105",
+    "C1051",
+    "C106",
+    "C1061",
+    "C107",
+    "C1071",
+    "C1072",
+    "C1073",
+    "C108",
+    "C1081",
+    "C1082",
+    "C1083",
+    "C109",
+    "C11",
+]
+EUROSTAT_AGGREGATES = {"EU27_2020": "EU"}  # Eurostat aggregate geo -> code used in the names
+CATALOGUE_EXTRA_HS6 = {  # related products (upstream / substitutes) of the materials
+    "170114": "Raw cane sugar",
+    "151110": "Crude palm oil",
+    "151321": "Crude palm kernel oil",
+    "170219": "Lactose (< 99 %)",
+    "180100": "Cocoa beans",
+    "180310": "Cocoa paste (not defatted)",
+    "180400": "Cocoa butter",
+    "180620": "Chocolate preparations in bulk (> 2 kg)",
+    "040510": "Butter",
+}
+CATALOGUE_FRED_SERIES = [
+    "PMAIZMTUSDM",
+    "PBARLUSDM",
+    "PSOYBUSDM",
+    "PSUNOUSDM",
+    "PROILUSDM",
+    "POILBREUSDM",
+    "PNGASEUUSDM",
+    "PFOODINDEXM",
+    "EXUSEU",
+]
+FRED_LABELS = {
+    "PCOCOUSDM": "Global cocoa price, USD/t",
+    "PSUGAISAUSDM": "Global sugar price, USD/lb",
+    "PWHEAMTUSDM": "Global wheat price, USD/t",
+    "PPOILUSDM": "Global palm oil price, USD/t",
+    "PMAIZMTUSDM": "Global maize price, USD/t",
+    "PBARLUSDM": "Global barley price, USD/t",
+    "PSOYBUSDM": "Global soybean price, USD/t",
+    "PSUNOUSDM": "Global sunflower oil price, USD/t",
+    "PROILUSDM": "Global rapeseed oil price, USD/t",
+    "POILBREUSDM": "Brent crude oil price, USD/barrel",
+    "PNGASEUUSDM": "Natural gas price, Europe, USD/MMBtu",
+    "PFOODINDEXM": "Global food price index",
+    "EXUSEU": "Exchange rate, US dollars per euro",
+}
+CATALOGUE_MIN_COVERAGE = 0.8
+
+# Pre-screening (`bp screen-vars`, deterministic, no LLM): rank correlation of the year-over-year growth of
+# each catalogue series with the target's, at the lags a forecast can use, on data before the earliest
+# validation fold only. The top SCREEN_TOP_K per target (scope 'all') and per material (price / volume)
+# are what `bp search-vars` shows the tuner first.
+SCREEN_TOP_K = 15
+SCREEN_MIN_POINTS = 24  # overlapping YoY points needed for a correlation
+# Series a target may not use: the synthetic demand is GENERATED from the demand anchor index (scale x
+# index x noise), so for demand that index is a noisy copy of the target, not an external signal.
+CATALOGUE_EXCLUDE = {"demand": [DEMAND_INDEX_ID]}
 
 # Suppliers = origin countries of the French imports of each material's HS6 code (supplier_id
 # '<material_id>__<ISO2>'): per material, the top countries by tonnes over the tuning window.

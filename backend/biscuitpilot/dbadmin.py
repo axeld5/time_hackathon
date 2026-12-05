@@ -63,6 +63,11 @@ PUSH_POLICY: dict[str, str] = {
     "backtests": "append",
     "procurement_proposals": "append",
     "external_signals": "append",
+    # candidate covariates (rebuilt by bp load-eurostat), screening runs, H web-agent audit trail
+    "catalogue": "replace",
+    "screening": "append",
+    "agent_calls": "append",
+    "fetched_series": "append",
     # written in prod only
     "approvals": "skip",
     "purchase_orders": "skip",
@@ -76,6 +81,9 @@ APPEND_KEYS: dict[str, tuple[str, ...]] = {
     "backtests": ("run_id", "target", "method", "decision_period"),
     "procurement_proposals": ("proposal_id",),
     "external_signals": ("signal_id",),
+    "screening": ("run_id", "target", "scope", "name"),
+    "agent_calls": ("call_id",),
+    "fetched_series": ("fetch_id",),
 }
 
 SCHEMA_FILE = config.REPO_ROOT / "schemas" / "clickhouse.sql"
