@@ -7,7 +7,7 @@
 > (`biscuitpilot/ingest/eurostat.py`).
 
 ```
-uv run bp load-eurostat [--refresh] [--offline] [--reset]   # real data first
+uv run bp load-eurostat [--refresh] [--offline] [--reset]   # real data first (or `make pull-cloud`)
 uv run bp generate                                          # then the company layer
 ```
 

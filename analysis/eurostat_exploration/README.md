@@ -12,8 +12,12 @@ Two datasets, both monthly:
 - **Imports into France by country**, in tonnes, 191 flows, January 2010 to August 2026. One flow per
   ingredient of the recipe and per country, named `import/<HS6 code>/<country>`.
 
-Exact dataset ids, filters and codes are in [SOURCES.md](../../datasets/eurostat/SOURCES.md). The two
-`observations_*.csv` files moved to `datasets/eurostat/`: `bp load-eurostat --offline` reads them.
+Exact dataset ids, filters and codes are in [docs/data_sources.md](../../docs/data_sources.md).
+
+**The CSV files below are no longer versioned.** Run `make data-snapshot` from the repo root: it writes them
+here, byte for byte as they were on main (commit `195b38a`, git history), and git ignores them. The app does
+not read them: it loads the public data itself (`make load`) or copies it from ClickHouse Cloud
+(`make pull-cloud`).
 
 ## What the data shows
 
@@ -90,7 +94,7 @@ among them.
    oil, milk powder and cocoa powder, and none of those three. I did not touch `config.py`.
 
 One caution: this folder names the Turkish drop in plain words. If the discovery agent is meant to
-find that event by itself, keep `analysis/` and `datasets/` out of what it can read.
+find that event by itself, keep `analysis/` out of what it can read.
 
 ## Limits
 
@@ -103,7 +107,7 @@ find that event by itself, keep `analysis/` and `datasets/` out of what it can r
   for that month yet.
 - Malt extract has no clean product code, so it has no flow.
 
-## Files
+## Files (restored by `make data-snapshot`, not versioned)
 
 | File | Table | Content |
 |---|---|---|
@@ -117,6 +121,7 @@ find that event by itself, keep `analysis/` and `datasets/` out of what it can r
 | `proposals.csv` | `proposals` | two sourcing proposals drafted by a plain rule, not by an agent |
 | `supply_watch.csv` | (a view) | per flow: arrived against forecast, months below range |
 | `ingredient_supply_by_country.csv` | (reference) | tonnes and share per ingredient and country, Sep 2025 to Aug 2026 |
+| `imports_all_partners.csv` | (reference) | French imports from every partner country, tonnes and euros (added on main by #6) |
 
 ## Load it into ClickHouse
 
