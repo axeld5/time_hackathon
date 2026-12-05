@@ -171,8 +171,9 @@ def main(argv: list[str] | None = None) -> int:
     session_id = os.environ.get("BP_SESSION_ID") or tracing.new_session_id(f"tune-{args.target}")
     started = datetime.now(timezone.utc).replace(tzinfo=None)
     prompt = build_prompt(args.target, args.max_turns, args.min_gain, args.metric)
-    ctx_meta = context.trace_metadata()       # reads the suppliers table...
     from .. import db
+    db.init_schema()                          # idempotent: tuning_runs, frozen_configs.metric
+    ctx_meta = context.trace_metadata()       # reads the suppliers table...
     db.close()                                # ...then releases the chDB directory for the `bp experiment` subprocesses
     res = tracing.vibe_run(
         prompt, workdir=config.AGENT_WORKSPACE, max_turns=args.max_turns, session_id=session_id,

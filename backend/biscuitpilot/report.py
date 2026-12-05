@@ -14,6 +14,7 @@ Definitions
   (lowest) mean validation score minus the history-only baseline's (negative = better than history only).
   Each metric's best experiment is chosen separately. It is an optimistic, per-variable summary; the
   frozen rationale explains the actual decision.
+- alone delta: the same, for the (latest) experiment with the variable as the only covariate.
 """
 
 from __future__ import annotations
@@ -107,10 +108,13 @@ def variable_rows(target: str) -> tuple[list[dict], dict]:
         row = {"target": target, "name": name, "kind": meta["kind"], "source": meta["source"],
                "per_series": bool(meta.get("per_series")), "status": status, "n_experiments": len(with_var),
                "description": meta["description"]}
+        alone = [r for r in with_var if r["vars"] == [name]]
         for m in METRICS:
+            b = base.get(f"mean_{m}") if base is not None else None
             vals = [r[f"mean_{m}"] for r in with_var if r.get(f"mean_{m}") is not None]
-            ok = base is not None and base.get(f"mean_{m}") is not None and vals
-            row[f"best_delta_{m}"] = round(min(vals) - base[f"mean_{m}"], 4) if ok else None
+            row[f"best_delta_{m}"] = round(min(vals) - b, 4) if b is not None and vals else None
+            solo = [r[f"mean_{m}"] for r in alone if r.get(f"mean_{m}") is not None]
+            row[f"alone_delta_{m}"] = round(solo[-1] - b, 4) if b is not None and solo else None
         rows.append(row)
     metric = (frozen or {}).get("metric") or config.tuning_metric(target)
 
@@ -144,8 +148,8 @@ def _md_target(rows: list[dict], info: dict) -> list[str]:
     else:
         out += ["- **No frozen config yet** (run `bp tune --target " + t + "`)."]
     model = (tr or {}).get("tuning_model") or config.TIMESTRAL_TUNING_MODEL
-    agent = (tr or {}).get("agent_model") or f"{config.MISTRAL_MODEL} (not recorded for this run)"
-    out += [f"- **Models**: tuner agent Mistral Vibe with `{agent}`; forecasts while tuning `{model}`, "
+    agent = f"`{tr['agent_model']}`" if tr is not None and tr.get("agent_model") else "(model not recorded)"
+    out += [f"- **Models**: tuner agent Mistral Vibe with {agent}; forecasts while tuning `{model}`, "
             f"backtests `{config.TIMESTRAL_FINAL_MODEL}`",
             f"- **Experiments**: {info['n_experiments']} complete runs on the validation folds"]
     if info["baseline"]:
@@ -164,10 +168,14 @@ def _md_target(rows: list[dict], info: dict) -> list[str]:
     if fz and fz.get("rationale"):
         out += ["", "**Rationale (frozen)**", "", "> " + fz["rationale"].replace("\n", "\n> ")]
     out += ["", f"### Variables studied ({len(rows)})", "",
-            "| variable | status | kind | per series | best Δ WAPE | best Δ WQL | best Δ MASE | experiments | description |",
-            "|---|---|---|---|---:|---:|---:|---:|---|"]
+            f"Δ alone = the variable as the only covariate, on the tuning criterion `{metric}` "
+            "(all three metrics in variables.csv).", "",
+            f"| variable | status | kind | per series | Δ alone ({metric}) | best Δ WAPE | best Δ WQL | best Δ MASE "
+            "| experiments | description |",
+            "|---|---|---|---|---:|---:|---:|---:|---:|---|"]
     for r in rows:
         out.append(f"| `{r['name']}` | {r['status']} | {r['kind']} | {'yes' if r['per_series'] else ''} | "
+                   f"{_f(r[f'alone_delta_{metric}'], 3 if metric == 'mase' else 4)} | "
                    f"{_f(r['best_delta_wape'])} | {_f(r['best_delta_wql'])} | {_f(r['best_delta_mase'], 3)} | "
                    f"{r['n_experiments']} | {r['description'].replace('|', '/')} |")
     bt = info["backtests"]
@@ -186,7 +194,9 @@ def _md_target(rows: list[dict], info: dict) -> list[str]:
                 + (f", [Langfuse]({_url(last_run['langfuse_trace_id'].iloc[0])})"
                    if _url(last_run['langfuse_trace_id'].iloc[0]) else "") + ".", ""]
         if n_runs > 1:
-            out += [f"*This window has been scored {n_runs} times: later results are no longer a fully blind test.*", ""]
+            out += [f"*This window has been scored by {n_runs} backtest runs covering {n_cfg} distinct frozen "
+                    "config(s): once a config is chosen after seeing earlier scores of this window, its result "
+                    "is no longer a fully blind test.*", ""]
         out += ["| method | WAPE | WQL | MASE | bias | coverage P10-P90 | variables |", "|---|---:|---:|---:|---:|---:|---|"]
         order = {"seasonal_naive": 0, "timestral_history_only": 1, "timestral_vibe": 2, "timestral_enriched": 3}
         for r in sorted(last_run.itertuples(), key=lambda r: order.get(r.method, 9)):
@@ -198,6 +208,7 @@ def _md_target(rows: list[dict], info: dict) -> list[str]:
 
 def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path:
     """Generate the report from the active database; returns the markdown path."""
+    db.init_schema()                       # idempotent: adds the columns/tables of newer versions
     out_dir = Path(out_dir or reports_dir())
     out_dir.mkdir(parents=True, exist_ok=True)
     targets = targets or list(config.TARGETS)
@@ -208,8 +219,9 @@ def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path
           "- **status**: `retained` = in the frozen config; `dropped` = tried, not kept; `discovered` = external "
           "signal found by the discovery agent, never tried; `not tried`.",
           "- **best Δ**: best mean validation score among the experiments containing the variable minus the "
-          "history-only baseline (negative = better). Optimistic per-variable summary; the rationale explains "
-          "the decision.",
+          "history-only baseline (negative = better). Optimistic per-variable summary (a variable that appears in "
+          "the best run inherits its score); **Δ alone** is the variable as the only covariate. The rationale "
+          "explains the decision.",
           "- **metrics**: WAPE (pooled, dominated by the largest series), WQL (pooled quantile loss over "
           "P10/P50/P90), MASE (per series, scaled by its seasonal naive, averaged: every series counts equally).",
           "- **per series**: the covariate is matched to each series (its material's sector, its origin "

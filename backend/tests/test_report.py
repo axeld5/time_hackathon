@@ -34,9 +34,18 @@ def test_report_lists_studied_and_retained_variables(loaded_db, tmp_path, capsys
 
 
 def test_report_includes_backtest_windows(loaded_db, tmp_path):
+    from datetime import date, datetime
+
+    from biscuitpilot import db
+
+    rows = [{"run_id": f"bt-report-{d}", "target": "price", "method": m, "decision_period": d, "wape": 0.2,
+             "bias": 0.0, "coverage": 0.8, "wql": 0.15, "mase": 0.9, "vars": [], "created_at": datetime(2001, 1, 1)}
+            for d in (config.HOLDOUT_DECISION, date(2024, 3, 1)) for m in ("seasonal_naive", "timestral_vibe")]
+    db.insert_df("backtests", pd.DataFrame(rows))
     path = report.write(tmp_path, ["price", "demand"])
     md = path.read_text()
     assert f"Decision {str(config.HOLDOUT_DECISION)[:7]}" in md and "frozen holdout" in md
+    assert "Decision 2024-03" in md and "extra window before the validation folds" in md
     bt = pd.read_csv(tmp_path / "backtests.csv")
     assert set(bt["method"]) >= {"seasonal_naive", "timestral_vibe"}
 

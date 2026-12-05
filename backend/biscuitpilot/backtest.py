@@ -141,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": str(e)}))
         return 1
 
+    db.init_schema()                       # idempotent migrations (e.g. backtests.langfuse_trace_id)
     targets = args.target or list(config.TARGETS)
     cfgs = {t: runner.frozen_config(t) for t in targets}
     missing = [t for t, c in cfgs.items() if c is None]
