@@ -116,6 +116,25 @@ find that event by itself, keep `real_data/` out of what it can read.
 | `proposals.csv` | `proposals` | two sourcing proposals drafted by a plain rule, not by an agent |
 | `supply_watch.csv` | (a view) | per flow: arrived against forecast, months below range |
 | `ingredient_supply_by_country.csv` | (reference) | tonnes and share per ingredient and country, Sep 2025 to Aug 2026 |
+| `imports_all_partners.csv` | (none) | imports from every partner country, in tonnes and euros, from 2015 |
+
+## The two import files
+
+`observations_imports.csv` keeps the 191 flows that trade in almost every month, because a forecast
+needs a regular series. Every import score and chart above uses that file.
+
+`imports_all_partners.csv` keeps everything Comext reports for the same 26 products from January 2015
+to August 2026: 1,966 flows, 63,012 rows, with the value in euros next to the tonnes. Use it to rank
+origins or to compute a price per kilo. For hazelnuts it adds Georgia (1,089 tonnes in 2025) and Chile
+(1,823 tonnes from January to August 2026), which the first file leaves out.
+
+Where the two files overlap, the tonnes are identical. The second file has no row for a month
+without declared trade, and 2,336 of its rows carry a value in euros with a quantity of zero, so
+divide value by quantity only above a minimum tonnage. `fetch_imports.py` downloads it again:
+
+```sh
+uv run --no-project --with httpx --with pandas python real_data/fetch_imports.py
+```
 
 ## Load it into ClickHouse
 

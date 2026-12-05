@@ -29,6 +29,21 @@ be reused with the source named.
 - For EU partners the country is where the goods were shipped from. For the others it is the country
   of origin. I am stating this from memory of Eurostat's method and did not re-read it today.
 
+### All partners, with values (`imports_all_partners.csv`)
+
+Same dataset, reporter and flow, downloaded by `fetch_imports.py` on 5 December 2026 at 13:21.
+
+- `indicators=QUANTITY_IN_100KG` and `VALUE_IN_EUROS`, `freq=M`, from 2015-01, one request per HS6
+  code, with no partner filter. Quantities are divided by 10 to give tonnes.
+- Kept: partners with a two-letter code, months up to August 2026. This drops the aggregates
+  (`WORLD`, `EXT_EU27_2020`, `INT_EU27_2020` and the like). September 2026 is dropped because its
+  total across the 26 products is 34,467 tonnes against about 220,000 in the months before: trade
+  with EU countries is not published for it yet.
+- A few two-letter codes are not ISO countries (`QP`, `QV`, `QW`, `XC`, `XK`, `XS`). They are kept
+  as Comext reports them and are small: `QW`, the largest, adds up to 1,895 tonnes over the period.
+- Rows are as reported. A month with no declared trade has no row. Comext reports a quantity of
+  exactly zero with a value in euros for 2,336 rows; these rows hold 0.0006% of the total value.
+
 | HS6 | Product | Recipe ingredient |
 |---|---|---|
 | `110100` | wheat flour | wheat flour |
