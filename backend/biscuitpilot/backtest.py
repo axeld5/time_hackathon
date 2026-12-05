@@ -2,7 +2,14 @@
 Frozen backtest on the untouched holdout: decision config.HOLDOUT_DECISION, config.HORIZON periods
 (2026-03..2026-08: the last 6 months observed for every target), final Timestral model.
 
-    bp backtest [--target T] [--model M] [--force]
+    bp backtest [--target T] [--model M] [--decision YYYY-MM] [--force] [--no-report]
+
+`--decision` (default config.HOLDOUT_DECISION) runs the same comparison on another window. It must pass
+`folds.assert_backtest_allowed`: no overlap with the validation fold windows the tuner was scored on
+(nor with the holdout window), and at least SEASON_LENGTH periods of published context for every
+target. Before the folds this leaves e.g. decision 2024-03 (window 2024-03..2024-08) with
+HISTORY_START = 2023-01; its context is short (12-14 months), so it is a harder test for Timestral.
+Rows are stored per decision_period, so each window keeps its own results.
 
 Methods compared (per target, requires a frozen config from `bp freeze` / `bp tune`):
 - seasonal_naive          : same month last year (point forecast, P10 = P50 = P90)
@@ -12,7 +19,8 @@ Methods compared (per target, requires a frozen config from `bp freeze` / `bp tu
                             announced on or before the decision
 
 Writes `forecasts` (kind='backtest', one `method` per series) and `backtests` (one row per method).
-It is meant to run ONCE per frozen config: re-running after a backtest of the same config needs --force.
+It is meant to run ONCE per frozen config and window: re-running needs --force. The variables report
+(reports/variables.md) is regenerated at the end.
 """
 
 from __future__ import annotations
@@ -28,6 +36,7 @@ import pandas as pd
 
 from . import config, db, tracing
 from .forecast import features, metrics, runner
+from .forecast import folds
 from .forecast.folds import as_date
 
 METHODS = ["seasonal_naive", "timestral_history_only", "timestral_vibe", "timestral_enriched"]
@@ -50,15 +59,17 @@ def enriched_variables(target: str, frozen: list[str], decision) -> list[str]:
     return list(frozen) + extra
 
 
-def previous_backtest(target: str):
-    df = db.query_df("SELECT max(created_at) AS last FROM {db}.backtests WHERE target = {t:String}", {"t": target})
+def previous_backtest(target: str, decision=None):
+    d = as_date(decision or config.HOLDOUT_DECISION)
+    df = db.query_df("SELECT max(created_at) AS last FROM {db}.backtests WHERE target = {t:String} "
+                     "AND decision_period = {d:Date}", {"t": target, "d": d})
     if df.empty or pd.isna(df.iloc[0]["last"]) or pd.Timestamp(df.iloc[0]["last"]).year < 2000:
         return None
     return pd.Timestamp(df.iloc[0]["last"]).tz_localize(None)
 
 
-def run_target(target: str, cfg: dict, model: str, run_id: str, lf) -> dict:
-    d = config.HOLDOUT_DECISION
+def run_target(target: str, cfg: dict, model: str, run_id: str, lf, decision=None) -> dict:
+    d = folds.assert_backtest_allowed(decision or config.HOLDOUT_DECISION, config.HORIZON, [target])
     H = config.HORIZON
     frozen = cfg["vars"]
     plans = {
@@ -74,7 +85,7 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf) -> dict:
                                              input={"vars": vars_, "decision_period": str(d)}) as span:
             inputs = features.build_inputs(target, vars_, d, H)
             if inputs["actuals"] is None:
-                raise RuntimeError(f"no actuals over the holdout for {target}")
+                raise RuntimeError(f"no actuals over the backtest window from {d} for {target}")
             if method == "seasonal_naive":
                 preds, used_model = seasonal_naive(inputs, target), "seasonal_naive"
             else:
@@ -93,12 +104,15 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf) -> dict:
         "run_id": run_id, "target": target, "method": r["method"], "decision_period": d,
         "wape": float(r["wape"]), "bias": float(r["bias"]), "coverage": float(r["coverage"]),
         "wql": float(r["wql"]), "mase": float(r["mase"]),
-        "vars": list(r["vars"]), "created_at": now} for r in results]))
+        "vars": list(r["vars"]), "created_at": now,
+        "langfuse_trace_id": lf.get_current_trace_id() or ""} for r in results]))
     return {"target": target, "decision_period": str(d), "frozen_vars": frozen, "methods": results}
 
 
-def print_table(out: list[dict]) -> None:
-    print(f"\nBacktest — decision {config.HOLDOUT_DECISION}, horizon {config.HORIZON} {config.PERIOD_NAME}s (holdout)")
+def print_table(out: list[dict], decision=None) -> None:
+    d = as_date(decision or config.HOLDOUT_DECISION)
+    kind = "holdout" if d == config.HOLDOUT_DECISION else "extra backtest window"
+    print(f"\nBacktest — decision {d}, horizon {config.HORIZON} {config.PERIOD_NAME}s ({kind})")
     print(f"{'target':<8} {'method':<24} {'WAPE':>7} {'WQL':>7} {'MASE':>6} {'bias':>7} {'cov80':>6}  vars")
     for t in out:
         for r in t["methods"]:
@@ -114,8 +128,18 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="bp backtest", description=__doc__.split("\n\n")[0])
     p.add_argument("--target", choices=list(config.TARGETS), action="append")
     p.add_argument("--model", default=config.TIMESTRAL_FINAL_MODEL)
+    p.add_argument("--decision", default=None,
+                   help="first month of the backtest window, YYYY-MM (default: the holdout, config.HOLDOUT_DECISION)")
     p.add_argument("--force", action="store_true", help="re-run although this frozen config was already backtested")
+    p.add_argument("--no-report", action="store_true", help="do not regenerate reports/variables.md")
     args = p.parse_args(argv)
+    try:
+        decision = folds.assert_backtest_allowed(
+            as_date(f"{args.decision}-01" if args.decision and len(args.decision) == 7 else args.decision)
+            if args.decision else config.HOLDOUT_DECISION)
+    except ValueError as e:
+        print(json.dumps({"error": str(e)}))
+        return 1
 
     targets = args.target or list(config.TARGETS)
     cfgs = {t: runner.frozen_config(t) for t in targets}
@@ -128,26 +152,32 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": "no frozen config for any target: run `bp tune` first"}))
         return 1
     for t, c in cfgs.items():
-        last = previous_backtest(t)
+        last = previous_backtest(t, decision)
         if last is not None and pd.Timestamp(c["frozen_at"]).tz_localize(None) < last and not args.force:
-            print(json.dumps({"error": f"{t}: this frozen config was already backtested on {last:%Y-%m-%d %H:%M}. "
-                                       "The holdout is meant to be used once; pass --force to re-run."}))
+            print(json.dumps({"error": f"{t}: this frozen config was already backtested from {decision} on "
+                                       f"{last:%Y-%m-%d %H:%M}. A backtest window is meant to be used once; "
+                                       "pass --force to re-run."}))
             return 1
 
     run_id = f"bt-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     lf = tracing.langfuse()
     out = []
+    window = "holdout" if decision == config.HOLDOUT_DECISION else "extra-window"
     with tracing.session(os.environ.get("BP_SESSION_ID") or tracing.new_session_id("backtest"), "bp-backtest",
-                         tags=["backtest", "holdout"], metadata={"run_id": run_id}):
-        with lf.start_as_current_observation(as_type="span", name="bp backtest",
+                         tags=["backtest", window, str(decision)], metadata={"run_id": run_id}):
+        with lf.start_as_current_observation(as_type="span", name=f"bp backtest {decision}",
                                              input={"targets": list(cfgs), "model": args.model,
-                                                    "decision_period": str(config.HOLDOUT_DECISION)}) as root:
+                                                    "decision_period": str(decision), "window": window}) as root:
             trace_id = lf.get_current_trace_id()
             for t, c in cfgs.items():
-                out.append(run_target(t, c, args.model, run_id, lf))
+                out.append(run_target(t, c, args.model, run_id, lf, decision))
             root.update(output=out)
     lf.flush()
-    print_table(out)
-    print(json.dumps({"run_id": run_id, "skipped_no_frozen_config": missing,
-                      "langfuse_url": tracing.trace_url(trace_id)}))
+    print_table(out, decision)
+    res = {"run_id": run_id, "decision_period": str(decision), "skipped_no_frozen_config": missing,
+           "langfuse_url": tracing.trace_url(trace_id)}
+    if not args.no_report:
+        from . import report
+        res["variables_report"] = str(report.write())
+    print(json.dumps(res))
     return 0

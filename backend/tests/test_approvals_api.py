@@ -177,6 +177,15 @@ def test_backtest_shape(client):
     assert t["series"][0]["actual"] > 0 and len(t["series"]) == 6
 
 
+def test_backtest_decision_param(client):
+    j = client.get("/api/backtest").json()
+    assert j["decision_period"] == config.HOLDOUT_DECISION.isoformat()
+    assert config.HOLDOUT_DECISION.isoformat() in j["available_decisions"]
+    other = client.get("/api/backtest", params={"decision": "2024-03-01"}).json()
+    assert other["decision_period"] == "2024-03-01" and other["targets"] == []      # never backtested here
+    assert client.get("/api/backtest", params={"decision": "nope"}).status_code == 422
+
+
 def test_experiments_shape(client):
     j = client.get("/api/experiments").json()
     t = next(t for t in j["targets"] if t["target"] == "demand")

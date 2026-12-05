@@ -38,3 +38,28 @@ def test_live_forecast_runs(loaded_db, capsys):
     fc = db.query_df("SELECT count() AS n, min(period) AS p0 FROM {db}.forecasts WHERE kind = 'live' AND target = 'volume'")
     assert fc["n"].iloc[0] == len(features.series_ids_for("volume")) * config.HORIZON
     assert pd.Timestamp(fc["p0"].iloc[0]).date() == config.LIVE_DECISION      # nowcast steps are dropped
+
+
+def test_backtest_on_an_earlier_window_keeps_the_holdout_rows(loaded_db, monkeypatch, capsys):
+    from datetime import date
+
+    cli.main(["experiment", "--target", "demand", "--vars", "", "--note", "baseline"])
+    cli.main(["freeze", "--target", "demand", "--vars", "", "--why", "history only"])
+    capsys.readouterr()
+    before = db.query_df("SELECT count() AS n FROM {db}.backtests WHERE decision_period = {d:Date}",
+                         {"d": config.HOLDOUT_DECISION})["n"].iloc[0]
+    assert backtest.main(["backtest", "--target", "demand", "--decision", "2024-06",
+                          "--model", config.TIMESTRAL_TUNING_MODEL, "--no-report"]) == 1     # overlaps a fold
+    assert "validation fold" in capsys.readouterr().out
+    assert backtest.main(["backtest", "--target", "demand", "--decision", "2024-03",
+                          "--model", config.TIMESTRAL_TUNING_MODEL, "--no-report"]) == 0
+    bt = db.query_df("SELECT method, decision_period FROM {db}.backtests WHERE target = 'demand' "
+                     "AND decision_period = {d:Date}", {"d": date(2024, 3, 1)})
+    assert set(bt["method"]) == set(backtest.METHODS)
+    after = db.query_df("SELECT count() AS n FROM {db}.backtests WHERE decision_period = {d:Date}",
+                        {"d": config.HOLDOUT_DECISION})["n"].iloc[0]
+    assert after == before
+    fc = db.query_df("SELECT min(period) AS p0, max(period) AS p1 FROM {db}.forecasts WHERE kind = 'backtest' "
+                     "AND decision_period = {d:Date}", {"d": date(2024, 3, 1)})
+    assert pd.Timestamp(fc["p0"].iloc[0]).date() == date(2024, 3, 1)
+    assert pd.Timestamp(fc["p1"].iloc[0]).date() == date(2024, 8, 1)

@@ -398,20 +398,26 @@ def _backtest_series(target: str, fc: pd.DataFrame) -> list[dict]:
     return series
 
 
-def backtest() -> dict:
+def backtest(decision: date | None = None) -> dict:
+    """Latest backtest per target and method for one window: `decision` (default the frozen holdout).
+    `available_decisions` lists every backtested window (additive field)."""
+    decision = decision or config.HOLDOUT_DECISION
+    avail = db.query_df("SELECT DISTINCT decision_period FROM {db}.backtests ORDER BY decision_period")
+    available = [pd.Timestamp(x).date() for x in avail["decision_period"]] if len(avail) else []
     bt = db.query_df("""
-        SELECT target, method, argMax(decision_period, created_at) AS decision_period,
+        SELECT target, method, decision_period,
                argMax(wape, created_at) AS wape, argMax(bias, created_at) AS bias,
                argMax(coverage, created_at) AS coverage, argMax(wql, created_at) AS wql,
                argMax(mase, created_at) AS mase, argMax(vars, created_at) AS vars
-        FROM {db}.backtests GROUP BY target, method""")
+        FROM {db}.backtests WHERE decision_period = {d:Date} GROUP BY target, method, decision_period""",
+                     {"d": decision})
     out = []
     if bt.empty:
-        return {"targets": out}
+        return {"targets": out, "decision_period": decision, "available_decisions": available}
     bt["decision_period"] = pd.to_datetime(bt["decision_period"]).dt.date
     for target in [t for t in config.TARGETS if t in set(bt["target"])]:
         rows = bt[bt["target"] == target]
-        dp = max(rows["decision_period"])
+        dp = decision
         order = {m: i for i, m in enumerate(METHODS)}
         methods = [{"method": r.method, "wape": _num(r.wape), "bias": _num(r.bias), "coverage": _num(r.coverage),
                     "wql": _num(r.wql), "mase": _num(r.mase), "vars": list(r.vars)}
@@ -419,7 +425,7 @@ def backtest() -> dict:
         fc = data.backtest_forecasts(target, dp)
         series = _backtest_series(target, fc) if len(fc) else []
         out.append({"target": target, "decision_period": dp, "methods": methods, "series": series})
-    return {"targets": out}
+    return {"targets": out, "decision_period": decision, "available_decisions": available}
 
 
 def experiments() -> dict:

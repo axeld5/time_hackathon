@@ -61,3 +61,51 @@ def earliest_fold() -> date:
 def fold_windows(horizon: int = config.HORIZON) -> list[dict]:
     return [{"fold": str(d), "first_period": str(d), "last_period": str(last_forecast_period(d, horizon))}
             for d in validation_folds(horizon)]
+
+
+class BacktestWindowError(ValueError):
+    """Raised when a backtest decision would score periods the tuner was scored on."""
+
+
+def _overlaps(a: date, b: date, horizon: int) -> bool:
+    return a <= last_forecast_period(b, horizon) and b <= last_forecast_period(a, horizon)
+
+
+def assert_backtest_allowed(decision, horizon: int = config.HORIZON, targets=None) -> date:
+    """A backtest decision is either the frozen holdout (config.HOLDOUT_DECISION) or an extra window that
+
+    - scores no period of any validation fold window (those scores drove the tuner's choices) nor of the
+      holdout window (kept for its own backtest);
+    - leaves every target at least SEASON_LENGTH periods of published context after HISTORY_START (so the
+      seasonal naive and the MASE scale exist), given each target's publication lag.
+    Everything is computed from config, nothing is specific to a date."""
+    d = as_date(decision)
+    if d != config.period_of(d):
+        raise BacktestWindowError(f"decision {d} is not the first day of a {config.PERIOD_NAME}")
+    if d == config.HOLDOUT_DECISION:
+        return d
+    hit = [str(f) for f in config.VALIDATION_DECISIONS if _overlaps(d, f, horizon)]
+    if hit:
+        raise BacktestWindowError(f"window {d}..{last_forecast_period(d, horizon)} overlaps the validation "
+                                  f"fold(s) {hit} used by the tuner")
+    if _overlaps(d, config.HOLDOUT_DECISION, horizon):
+        raise BacktestWindowError(f"window {d}..{last_forecast_period(d, horizon)} overlaps the holdout window "
+                                  f"from {config.HOLDOUT_DECISION}")
+    for t in targets or config.TARGETS:
+        n = config.periods_between(config.HISTORY_START, config.add_periods(d, -config.target_lag(t)))
+        if n < config.SEASON_LENGTH:
+            raise BacktestWindowError(f"{t}: only {n} {config.PERIOD_NAME}s of published context before {d} "
+                                      f"(need {config.SEASON_LENGTH} from {config.HISTORY_START})")
+    return d
+
+
+def earlier_backtest_decisions(horizon: int = config.HORIZON) -> list[date]:
+    """Every decision before the first validation fold that passes `assert_backtest_allowed`."""
+    out, d = [], config.HISTORY_START
+    while d < min(config.VALIDATION_DECISIONS):
+        try:
+            out.append(assert_backtest_allowed(d, horizon))
+        except BacktestWindowError:
+            pass
+        d = config.add_periods(d, 1)
+    return out

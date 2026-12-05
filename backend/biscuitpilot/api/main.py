@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import asynccontextmanager
+from datetime import date
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -102,8 +103,9 @@ def get_proposals(status: str = Query("all", pattern="^(pending|approved|rejecte
 
 
 @dbr.get("/backtest")
-def get_backtest():
-    return views.clean(views.backtest())
+def get_backtest(decision: date | None = Query(None, description="backtest window (first month, YYYY-MM-01); "
+                                                                 "default: the frozen holdout")):
+    return views.clean(views.backtest(decision))
 
 
 @dbr.get("/experiments")

@@ -60,3 +60,19 @@ def test_evaluate_refuses_tampered_folds(monkeypatch, loaded_db):
     monkeypatch.setattr(config, "VALIDATION_DECISIONS", [config.HOLDOUT_DECISION])
     with pytest.raises(HoldoutAccessError):
         cli.evaluate("demand", [])
+
+
+def test_backtest_guard_is_computed_from_config(monkeypatch):
+    from biscuitpilot.forecast.folds import BacktestWindowError, assert_backtest_allowed, earlier_backtest_decisions
+
+    assert assert_backtest_allowed(config.HOLDOUT_DECISION) == config.HOLDOUT_DECISION
+    assert earlier_backtest_decisions() == [date(2024, 3, 1)]           # with HISTORY_START 2023-01
+    assert_backtest_allowed(date(2024, 3, 1))
+    with pytest.raises(BacktestWindowError, match="validation fold"):
+        assert_backtest_allowed(date(2024, 4, 1))                         # window reaches the 2024-09 fold
+    with pytest.raises(BacktestWindowError, match="context"):
+        assert_backtest_allowed(date(2024, 2, 1))                         # volume: 11 months of context
+    with pytest.raises(BacktestWindowError, match="holdout"):
+        assert_backtest_allowed(config.add_periods(config.HOLDOUT_DECISION, 1))
+    monkeypatch.setattr(config, "HISTORY_START", date(2022, 1, 1))       # longer history: more windows
+    assert earlier_backtest_decisions()[0] == date(2023, 3, 1) and date(2024, 3, 1) in earlier_backtest_decisions()

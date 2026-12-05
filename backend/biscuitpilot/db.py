@@ -133,8 +133,10 @@ CREATE TABLE IF NOT EXISTS {DB}.forecasts (
 CREATE TABLE IF NOT EXISTS {DB}.backtests (
     run_id String, target LowCardinality(String), method LowCardinality(String),
     decision_period Date, wape Float64, bias Float64, coverage Float64, vars Array(String),
-    created_at DateTime64(3, 'UTC'), wql Float64 DEFAULT nan, mase Float64 DEFAULT nan
+    created_at DateTime64(3, 'UTC'), wql Float64 DEFAULT nan, mase Float64 DEFAULT nan,
+    langfuse_trace_id String DEFAULT ''
 ) ENGINE = MergeTree ORDER BY (target, method, created_at);
+ALTER TABLE {DB}.backtests ADD COLUMN IF NOT EXISTS langfuse_trace_id String DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS {DB}.procurement_proposals (
     proposal_id String, run_id String, material_id LowCardinality(String),
