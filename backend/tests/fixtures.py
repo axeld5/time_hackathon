@@ -8,7 +8,8 @@ Small offline dataset following the schema exactly, built with the SAME code pat
 What it contains (all SYNTHETIC, monthly):
 - real_indices: FR/C1072 (seasonal, August dip, trend), FR/C107, DE/C1072, FRED/PCOCOUSDM, a few
   sector indices matched to the flows (FR/C1051, FR/C1061, DE/C105, DE/C10, a stale DE/C1061) and the
-  HS6 import totals 'COMEXT/<hs6>';
+  HS6 import totals 'COMEXT/<hs6>', every partner flow 'COMEXT/<hs6>/<ISO2>' and unit value
+  'COMEXT_UV/...', and the candidate `catalogue` built from them;
 - import flows for every material's HS6 from DE, IT and TR (TR hazelnuts collapse from 2025-09);
 - period_features (weekdays, working days) from the real calendar code;
 - company sales anchored on FR/C1072, stock snapshot, open orders (simulate.company);
@@ -29,7 +30,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("BP_DATABASE", "bp_test_forecast")
 
-from biscuitpilot import config, db, publicdata, refdata  # noqa: E402
+from biscuitpilot import catalogue, config, db, publicdata, refdata  # noqa: E402
 from biscuitpilot.simulate import company  # noqa: E402
 
 START = config.HISTORY_START      # the whole model context
@@ -42,7 +43,7 @@ STALE_END = date(2023, 12, 1)        # DE/C1061 stops publishing here
 TABLES = ["sites", "channels", "materials", "items", "bom", "suppliers", "real_indices", "supply_flows",
           "period_features", "sales", "material_stock", "open_orders", "external_signals",
           "forecast_experiments", "frozen_configs", "forecasts", "backtests", "procurement_proposals",
-          "approvals", "purchase_orders"]
+          "approvals", "purchase_orders", "catalogue", "screening"]
 
 
 def _months(start: date, end: date) -> list[date]:
@@ -105,12 +106,12 @@ def build(seed: int = config.SEED) -> dict[str, pd.DataFrame]:
     rng = np.random.default_rng(seed)
     ri = indices(rng)
     raw = flows(rng)
-    ri = pd.concat([ri, publicdata.hs6_totals(raw)], ignore_index=True)
+    ri = pd.concat([ri, publicdata.hs6_totals(raw), publicdata.partner_series(raw, FLOW_END)], ignore_index=True)
     sup, sel = publicdata.select_suppliers(raw)
     tables = {**publicdata.dimension_frames(), "suppliers": sup, "real_indices": ri,
               "supply_flows": publicdata.complete_flows(sel, FLOW_END),
               "period_features": publicdata.calendar_features(START, config.add_periods(config.LIVE_DECISION, 18)),
-              "external_signals": signals()}
+              "external_signals": signals(), "catalogue": catalogue.build(ri)}
     fr = ri[ri["index_id"] == config.DEMAND_INDEX_ID]
     demand = company.company_demand(pd.Series(fr["value"].values, index=fr["period"].values))
     suppliers = [refdata.Supplier(**{**r, "nominal_lead_days": int(r["nominal_lead_days"])})

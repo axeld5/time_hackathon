@@ -14,6 +14,8 @@ COMMANDS = {
     "generate": ("biscuitpilot.simulate.company", "Generate the synthetic company layer (sales, stock, orders)"),
     # forecasting + tuning
     "vars": ("biscuitpilot.tuner.cli", "List the candidate variables of a target"),
+    "screen-vars": ("biscuitpilot.screening", "Pre-screen the candidate catalogue for a target (no LLM)"),
+    "search-vars": ("biscuitpilot.screening", "Search the screened candidate catalogue (tuner tool)"),
     "experiment": ("biscuitpilot.tuner.cli", "Evaluate a variable set on the validation folds"),
     "history": ("biscuitpilot.tuner.cli", "Experiment history"),
     "freeze": ("biscuitpilot.tuner.cli", "Freeze the configuration of a target"),

@@ -10,6 +10,7 @@ from biscuitpilot.tuner import cli, run
 
 def test_experiment_writes_one_row_per_fold(loaded_db, capsys):
     before = len(cli.experiments_df("volume"))
+    had_baseline = any(not r["vars"] for r in cli.runs("volume"))
     assert cli.main(["experiment", "--target", "volume", "--vars", "weekdays", "--note", "weekdays drive imports"]) == 0
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert set(out) >= {"mean_wape", "per_fold", "bias", "coverage", "baseline_wape_history_only"}
@@ -20,7 +21,7 @@ def test_experiment_writes_one_row_per_fold(loaded_db, capsys):
     assert set(rows["note"]) == {"weekdays drive imports"}
     assert all(list(v) == ["weekdays"] for v in rows["vars"])
     # + auto baseline rows (history only), computed once
-    assert len(df) == before + 2 * len(config.VALIDATION_DECISIONS)
+    assert len(df) == before + (1 if had_baseline else 2) * len(config.VALIDATION_DECISIONS)
 
 
 def test_freeze_requires_an_experiment_then_history(loaded_db, capsys):

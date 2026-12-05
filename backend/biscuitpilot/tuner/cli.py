@@ -73,25 +73,33 @@ def list_variables(target: str) -> list[dict]:
 
 
 def tunable_variables(target: str) -> set[str]:
-    """Variables available at any validation fold (never looks past the last fold)."""
+    """Registry variables available at any validation fold (never looks past the last fold)."""
     out = set()
     for d in folds.validation_folds():
         out |= {v["name"] for v in features.available_variables(target, d)}
     return out
 
 
+def unknown_variables(target: str, variables: list[str]) -> list[str]:
+    """Names that are neither registry variables available at a validation fold nor catalogue series
+    (`bp search-vars`) published at a validation fold."""
+    known = tunable_variables(target)
+    return [v for v in variables if v not in known
+            and not any(features.catalogue_variable(v, target, d) for d in folds.validation_folds())]
+
+
 def evaluate(target: str, variables: list[str], model: str | None = None,
              horizon: int = config.HORIZON, lf=None) -> dict:
     """Forecast every validation fold with `variables`; per-fold and mean metrics."""
     model = model or config.TIMESTRAL_TUNING_MODEL
-    unknown = [v for v in variables if v not in tunable_variables(target)]
+    unknown = unknown_variables(target, variables)
     if unknown:
-        raise ValueError(f"unknown variables for {target}: {unknown}. Run `bp vars --target {target}`.")
+        raise ValueError(f"unknown variables for {target}: {unknown}. Run `bp vars --target {target}` or "
+                         f"`bp search-vars --target {target}`.")
     per_fold = []
     for fold in folds.validation_folds(horizon):
         folds.assert_tuning_allowed(fold, horizon)
-        avail = {v["name"] for v in features.available_variables(target, fold)}
-        used = [v for v in variables if v in avail]          # signals not yet announced at this fold = absent
+        used = [v for v in variables if features.is_available(target, v, fold)]   # not yet published = absent
         inputs = features.build_inputs(target, used, fold, horizon)
         preds = runner.predict(inputs, model)
         act = inputs["actuals"]
@@ -228,7 +236,7 @@ def freeze(target: str, variables: list[str], why: str, metric: str | None = Non
     metric = resolve_metric(target, metric)
     if not why.strip():
         raise ValueError(f"--why is required: list the variables kept AND dropped, with their {metric} effect")
-    unknown = [v for v in variables if v not in tunable_variables(target)]
+    unknown = unknown_variables(target, variables)
     if unknown:
         raise ValueError(f"unknown variables for {target}: {unknown}")
     match = [r for r in runs(target) if sorted(r["vars"]) == sorted(variables)]

@@ -73,6 +73,23 @@ CREATE TABLE IF NOT EXISTS {DB}.real_indices (
     period Date, index_id LowCardinality(String), value Float64, source String
 ) ENGINE = ReplacingMergeTree ORDER BY (index_id, period);
 
+-- candidate covariate series (values in real_indices), loaded by `bp load-eurostat` (biscuitpilot/catalogue.py).
+-- name = stable covariate name (prod_<iso2>_<nace>, imp_<hs6>_<iso2>, uv_<hs6>_<iso2>, fred_<id>);
+-- materials = material ids it relates to (same HS6 code, or NACE code in the material's chain)
+CREATE TABLE IF NOT EXISTS {DB}.catalogue (
+    name String, index_id String, dataset LowCardinality(String), country String, code String,
+    label String, unit String, first_period Date, last_period Date, n_points UInt32,
+    publication_lag UInt8, materials Array(String), description String
+) ENGINE = ReplacingMergeTree ORDER BY name;
+
+-- `bp screen-vars`: one row per run x target x scope ('all' or a material id) x catalogue entry.
+-- score = mean |rank correlation| of YoY growth over the scope's series at best_lag, data < cutoff only
+CREATE TABLE IF NOT EXISTS {DB}.screening (
+    run_id String, target LowCardinality(String), scope LowCardinality(String), name String,
+    score Float64, mean_r Float64, best_lag UInt8, n_points UInt32, n_series UInt32, rank UInt32,
+    top UInt8, cutoff Date, screened_at DateTime64(3, 'UTC'), history_start Date
+) ENGINE = MergeTree ORDER BY (target, run_id, scope, rank);
+
 -- REAL French imports per supplier (= origin country) and period (Comext): tonnes, euros and
 -- unit value EUR/kg (NaN when the flow is too small for a meaningful price). Targets 'volume', 'price'.
 CREATE TABLE IF NOT EXISTS {DB}.supply_flows (
