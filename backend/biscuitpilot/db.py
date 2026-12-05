@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -160,10 +161,15 @@ STORAGE = os.environ.get("BP_STORAGE", "local")   # 'local' (chDB) | 'cloud' (Cl
 CHDB_PATH = Path(os.environ.get("BP_CHDB_PATH", config.DATA_DIR / "chdb"))
 
 
+# Serialises access to the embedded chDB session (not thread-safe) across threads of one process
+# (e.g. the FastAPI threadpool + background jobs). Re-entrant so a job can hold it around close().
+LOCK = threading.RLock()
+
+
 class LocalClient:
     """Tiny subset of the clickhouse-connect client API on top of chDB (embedded ClickHouse).
 
-    Note: a chDB data directory is locked by one process at a time.
+    Note: a chDB data directory is locked by one process at a time (see `close()`).
     """
 
     def __init__(self, path: Path):
@@ -172,8 +178,13 @@ class LocalClient:
         path.mkdir(parents=True, exist_ok=True)
         self._s = session.Session(str(path))
 
+    def close(self) -> None:
+        with LOCK:
+            self._s.close()
+
     def command(self, sql: str, parameters: dict | None = None):
-        res = self._s.query(sql, "CSV", params=parameters or None)
+        with LOCK:
+            res = self._s.query(sql, "CSV", params=parameters or None)
         text = str(res).strip()
         if not text:
             return None
@@ -183,7 +194,8 @@ class LocalClient:
             return text.strip('"')
 
     def query_df(self, sql: str, parameters: dict | None = None) -> pd.DataFrame:
-        df = self._s.query(sql, "DataFrame", params=parameters or None)
+        with LOCK:
+            df = self._s.query(sql, "DataFrame", params=parameters or None)
         return df if isinstance(df, pd.DataFrame) else pd.DataFrame()
 
     def insert_df(self, table_name: str, df: pd.DataFrame) -> None:
@@ -192,13 +204,33 @@ class LocalClient:
         try:
             df.to_parquet(tmp, index=False)
             cols = ", ".join(f"`{c}`" for c in df.columns)
-            self._s.query(f"INSERT INTO {table_name} ({cols}) SELECT {cols} FROM file('{tmp}', Parquet)")
+            with LOCK:
+                self._s.query(f"INSERT INTO {table_name} ({cols}) SELECT {cols} FROM file('{tmp}', Parquet)")
         finally:
             os.unlink(tmp)
 
 
-@lru_cache(maxsize=1)
 def client():
+    with LOCK:
+        return _client()
+
+
+def close() -> None:
+    """Release the chDB data directory (so a subprocess, e.g. `bp experiment`, can open it).
+
+    Hold `LOCK` around close() + the subprocess so no other thread reopens it meanwhile; the next
+    `client()` call reopens the session lazily.
+    """
+    with LOCK:
+        if _client.cache_info().currsize:
+            c = _client()
+            if hasattr(c, "close"):
+                c.close()
+        _client.cache_clear()
+
+
+@lru_cache(maxsize=1)
+def _client():
     if STORAGE == "local":
         return LocalClient(CHDB_PATH)
     missing = [k for k in ("CLICKHOUSE_HOST", "CLICKHOUSE_PASSWORD") if not os.environ.get(k)]
