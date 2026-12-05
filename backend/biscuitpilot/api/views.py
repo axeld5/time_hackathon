@@ -1,5 +1,5 @@
 """
-Read models of the HTTP API (pure functions returning JSON-ready dicts; shapes = CONTRACTS.md).
+Read models of the HTTP API (pure functions returning JSON-ready dicts; shapes = api/schemas.py).
 
 Risk rules (documented, deliberately simple)
 --------------------------------------------

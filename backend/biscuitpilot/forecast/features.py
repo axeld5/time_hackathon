@@ -327,7 +327,7 @@ def _standardize(x: np.ndarray, n_hist: int) -> np.ndarray:
 
 def build_inputs(target: str, variables: list[str], decision, horizon: int = config.HORIZON,
                  series_ids: list[str] | None = None) -> dict:
-    """Timestral inputs per CONTRACTS.md. Unknown variables (not available at the decision) raise."""
+    """Timestral inputs per docs/contracts.md. Unknown variables (not available at the decision) raise."""
     _check_target(target)
     d = as_date(decision)
     if d != config.period_of(d):

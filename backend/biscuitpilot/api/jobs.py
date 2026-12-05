@@ -118,7 +118,7 @@ def reintegrate_variable(log, target: str, name: str) -> dict:
       - `biscuitpilot.tuner.run.validate_variables(target, vars) -> dict`
         evaluates a variable set on the validation folds (may run `bp experiment` subprocesses,
         hence `db_released()`); expected keys: wape (mean), baseline_wape, per_fold (optional).
-      - `biscuitpilot.forecast.runner.forecast(target, variables, decision, horizon)` (CONTRACTS.md)
+      - `biscuitpilot.forecast.runner.forecast(target, variables, decision, horizon)` (docs/contracts.md)
         -> DataFrame series_id, period, p10, p50, p90; written here as a new kind='live' run.
       - `biscuitpilot.prescribe.procurement.propose`.
     """

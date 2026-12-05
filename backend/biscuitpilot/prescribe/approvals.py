@@ -121,7 +121,7 @@ def _num(x):
 
 
 def to_api(row: dict) -> dict:
-    """Row -> `Proposal` JSON of CONTRACTS.md (+ additive `po_id`)."""
+    """Row -> `Proposal` JSON (api/schemas.py)."""
     m = refdata.materials_by_id().get(row["material_id"])
     s = refdata.suppliers_by_id().get(row["supplier_id"])
     return {
