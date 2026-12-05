@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
-from . import config, db, tracing
+from . import db, refdata, tracing
 
 STATUSES = ("approved", "rejected", "modified")
 
@@ -44,7 +44,7 @@ class AlreadyExecutedError(Exception):
 # --------------------------------------------------------------------------- reads
 _SELECT = """
 SELECT p.proposal_id AS proposal_id, p.run_id AS run_id, p.material_id AS material_id,
-       p.supplier_id AS supplier_id, p.order_week AS order_week, p.delivery_week AS delivery_week,
+       p.supplier_id AS supplier_id, p.order_period AS order_period, p.delivery_period AS delivery_period,
        p.qty AS qty, p.expected_unit_price AS expected_unit_price, p.expected_cost AS expected_cost,
        p.reason_code AS reason_code, p.explanation AS explanation,
        p.langfuse_trace_id AS langfuse_trace_id, p.created_at AS created_at,
@@ -67,7 +67,7 @@ def _norm(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty:
         return df
     df = df.copy()
-    for c in ("order_week", "delivery_week"):
+    for c in ("order_period", "delivery_period"):
         df[c] = pd.to_datetime(df[c]).dt.date
     df["status"] = df["decision"].fillna("").replace("", "pending")
     # object dtype on purpose: pandas 3 string columns turn None into NaN (truthy)
@@ -95,7 +95,7 @@ def proposals_df(status: str = "all", material_id: str | None = None, all_runs: 
         where.append("p.material_id = {mid:String}")
         params["mid"] = material_id
     sql = _SELECT + (" WHERE " + " AND ".join(where) if where else "") + \
-        " ORDER BY p.order_week, p.material_id, p.supplier_id"
+        " ORDER BY p.order_period, p.material_id, p.supplier_id"
     df = _norm(db.query_df(sql, params))
     if len(df) and status and status != "all":
         df = df[df["status"] == status]
@@ -122,13 +122,13 @@ def _num(x):
 
 def to_api(row: dict) -> dict:
     """Row -> `Proposal` JSON of CONTRACTS.md (+ additive `po_id`)."""
-    m = config.MATERIALS_BY_ID.get(row["material_id"])
-    s = config.SUPPLIERS_BY_ID.get(row["supplier_id"])
+    m = refdata.materials_by_id().get(row["material_id"])
+    s = refdata.suppliers_by_id().get(row["supplier_id"])
     return {
         "proposal_id": row["proposal_id"], "material_id": row["material_id"],
         "material_name": m.name if m else row["material_id"], "unit": m.unit if m else "",
         "supplier_id": row["supplier_id"], "supplier_name": s.name if s else row["supplier_id"],
-        "order_week": row["order_week"].isoformat(), "delivery_week": row["delivery_week"].isoformat(),
+        "order_period": row["order_period"].isoformat(), "delivery_period": row["delivery_period"].isoformat(),
         "qty": round(float(row["qty"]), 2), "expected_unit_price": round(float(row["expected_unit_price"]), 4),
         "expected_cost": round(float(row["expected_cost"]), 2), "reason_code": row["reason_code"],
         "explanation": row["explanation"], "status": row["status"],
@@ -158,24 +158,24 @@ def _trace_span(name: str, row: dict, input: dict, output: dict) -> None:
                 pass
         lf.flush()
     except Exception as e:  # noqa: BLE001 - tracing must never block a human decision
-        print(f"[approvals] Langfuse indisponible: {e}")
+        print(f"[approvals] Langfuse unavailable: {e}")
 
 
 # --------------------------------------------------------------------------- writes
 def decide(proposal_id: str, status: str, decided_by: str, comment: str = "", qty_override: float | None = None) -> dict:
     if status not in STATUSES:
-        raise ValueError(f"status doit être l'un de {STATUSES}")
+        raise ValueError(f"status must be one of {STATUSES}")
     if not decided_by or not str(decided_by).strip():
-        raise ValueError("decided_by est obligatoire")
+        raise ValueError("decided_by is required")
     if status == "modified":
         if qty_override is None or float(qty_override) <= 0:
-            raise ValueError("une modification exige une quantité (qty_override > 0)")
+            raise ValueError("a modification requires a quantity (qty_override > 0)")
         qty_override = float(qty_override)
     else:
         qty_override = None
     row = get_row(proposal_id)
     if row.get("po_id"):
-        raise AlreadyExecutedError(f"proposition {proposal_id} déjà exécutée ({row['po_id']})")
+        raise AlreadyExecutedError(f"proposal {proposal_id} already executed ({row['po_id']})")
     now = datetime.now(timezone.utc)
     last = row.get("decided_at")
     if last is not None and not pd.isna(last):
@@ -190,7 +190,7 @@ def decide(proposal_id: str, status: str, decided_by: str, comment: str = "", qt
                 input={"proposal_id": proposal_id, "decided_by": decided_by, "status": status,
                        "qty_override": qty_override, "comment": comment,
                        "proposal": {"material_id": row["material_id"], "supplier_id": row["supplier_id"],
-                                    "qty": float(row["qty"]), "order_week": str(row["order_week"])}},
+                                    "qty": float(row["qty"]), "order_period": str(row["order_period"])}},
                 output={"status": status})
     return get_proposal(proposal_id)
 
@@ -204,16 +204,16 @@ def execute(proposal_id: str) -> dict:
     if row.get("po_id"):
         return {"po_id": row["po_id"], "status": "outbox", "proposal_id": proposal_id, "created": False}
     if row["status"] not in ("approved", "modified"):
-        raise NotApprovedError(f"proposition {proposal_id} non approuvée (statut : {row['status']})")
+        raise NotApprovedError(f"proposal {proposal_id} is not approved (status: {row['status']})")
     qty = float(row["qty_override"]) if row["status"] == "modified" else float(row["qty"])
     po = {"po_id": po_id_for(proposal_id), "proposal_id": proposal_id, "supplier_id": row["supplier_id"],
-          "material_id": row["material_id"], "qty": qty, "order_week": row["order_week"], "status": "outbox",
+          "material_id": row["material_id"], "qty": qty, "order_period": row["order_period"], "status": "outbox",
           "created_at": datetime.now(timezone.utc)}
     db.insert_df("purchase_orders", pd.DataFrame([po]))
     _trace_span("execute", row, input={"proposal_id": proposal_id, "approved_by": row.get("decided_by"),
                                        "decision": row["status"]},
                 output={"po_id": po["po_id"], "qty": qty, "status": "outbox",
-                        "note": "écrit dans l'outbox, rien n'est envoyé au fournisseur"})
+                        "note": "written to the outbox, nothing is sent to the supplier"})
     return {"po_id": po["po_id"], "status": "outbox", "proposal_id": proposal_id, "qty": qty, "created": True}
 
 
@@ -225,14 +225,15 @@ def outbox() -> pd.DataFrame:
 def _print_list(status: str, all_runs: bool) -> None:
     df = proposals_df(status, all_runs=all_runs)
     if df.empty:
-        print("Aucune proposition.")
+        print("No proposal.")
         return
+    mats = refdata.materials_by_id()
     for r in df.itertuples():
-        unit = config.MATERIALS_BY_ID[r.material_id].unit if r.material_id in config.MATERIALS_BY_ID else ""
+        unit = mats[r.material_id].unit if r.material_id in mats else ""
         q = f"{r.qty:,.0f}" + (f" -> {r.qty_override:,.0f}" if r.status == "modified" else "")
         po = f"  [{r.po_id}]" if r.po_id else ""
-        print(f"{r.proposal_id}  {r.status:<9} {r.material_id:<10} {r.supplier_id:<20} {q} {unit:<4} "
-              f"cmd {r.order_week}  liv {r.delivery_week}  {r.expected_cost:>10,.0f} €  {r.reason_code}{po}")
+        print(f"{r.proposal_id}  {r.status:<9} {r.material_id:<20} {r.supplier_id:<26} {q} {unit:<4} "
+              f"order {r.order_period}  delivery {r.delivery_period}  EUR {r.expected_cost:>10,.0f}  {r.reason_code}{po}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -257,9 +258,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             res = execute(a.proposal_id)
         except NotApprovedError as e:
-            print(f"Refusé : {e}")
+            print(f"Refused: {e}")
             return 1
-        print(f"{res['po_id']} -> outbox{'' if res.get('created') else ' (déjà présent)'}")
+        print(f"{res['po_id']} -> outbox{'' if res.get('created') else ' (already there)'}")
         print(outbox().to_string(index=False))
         return 0
     ap = argparse.ArgumentParser(prog="bp approve")
@@ -272,8 +273,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         p = decide(a.proposal_id, a.status, a.decided_by, a.comment, a.qty)
     except (ValueError, ProposalNotFound, AlreadyExecutedError) as e:
-        print(f"Erreur : {e}")
+        print(f"Error: {e}")
         return 1
-    print(f"{p['proposal_id']}: {p['status']} par {a.decided_by}"
-          + (f" (qté {p['qty_override']:,.0f})" if p["qty_override"] else ""))
+    print(f"{p['proposal_id']}: {p['status']} by {a.decided_by}"
+          + (f" (qty {p['qty_override']:,.0f})" if p["qty_override"] else ""))
     return 0

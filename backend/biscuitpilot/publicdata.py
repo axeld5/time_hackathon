@@ -7,7 +7,7 @@ the master data into the active database.
 - French imports by HS6 product and partner country, tonnes and euros, Eurostat Comext `DS-045409`,
   for the HS6 code of every purchased material (master/materials.csv) -> `supply_flows`.
   Unit value = euros / kg, used as the supplier price (NaN when the monthly flow is under
-  config.MIN_QTY_FOR_PRICE_T). A month with no reported trade counts as zero, up to the last month
+  config.MIN_QTY_FOR_PRICE_T, or more than 3x away from the flow's median unit value: mis-declared lots). A month with no reported trade counts as zero, up to the last month
   Comext has published for all partners (see `comext_cutoff`).
 - Commodity price indices (FRED, IMF primary commodity prices) -> `real_indices` ('FRED/<id>').
 - Calendar covariates (weekdays, French working days) -> `period_features`.
@@ -306,6 +306,9 @@ def complete_flows(flows: pd.DataFrame, cutoff: date | None) -> pd.DataFrame:
     df = pd.concat(out, ignore_index=True)
     ok = df["qty_t"] >= config.MIN_QTY_FOR_PRICE_T
     df["unit_price"] = np.where(ok, df["value_eur"] / (df["qty_t"] * 1000.0).where(ok, 1.0), np.nan)
+    # outliers (mis-declared small shipments): more than 3x away from the supplier's median unit value
+    med = df.groupby("supplier_id")["unit_price"].transform("median")
+    df.loc[(df["unit_price"] > 3 * med) | (df["unit_price"] < med / 3) | (df["unit_price"] <= 0), "unit_price"] = np.nan
     return df[["period", "supplier_id", "material_id", "hs6", "partner", "qty_t", "value_eur", "unit_price"]]
 
 

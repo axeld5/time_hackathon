@@ -5,7 +5,7 @@ tools (validation folds only), and must end with `./bp freeze`.
 
 The whole Vibe run is one Langfuse trace (tracing.vibe_run); each `bp experiment` it launches is its own
 trace in the same Langfuse session (BP_SESSION_ID). After the run, Vibe's tool calls are audited for any
-attempt to reach the simulator, the ground truth or the holdout backtest.
+attempt to reach the simulator, the raw data snapshots or the holdout backtest.
 
 chDB locks its data directory per process: this parent process does NOT open the database until Vibe
 has exited, so that the `bp experiment` subprocesses can.
@@ -24,7 +24,7 @@ from .. import config, context, tracing
 
 
 def validate_variables(target: str, variables: list[str], note: str = "") -> dict:
-    """Evaluate a variable set on the validation folds, for the dashboard's « Réintégrer » button.
+    """Evaluate a variable set on the validation folds, for the dashboard's "Reintegrate" button.
 
     Runs `bp experiment` in a SUBPROCESS (the API wraps this call in `jobs.db_released()` so the
     subprocess can open the chDB directory). Returns {wape, baseline_wape, per_fold, trace_id}.
@@ -33,22 +33,22 @@ def validate_variables(target: str, variables: list[str], note: str = "") -> dic
     import sys
 
     cmd = [sys.executable, "-m", "biscuitpilot.cli", "experiment", "--target", target,
-           "--vars", ",".join(variables), "--note", note or "réintégration manuelle depuis le tableau de bord"]
+           "--vars", ",".join(variables), "--note", note or "manual reintegration from the dashboard"]
     env = {**os.environ, "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1", "BP_DATABASE": config.DATABASE}
     p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1800)
     lines = [ln for ln in p.stdout.splitlines() if ln.strip().startswith("{")]
     if p.returncode != 0 or not lines:
-        raise RuntimeError(f"bp experiment a échoué (code {p.returncode}) : {(p.stderr or p.stdout)[-400:]}")
+        raise RuntimeError(f"bp experiment failed (code {p.returncode}): {(p.stderr or p.stdout)[-400:]}")
     res = json.loads(lines[-1])
     if "error" in res:
-        raise RuntimeError(f"bp experiment : {res['error']}")
+        raise RuntimeError(f"bp experiment: {res['error']}")
     return {"wape": res.get("mean_wape"), "baseline_wape": res.get("baseline_wape_history_only"),
             "per_fold": res.get("per_fold"), "trace_id": res.get("langfuse_trace_id", "")}
 
 
 AUDIT_PATTERNS = {
     "simulator source": re.compile(r"simulate/|biscuitpilot\.simulate|\bbp\s+generate\b"),
-    "ground truth": re.compile(r"_truth"),
+    "real data snapshots": re.compile(r"real_data|data/raw"),
     "holdout backtest": re.compile(r"\bbacktest\b"),
     "direct database access": re.compile(r"data/chdb|\bchdb\b|clickhouse", re.I),
     "secrets": re.compile(r"\.env\b"),
@@ -70,7 +70,7 @@ exec "$BACKEND/.venv/bin/bp" "$@"
 
 PROMPT = """You are the forecast tuner of BiscuitPilot, a raw-material procurement assistant for a manufacturer.
 Timestral, a time-series foundation model, forecasts the target `{target}`
-26 weeks ahead. Your job: decide WHICH covariates Timestral should use for `{target}`, by experiment,
+{horizon} {period}s ahead. Your job: decide WHICH covariates Timestral should use for `{target}`, by experiment,
 then freeze that choice.
 
 Read README.md in this directory first. Your only tools are the `./bp` commands it describes
@@ -82,7 +82,7 @@ Protocol:
 2. Run the history-only baseline: `./bp experiment --target {target} --vars "" --note "baseline"`.
 3. Add variables one at a time (or a small group that shares one hypothesis, e.g. calendar effects).
    Every `--note` must state the hypothesis you are testing in one sentence
-   (e.g. "promotions should explain GMS spikes").
+   (e.g. "working days should explain the monthly dips").
 4. Keep a variable only if it lowers mean validation WAPE by at least {min_gain} versus the best set
    without it (a meaningful margin, not noise). Look at per_fold too: a gain on one fold that is lost on
    the others is noise.
@@ -110,11 +110,12 @@ def ensure_workspace() -> None:
 
 
 def build_prompt(target: str, max_turns: int, min_gain: float) -> str:
-    return PROMPT.format(target=target, max_turns=max_turns, min_gain=min_gain, freeze_by=max(3, max_turns - 2))
+    return PROMPT.format(target=target, max_turns=max_turns, min_gain=min_gain, freeze_by=max(3, max_turns - 2),
+                         horizon=config.HORIZON, period=config.PERIOD_NAME)
 
 
 def audit(tool_calls: list[dict]) -> list[dict]:
-    """Flag tool calls that touch the simulator, the ground truth, the holdout backtest, the DB or secrets."""
+    """Flag tool calls that touch the simulator, the raw data, the holdout backtest, the DB or secrets."""
     warnings = []
     for i, call in enumerate(tool_calls):
         text = json.dumps(call.get("input"), ensure_ascii=False, default=str) + " " + str(call.get("summary") or "")

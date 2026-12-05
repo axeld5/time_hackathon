@@ -1,5 +1,5 @@
 """
-French explanations of purchase proposals by Mistral Large 4, grounded only on the planner's numbers.
+English explanations of purchase proposals by Mistral Large 4, grounded only on the planner's numbers.
 
 One chat call per material (all its proposals in one JSON answer), each traced in Langfuse as a
 `generation` (model, input messages, output, token usage) in its own trace, all traces of a
@@ -16,38 +16,42 @@ from datetime import date
 
 import numpy as np
 
-from .. import config, context, tracing
+from .. import config, context, refdata, tracing
 
-TEMPLATE_MARK = "[Explication automatique — Mistral indisponible] "
-OFFLINE_MARK = "[Explication automatique] "
+TEMPLATE_MARK = "[Automatic explanation — Mistral unavailable] "
+OFFLINE_MARK = "[Automatic explanation] "
 
-REASONS_FR = {
-    "replenish": "réapprovisionnement : sans cette commande le stock projeté passe sous zéro",
-    "safety_stock": "maintien du stock de sécurité (le stock projeté passerait sous le stock de sécurité)",
-    "supplier_switch": "bascule vers un fournisseur plus fiable : le moins cher a un taux de service prévu trop bas",
-    "forward_buy": "achat anticipé : la hausse de prix prévue dépasse le coût de stockage",
+REASONS = {
+    "replenish": "replenishment: without this order the projected stock goes below zero",
+    "safety_stock": "safety stock: the projected stock would fall below the safety stock",
+    "supplier_switch": "switch to a more available origin: the cheapest one has a forecast availability that is too low",
+    "forward_buy": "forward buy: the forecast price increase exceeds the holding cost",
 }
 
 # Generic: the harness appends the business profile (context.render_profile); no company name here.
-SYSTEM_PROMPT = """Tu es l'assistant achats d'un industriel agroalimentaire dont le profil est donné ci-dessous.
-Un moteur de planification déterministe a calculé des propositions de commandes de matières premières.
-Pour CHAQUE proposition, rédige une explication courte en français (2 à 4 phrases, ton professionnel, destinée
-à l'acheteur qui doit approuver) : pourquoi cette quantité, pourquoi cette semaine de commande, pourquoi ce
-fournisseur, et les risques éventuels (retard, taux de service, hausse de prix, péremption, capacité).
-Règles strictes :
-- N'utilise QUE les chiffres et faits présents dans les données JSON fournies. N'invente aucun chiffre,
-  aucun événement, aucune cause externe. Arrondis raisonnablement (ex. 2 340 kg, 11,6 €/kg).
-- Les quantités sont dans l'unité de la matière ; les prix en € par unité ; les dates au format JJ/MM/AAAA.
-- Explique le code motif (reason_code) avec les chiffres qui le justifient (details).
-- Si "late" est vrai, ou si situation.shortfall_despite_plan n'est pas null, signale clairement le risque
-  de rupture (quantité et semaine).
-Réponds uniquement avec un objet JSON : {"explanations": [{"proposal_id": "...", "explanation": "..."}]}"""
+SYSTEM_PROMPT = """You are the purchasing assistant of a food manufacturer whose profile is given below.
+A deterministic planning engine has computed raw-material purchase proposals.
+For EACH proposal, write a short explanation in English (2 to 4 sentences, professional tone, for the
+buyer who must approve it): why this quantity, why this order month, why this supplier (a supplier is an
+origin country of the material's imports), and the risks if any (availability of the origin, price
+increase, shelf life, capacity, late delivery).
+Strict rules:
+- Use ONLY the numbers and facts in the JSON data. Do not invent any number, event or external cause.
+  Round sensibly (e.g. 2,340 kg, EUR 11.6/kg).
+- Quantities are in the material's unit; prices in EUR per unit; months as "Month YYYY".
+- "availability" is the forecast import volume from that origin divided by its normal level (1 = normal).
+- Explain the reason_code with the numbers that justify it (details).
+- If "late" is true, or if situation.shortfall_despite_plan is not null, clearly flag the shortage risk
+  (quantity and month).
+Answer only with a JSON object: {"explanations": [{"proposal_id": "...", "explanation": "..."}]}"""
 
 
 def _r(x, nd=2):
     if x is None:
         return None
     x = float(x)
+    if not np.isfinite(x):
+        return None
     return round(x, nd) if abs(x) < 100 else round(x)
 
 
@@ -55,88 +59,88 @@ def _trend(a: np.ndarray) -> float:
     a = np.asarray(a, float)
     if len(a) == 0 or a[0] == 0:
         return 0.0
-    return float(np.mean(a[-4:]) / np.mean(a[:4]) - 1) * 100 if len(a) >= 8 else float(a[-1] / a[0] - 1) * 100
+    k = 2 if len(a) >= 4 else 1
+    return float(np.mean(a[-k:]) / np.mean(a[:k]) - 1) * 100
 
 
 def material_facts(material_id: str, orders: list[dict], plan: dict) -> dict:
     """Everything the LLM may cite, as plain numbers."""
-    m = config.MATERIALS_BY_ID[material_id]
+    m = refdata.materials_by_id()[material_id]
     p = plan["plans"][material_id]
-    wk = p["weekly"].head(8)
-    weeks = plan["weeks"]
+    rows = p["periodic"]
+    periods = plan["periods"]
     sups = []
     for s in p.get("suppliers", []):
         sups.append({
-            "supplier_id": s.supplier_id, "name": s.name, "nominal_lead_weeks": s.nominal_lead_weeks,
-            "lead_weeks_with_p90_delay": s.lead(0), "min_order": s.min_order,
+            "supplier_id": s.supplier_id, "name": s.name, "nominal_lead_days": s.nominal_lead_days,
+            "lead_months": s.lead(0), "min_order": s.min_order,
             "price_p50_now": _r(s.price_p50[0], 3), "price_p50_end_horizon": _r(s.price_p50[-1], 3),
             "price_trend_pct_horizon": _r(_trend(s.price_p50), 1),
-            "delay_days_p50": _r(np.mean(s.delay_p50[:8]), 1), "delay_days_p90": _r(np.mean(s.delay_p90[:8]), 1),
-            "fill_rate_p50": _r(np.mean(s.fill_p50[:8]), 2), "fill_rate_p10": _r(np.mean(s.fill_p10[:8]), 2),
-            "capacity_per_week": _r(s.capacity_week) if s.capacity_week else None, "notes": s.notes,
+            "availability_p50": _r(np.mean(s.fill_p50[:3]), 2), "availability_p10": _r(np.mean(s.fill_p10[:3]), 2),
+            "capacity_per_month": _r(s.capacity_period) if s.capacity_period else None, "notes": s.notes,
         })
+    names = {s.supplier_id: s.name for s in p.get("suppliers", [])}
     return {
-        "decision_week": weeks[0].isoformat() if weeks else None,
+        "decision_month": periods[0].isoformat() if periods else None,
         "material": {"material_id": m.material_id, "name": m.name, "unit": m.unit,
-                     "shelf_life_weeks": m.shelf_life_weeks, "holding_cost_pct_per_week": m.holding_cost_pct_week},
+                     "shelf_life_months": m.shelf_life_months, "holding_cost_pct_per_month": m.holding_cost_pct_month},
         "situation": {
             "stock_now": _r(p["context"]["stock"]),
-            "safety_stock_now": _r(p["context"]["safety_stock_week0"]),
-            "cover_period_weeks": p["context"]["cover_period_weeks"],
+            "safety_stock_now": _r(p["context"]["safety_stock_now"]),
+            "cover_months": p["context"]["cover_months"],
             "shortfall_despite_plan": {
                 "total": _r(p["context"]["shortfall_total"]),
-                "first_week": p["context"]["first_shortfall_week"],
-                "why": "aucune commande passée aujourd'hui ne peut arriver avant le délai du fournisseur le plus rapide",
+                "first_month": p["context"]["first_shortfall_period"],
+                "why": "no order placed today can arrive before the lead time of the fastest supplier",
             } if p["context"]["shortfall_total"] > 0 else None,
-            "next_8_weeks": [{"week": r.week.isoformat(), "need_p50": _r(r.need_p50), "need_p90": _r(r.need_p90),
-                              "incoming": _r(r.incoming), "projected_stock": _r(r.projected_stock)}
-                             for r in wk.itertuples()],
+            "months": [{"month": r.period.isoformat(), "need_p50": _r(r.need_p50), "need_p90": _r(r.need_p90),
+                        "incoming": _r(r.incoming), "projected_stock": _r(r.projected_stock)}
+                       for r in rows.itertuples()],
         },
         "suppliers": sups,
         "proposals": [{
             "proposal_id": o["proposal_id"], "supplier_id": o["supplier_id"],
-            "supplier_name": config.SUPPLIERS_BY_ID[o["supplier_id"]].name if o["supplier_id"] in config.SUPPLIERS_BY_ID else o["supplier_id"],
-            "order_week": o["order_week"].isoformat(), "delivery_week": o["delivery_week"].isoformat(),
+            "supplier_name": names.get(o["supplier_id"], o["supplier_id"]),
+            "order_month": o["order_period"].isoformat(), "delivery_month": o["delivery_period"].isoformat(),
             "qty": _r(o["qty"]), "unit_price_eur": _r(o["expected_unit_price"], 3), "cost_eur": _r(o["expected_cost"]),
-            "reason_code": o["reason_code"], "reason_meaning": REASONS_FR.get(o["reason_code"], ""),
+            "reason_code": o["reason_code"], "reason_meaning": REASONS.get(o["reason_code"], ""),
             "details": o.get("details", {}),
         } for o in orders],
         "planning_rules": {
-            "fill_rate_switch_threshold": 0.7, "service_quantile": config.SERVICE_QUANTILE,
-            "lead_time": "délai nominal + retard P90 (arrondi à la semaine)",
-            "quantity": "besoin net / taux de service P50, arrondi au lot et au minimum de commande",
+            "availability_switch_threshold": 0.7, "service_quantile": config.SERVICE_QUANTILE,
+            "lead_time": "nominal lead time in days, rounded to whole months",
+            "quantity": "net need / availability P50, rounded to the lot and the minimum order",
         },
     }
 
 
-def _fmt_date(d: date) -> str:
-    return d.strftime("%d/%m/%Y")
+def _fmt_month(d: date) -> str:
+    return d.strftime("%B %Y")
 
 
 def _n(x: float) -> str:
-    return f"{x:,.0f}".replace(",", "\u202f")
+    return f"{x:,.0f}"
 
 
 def template_explanation(o: dict, mark: str = OFFLINE_MARK) -> str:
-    m = config.MATERIALS_BY_ID[o["material_id"]]
-    s = config.SUPPLIERS_BY_ID.get(o["supplier_id"])
+    m = refdata.materials_by_id()[o["material_id"]]
+    s = refdata.suppliers_by_id().get(o["supplier_id"])
     d = o.get("details", {})
-    price = f"{o['expected_unit_price']:.3g}".replace(".", ",")
-    txt = (f"Commander {_n(o['qty'])} {m.unit} de {m.name.lower()} chez {s.name if s else o['supplier_id']} "
-           f"semaine du {_fmt_date(o['order_week'])} pour livraison le {_fmt_date(o['delivery_week'])} "
-           f"({price} €/{m.unit}, {_n(o['expected_cost'])} €). "
-           f"Motif : {REASONS_FR.get(o['reason_code'], o['reason_code'])}.")
+    txt = (f"Order {_n(o['qty'])} {m.unit} of {m.name.lower()} from {s.name if s else o['supplier_id']} "
+           f"in {_fmt_month(o['order_period'])} for delivery in {_fmt_month(o['delivery_period'])} "
+           f"(EUR {o['expected_unit_price']:.3g}/{m.unit}, EUR {_n(o['expected_cost'])}). "
+           f"Reason: {REASONS.get(o['reason_code'], o['reason_code'])}.")
     risks = []
     if o.get("late"):
-        risks.append("livraison après la semaine de besoin, risque de rupture")
-    if d.get("fill_rate_p50") is not None and d["fill_rate_p50"] < 0.85:
-        risks.append(f"taux de service prévu {d['fill_rate_p50']:.0%}")
+        risks.append("delivery after the month of need, shortage risk")
+    if d.get("availability_p50") is not None and d["availability_p50"] < 0.85:
+        risks.append(f"forecast availability of this origin {d['availability_p50']:.0%}")
     if d.get("capped_by_capacity"):
-        risks.append("quantité limitée par la capacité du fournisseur")
+        risks.append("quantity capped by the origin's capacity")
     if d.get("budget_exceeded_eur"):
-        risks.append("budget hebdomadaire dépassé")
+        risks.append("monthly budget exceeded")
     if risks:
-        txt += " Risques : " + " ; ".join(risks) + "."
+        txt += " Risks: " + "; ".join(risks) + "."
     return mark + txt
 
 
@@ -157,7 +161,7 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
     """One traced Mistral Large 4 call for all proposals of one material (sets explanation fields)."""
     facts = material_facts(material_id, orders, plan)
     ctx = context.business_context()
-    messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nProfil :\n" + context.render_profile(ctx, lang="fr")},
+    messages = [{"role": "system", "content": SYSTEM_PROMPT + "\n\nProfile:\n" + context.render_profile(ctx)},
                 {"role": "user", "content": json.dumps(facts, ensure_ascii=False, default=str)}]
     lf = tracing.langfuse()
     with tracing.session(run_id, trace_name=f"explain-{material_id}", tags=["propose", "explain", material_id],
@@ -172,7 +176,7 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
             got: dict[str, str] = {}
             try:
                 if not os.environ.get("MISTRAL_API_KEY"):
-                    raise RuntimeError("MISTRAL_API_KEY absent")
+                    raise RuntimeError("MISTRAL_API_KEY missing")
                 resp = _call_mistral(messages)
                 content = resp.choices[0].message.content
                 content = content if isinstance(content, str) else "".join(getattr(c, "text", "") for c in content)
@@ -183,7 +187,7 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
                 gen.update(output=parsed, usage_details={"input": u.prompt_tokens, "output": u.completion_tokens})
                 missing = [o["proposal_id"] for o in orders if o["proposal_id"] not in got]
                 if missing:
-                    gen.update(level="WARNING", status_message=f"explications manquantes: {missing}")
+                    gen.update(level="WARNING", status_message=f"missing explanations: {missing}")
             except Exception as e:  # noqa: BLE001 - any API/parse failure -> template
                 gen.update(level="ERROR", status_message=f"{type(e).__name__}: {e}"[:500])
     for o in orders:
@@ -194,7 +198,7 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
             o["explanation"], o["explanation_source"] = template_explanation(o, TEMPLATE_MARK), "template"
 
 
-def explain_orders(orders: list[dict], plan: dict, run_id: str, decision_week: date, use_llm: bool = True) -> None:
+def explain_orders(orders: list[dict], plan: dict, run_id: str, decision: date, use_llm: bool = True) -> None:
     by_mat: dict[str, list[dict]] = {}
     for o in orders:
         by_mat.setdefault(o["material_id"], []).append(o)

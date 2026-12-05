@@ -1,8 +1,9 @@
 """
 Timestral forecasts.
 
-- `forecast(target, variables, decision_week, horizon, model)` -> long DataFrame
-  (series_id, week, p10, p50, p90, actual).
+- `forecast(target, variables, decision, horizon, model)` -> long DataFrame
+  (series_id, period, p10, p50, p90, actual), only the periods from the decision on (the nowcast steps
+  of a target published late are dropped, see features.py).
 - `bp forecast [--target T] [--model M]`: live run from config.LIVE_DECISION for every target,
   using each target's frozen config (fallback: history only), written to `forecasts` (kind='live').
 """
@@ -39,7 +40,8 @@ def load_model(name: str):
 
 
 def predict(inputs: dict, model: str | None = None) -> dict[str, np.ndarray]:
-    """Run Timestral on `features.build_inputs` output -> {'p10','p50','p90'} arrays (B, H)."""
+    """Run Timestral on `features.build_inputs` output -> {'p10','p50','p90'} arrays (B, H) over the
+    scored periods (the first `n_nowcast` predicted steps are dropped)."""
     import torch
 
     f = load_model(model or config.TIMESTRAL_TUNING_MODEL)
@@ -51,7 +53,8 @@ def predict(inputs: dict, model: str | None = None) -> dict[str, np.ndarray]:
         kwargs["known_covariates"] = inputs["known_covariates"]
     with torch.no_grad():
         fc = f.forecast(inputs["context"], prediction_length=H, **kwargs)
-    return {k: fc.quantile(q)[:, 0, :].cpu().numpy().astype(float)
+    skip = int(inputs.get("n_nowcast", 0))
+    return {k: fc.quantile(q)[:, 0, skip:].cpu().numpy().astype(float)
             for k, q in (("p10", 0.1), ("p50", 0.5), ("p90", 0.9))}
 
 
@@ -59,17 +62,17 @@ def to_frame(inputs: dict, preds: dict[str, np.ndarray]) -> pd.DataFrame:
     rows = []
     act = inputs.get("actuals")
     for b, sid in enumerate(inputs["series_ids"]):
-        for h, wk in enumerate(inputs["future_index"]):
-            rows.append({"series_id": sid, "week": wk.date(),
+        for h, p in enumerate(inputs["scored_index"]):
+            rows.append({"series_id": sid, "period": p.date(),
                          "p10": preds["p10"][b, h], "p50": preds["p50"][b, h], "p90": preds["p90"][b, h],
                          "actual": float(act[b, h]) if act is not None and np.isfinite(act[b, h]) else np.nan})
     return pd.DataFrame(rows)
 
 
-def forecast(target: str, variables: list[str], decision_week, horizon: int = config.HORIZON_WEEKS,
+def forecast(target: str, variables: list[str], decision, horizon: int = config.HORIZON,
              model: str | None = None) -> pd.DataFrame:
-    """Forecast `target` from `decision_week` with covariates `variables`."""
-    inputs = features.build_inputs(target, list(variables), as_date(decision_week), horizon)
+    """Forecast `target` from `decision` with covariates `variables`."""
+    inputs = features.build_inputs(target, list(variables), as_date(decision), horizon)
     return to_frame(inputs, predict(inputs, model))
 
 
@@ -84,12 +87,12 @@ def frozen_config(target: str) -> dict | None:
             "run_id": r["run_id"], "langfuse_trace_id": r["langfuse_trace_id"], "frozen_at": str(r["frozen_at"])}
 
 
-def forecast_rows(df: pd.DataFrame, *, run_id: str, kind: str, target: str, decision_week, model: str,
+def forecast_rows(df: pd.DataFrame, *, run_id: str, kind: str, target: str, decision, model: str,
                   vars_: list[str], method: str) -> pd.DataFrame:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     return pd.DataFrame({
         "run_id": run_id, "kind": kind, "target": target, "series_id": df["series_id"].astype(str),
-        "decision_week": as_date(decision_week), "week": df["week"],
+        "decision_period": as_date(decision), "period": df["period"],
         "p10": df["p10"].astype(float), "p50": df["p50"].astype(float), "p90": df["p90"].astype(float),
         "model": model, "config_vars": [list(vars_)] * len(df), "method": method, "created_at": now,
     })
@@ -103,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--target", choices=list(config.TARGETS), action="append",
                    help="target(s) to forecast (default: all)")
     p.add_argument("--model", default=config.TIMESTRAL_FINAL_MODEL)
-    p.add_argument("--horizon", type=int, default=config.HORIZON_WEEKS)
+    p.add_argument("--horizon", type=int, default=config.HORIZON)
     args = p.parse_args(argv)
 
     targets = args.target or list(config.TARGETS)
@@ -114,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     with tracing.session(os.environ.get("BP_SESSION_ID") or tracing.new_session_id("forecast"),
                          "bp-forecast-live", tags=["forecast", "live"], metadata={"run_id": run_id}):
         with lf.start_as_current_observation(as_type="span", name="bp forecast (live)",
-                                             input={"targets": targets, "decision_week": str(decision),
+                                             input={"targets": targets, "decision_period": str(decision),
                                                     "model": args.model, "horizon": args.horizon}) as root:
             trace_id = lf.get_current_trace_id()
             for target in targets:
@@ -130,15 +133,15 @@ def main(argv: list[str] | None = None) -> int:
                         vars_, method = [], "timestral_history_only"
                         df = forecast(target, vars_, decision, args.horizon, args.model)
                     db.insert_df("forecasts", forecast_rows(df, run_id=run_id, kind="live", target=target,
-                                                            decision_week=decision, model=args.model,
+                                                            decision=decision, model=args.model,
                                                             vars_=vars_, method=method))
-                    first = df[df["week"] == df["week"].min()]
+                    first = df[df["period"] == df["period"].min()]
                     info = {"target": target, "method": method, "vars": vars_, "series": int(df["series_id"].nunique()),
-                            "rows": len(df), "first_week_p50_total": round(float(first["p50"].sum()), 3)}
+                            "rows": len(df), "first_period_p50_total": round(float(first["p50"].sum()), 3)}
                     span.update(output=info)
                     summary.append(info)
             root.update(output=summary)
     lf.flush()
-    print(json.dumps({"run_id": run_id, "decision_week": str(decision), "model": args.model,
+    print(json.dumps({"run_id": run_id, "decision_period": str(decision), "model": args.model,
                       "targets": summary, "langfuse_url": tracing.trace_url(trace_id)}, ensure_ascii=False))
     return 0

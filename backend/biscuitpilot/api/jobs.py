@@ -51,12 +51,10 @@ def hook(module: str, func: str) -> Callable:
     try:
         mod = importlib.import_module(module)
     except ImportError as e:
-        raise HookUnavailable(f"module {module} indisponible ({e}) — la branche qui le fournit n'est pas encore "
-                              "intégrée") from e
+        raise HookUnavailable(f"module {module} unavailable ({e})") from e
     fn = getattr(mod, func, None)
     if not callable(fn):
-        raise HookUnavailable(f"fonction {module}.{func} introuvable — la branche qui la fournit n'est pas encore "
-                              "intégrée ou l'a nommée autrement")
+        raise HookUnavailable(f"function {module}.{func} not found")
     return fn
 
 
@@ -87,9 +85,9 @@ def submit(kind: str, fn: Callable, *args, **kwargs) -> str:
             with _JOBS_LOCK:
                 job["result"] = res or {}
                 job["status"] = "done"
-            log("terminé")
+            log("done")
         except Exception as e:  # noqa: BLE001 - report every failure on the job
-            log(f"échec : {type(e).__name__}: {e}")
+            log(f"failed: {type(e).__name__}: {e}")
             if not isinstance(e, (HookUnavailable, ValueError)):
                 log(traceback.format_exc(limit=3))
             with _JOBS_LOCK:
@@ -116,18 +114,18 @@ def current_frozen_vars(target: str) -> list[str]:
 def reintegrate_variable(log, target: str, name: str) -> dict:
     """Add `name` to `target`'s frozen config, re-validate, re-forecast, re-propose.
 
-    Plug points (other branches):
-      - TODO(feat/forecast): `biscuitpilot.tuner.run.validate_variables(target, vars) -> dict`
+    Plug points:
+      - `biscuitpilot.tuner.run.validate_variables(target, vars) -> dict`
         evaluates a variable set on the validation folds (may run `bp experiment` subprocesses,
         hence `db_released()`); expected keys: wape (mean), baseline_wape, per_fold (optional).
-      - `biscuitpilot.forecast.runner.forecast(target, variables, decision_week, horizon)` (CONTRACTS.md)
-        -> DataFrame series_id, week, p10, p50, p90; written here as a new kind='live' run.
-      - `biscuitpilot.prescribe.procurement.propose` (this branch).
+      - `biscuitpilot.forecast.runner.forecast(target, variables, decision, horizon)` (CONTRACTS.md)
+        -> DataFrame series_id, period, p10, p50, p90; written here as a new kind='live' run.
+      - `biscuitpilot.prescribe.procurement.propose`.
     """
     if target not in config.TARGETS:
-        raise ValueError(f"cible inconnue : {target} (attendu : {', '.join(config.TARGETS)})")
+        raise ValueError(f"unknown target: {target} (expected: {', '.join(config.TARGETS)})")
     if not name or not name.strip():
-        raise ValueError("nom de variable vide")
+        raise ValueError("empty variable name")
     name = name.strip()
     # Resolve every hook first: fail before writing anything if a branch is missing.
     validate = hook("biscuitpilot.tuner.run", "validate_variables")
@@ -136,33 +134,33 @@ def reintegrate_variable(log, target: str, name: str) -> dict:
 
     base = current_frozen_vars(target)
     new_vars = base + ([name] if name not in base else [])
-    log(f"config gelée actuelle ({target}) : {base or '[]'} -> {new_vars}")
+    log(f"current frozen config ({target}): {base or '[]'} -> {new_vars}")
 
-    log("validation sur les folds (tuner)…")
+    log("validating on the folds (tuner)...")
     with db_released():
         val = validate(target, new_vars) or {}
-    log(f"validation : {val}")
+    log(f"validation: {val}")
 
     run_id = f"reintegrate-{uuid.uuid4().hex[:8]}"
     now = pd.Timestamp.now(tz="UTC")
     db.insert_df("frozen_configs", pd.DataFrame([{
         "target": target, "vars": new_vars, "run_id": run_id, "langfuse_trace_id": str(val.get("trace_id", "")),
-        "rationale": f"Variable « {name} » réintégrée manuellement depuis le tableau de bord ; validation : {val}",
+        "rationale": f"Variable '{name}' reintegrated manually from the dashboard; validation: {val}",
         "frozen_at": now}]))
-    log("config gelée mise à jour")
+    log("frozen config updated")
 
-    log("nouvelle prévision live…")
-    fc = forecast(target, new_vars, config.LIVE_DECISION, config.HORIZON_WEEKS)
-    fc = fc.assign(run_id=run_id, kind="live", target=target, decision_week=config.LIVE_DECISION,
+    log("new live forecast...")
+    fc = forecast(target, new_vars, config.LIVE_DECISION, config.HORIZON)
+    fc = fc.assign(run_id=run_id, kind="live", target=target, decision_period=config.LIVE_DECISION,
                    model=config.TIMESTRAL_FINAL_MODEL, config_vars=[new_vars] * len(fc),
                    method="timestral_enriched", created_at=now)
-    db.insert_df("forecasts", fc[["run_id", "kind", "target", "series_id", "decision_week", "week", "p10", "p50",
+    db.insert_df("forecasts", fc[["run_id", "kind", "target", "series_id", "decision_period", "period", "p10", "p50",
                                   "p90", "model", "config_vars", "method", "created_at"]])
-    log(f"{len(fc)} points de prévision écrits (run {run_id})")
+    log(f"{len(fc)} forecast points written (run {run_id})")
 
-    log("nouvelles propositions d'achat…")
+    log("new purchase proposals...")
     props = procurement.propose(None, config.LIVE_DECISION)
-    log(f"{len(props)} propositions (run {props['run_id'].iloc[0] if len(props) else '-'})")
+    log(f"{len(props)} proposals (run {props['run_id'].iloc[0] if len(props) else '-'})")
     return {"target": target, "vars": new_vars, "validation": val, "forecast_run_id": run_id,
             "proposal_run_id": props["run_id"].iloc[0] if len(props) else None, "n_proposals": len(props)}
 
@@ -170,13 +168,12 @@ def reintegrate_variable(log, target: str, name: str) -> dict:
 def discover(log, query: str) -> dict:
     """H agent (computer use) discovering external signals.
 
-    TODO(feat/forecast, milestone 2): `biscuitpilot.discover.events.discover(query) -> dict`
-    (writes `external_signals` itself). Runs in-process; if it ever shells out to `bp ...`, wrap the
+    `biscuitpilot.discover.events.discover(query) -> dict` (writes `external_signals` itself). Runs in-process; if it ever shells out to `bp ...`, wrap the
     call in `db_released()`.
     """
     if not query or not query.strip():
-        raise ValueError("requête vide")
+        raise ValueError("empty query")
     fn = hook("biscuitpilot.discover.events", "discover")
-    log(f"agent H : « {query} »")
+    log(f"H agent: '{query}'")
     res = fn(query.strip())
     return res if isinstance(res, dict) else {"result": res}

@@ -7,7 +7,7 @@ Tools of the forecast tuner (used by Mistral Vibe through the `bp` wrapper, or b
     bp freeze     --target T --vars a,b --why "..."   # freeze the config used by backtest / live
 
 Outputs are compact JSON on stdout. These commands can only ever evaluate on
-config.VALIDATION_DECISIONS: there is no option to choose a decision week, and every fold goes through
+config.VALIDATION_DECISIONS: there is no option to choose a decision period, and every fold goes through
 `folds.assert_tuning_allowed` (the holdout is unreachable from here).
 """
 
@@ -65,7 +65,7 @@ def tunable_variables(target: str) -> set[str]:
 
 
 def evaluate(target: str, variables: list[str], model: str | None = None,
-             horizon: int = config.HORIZON_WEEKS, lf=None) -> dict:
+             horizon: int = config.HORIZON, lf=None) -> dict:
     """Forecast every validation fold with `variables`; per-fold and mean metrics."""
     model = model or config.TIMESTRAL_TUNING_MODEL
     unknown = [v for v in variables if v not in tunable_variables(target)]

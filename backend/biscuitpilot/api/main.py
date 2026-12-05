@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from .. import approvals, config, db
+from .. import approvals, config, db, refdata
 from . import jobs, views
 
 
@@ -31,7 +31,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="BiscuitPilot API", version="0.1.0", lifespan=lifespan,
-              description="Prévoir, puis prescrire — données synthétiques, rien n'est commandé sans approbation.")
+              description="Forecast, then prescribe. " + config.DISCLAIMER + " Nothing is ordered without approval.")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
@@ -43,7 +43,7 @@ app.add_middleware(
 
 def db_available() -> None:
     if jobs.DB_RELEASED.is_set():
-        raise HTTPException(503, "Base de données temporairement libérée pour un job en cours ; réessayer dans un instant.")
+        raise HTTPException(503, "Database temporarily released for a running job; retry in a moment.")
 
 
 api = APIRouter(prefix="/api")
@@ -86,8 +86,8 @@ def get_materials():
 
 @dbr.get("/materials/{material_id}")
 def get_material(material_id: str):
-    if material_id not in config.MATERIALS_BY_ID:
-        raise HTTPException(404, f"matière inconnue : {material_id}")
+    if material_id not in refdata.materials_by_id():
+        raise HTTPException(404, f"unknown material: {material_id}")
     return views.clean(views.material_detail(views.Snapshot(), material_id))
 
 
@@ -116,7 +116,7 @@ def _decide(proposal_id: str, status: str, body: DecisionBody, qty: float | None
     try:
         return views.clean(approvals.decide(proposal_id, status, body.decided_by, body.comment, qty))
     except approvals.ProposalNotFound:
-        raise HTTPException(404, f"proposition inconnue : {proposal_id}")
+        raise HTTPException(404, f"unknown proposal: {proposal_id}")
     except approvals.AlreadyExecutedError as e:
         raise HTTPException(409, str(e))
     except ValueError as e:
@@ -143,7 +143,7 @@ def execute(proposal_id: str):
     try:
         res = approvals.execute(proposal_id)
     except approvals.ProposalNotFound:
-        raise HTTPException(404, f"proposition inconnue : {proposal_id}")
+        raise HTTPException(404, f"unknown proposal: {proposal_id}")
     except approvals.NotApprovedError as e:
         raise HTTPException(409, str(e))
     return {"po_id": res["po_id"], "status": res["status"]}
@@ -153,7 +153,7 @@ def execute(proposal_id: str):
 @dbr.post("/variables")
 def post_variable(body: VariableBody):
     if body.target not in config.TARGETS:
-        raise HTTPException(422, f"cible inconnue : {body.target}")
+        raise HTTPException(422, f"unknown target: {body.target}")
     return {"job_id": jobs.submit("variables", jobs.reintegrate_variable, body.target, body.name)}
 
 
@@ -166,7 +166,7 @@ def post_discover(body: DiscoverBody):
 def get_job(job_id: str):
     job = jobs.get(job_id)
     if job is None:
-        raise HTTPException(404, f"job inconnu : {job_id}")
+        raise HTTPException(404, f"unknown job: {job_id}")
     return job
 
 
@@ -183,12 +183,12 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(argv or [])
     if argv and argv[0] == "serve":
         argv = argv[1:]
-    ap = argparse.ArgumentParser(prog="bp serve", description="Lance l'API FastAPI")
+    ap = argparse.ArgumentParser(prog="bp serve", description="Start the FastAPI backend")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--host", default="127.0.0.1")
     a = ap.parse_args(argv)
     import uvicorn
 
-    print(f"BiscuitPilot API sur http://{a.host}:{a.port}/api  (base {config.DATABASE}, stockage {db.STORAGE})")
+    print(f"BiscuitPilot API on http://{a.host}:{a.port}/api  (database {config.DATABASE}, storage {db.STORAGE})")
     uvicorn.run(app, host=a.host, port=a.port, log_level="info")
     return 0

@@ -8,8 +8,8 @@
               when we plan purchases on P90).
 - mase      : mean absolute scaled error of the median, per series, scaled by the in-sample seasonal
               naive error of that series' history, then averaged over series: comparable across series
-              of very different magnitude (kg of biscuit vs EUR/kg vs days of delay). < 1 beats the
-              seasonal naive baseline.
+              of very different magnitude (tonnes of biscuit vs EUR/kg vs tonnes imported). < 1 beats the
+              seasonal naive baseline (season = config.SEASON_LENGTH = 12 months).
 """
 
 from __future__ import annotations

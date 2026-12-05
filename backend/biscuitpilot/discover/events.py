@@ -15,16 +15,16 @@ import argparse
 import json
 import os
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from .. import config, context, tracing
+from .. import config, context, refdata, tracing
 
 AGENT = "h/web-surfer-flash"
 
-SCOPES = ["all", *sorted({m.material_id for m in config.MATERIALS}), *config.CHANNELS]
+SCOPES = ["all", *sorted({m.material_id for m in refdata.materials()}), *config.CHANNELS]
 
 # Generic template: the harness injects the business profile (context.render_profile). It must NOT name
 # the company nor any specific event we hope the agent finds (prompt overfitting / circular discovery).
@@ -77,10 +77,6 @@ def _date(s: str) -> date | None:
         return None
 
 
-def _monday(d: date) -> date:
-    return d - timedelta(days=d.weekday())
-
-
 def to_rows(signals: list[Signal]) -> tuple[pd.DataFrame, list[str]]:
     rows, skipped = [], []
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -96,7 +92,7 @@ def to_rows(signals: list[Signal]) -> tuple[pd.DataFrame, list[str]]:
         name = _slug(s.name)
         rows.append({
             "signal_id": f"h-{name}-{start.isoformat()}", "name": name, "kind": _slug(s.kind or "event"),
-            "start_week": _monday(start), "end_week": _monday(end), "value": float(s.value or 1.0),
+            "start_period": config.period_of(start), "end_period": config.period_of(end), "value": float(s.value or 1.0),
             "scope": scope if scope in SCOPES else "all", "announced_on": ann, "source_url": s.source_url,
             "discovered_by": "h-agent", "description": s.description, "created_at": now,
         })
@@ -166,7 +162,7 @@ def discover(query: str | None = None, max_time_s: float = 300, max_steps: int =
                 out = {"outcome": str(result.outcome), "steps": steps, "inserted": 0 if dry_run else len(df),
                        "skipped": skipped,
                        "signals": [{k: str(v) for k, v in r.items() if k in
-                                    ("name", "scope", "start_week", "end_week", "announced_on", "source_url")}
+                                    ("name", "scope", "start_period", "end_period", "announced_on", "source_url")}
                                    for r in df.to_dict("records")]}
                 root.update(output={"answer": answer.model_dump(), **out})
     lf.flush()

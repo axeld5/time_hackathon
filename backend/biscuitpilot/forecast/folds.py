@@ -8,7 +8,7 @@ tuning fold may touch the holdout (`config.HOLDOUT_DECISION` onwards). Every tun
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import pandas as pd
 
@@ -16,7 +16,7 @@ from .. import config
 
 
 class HoldoutAccessError(Exception):
-    """Raised when a tuning/experiment code path tries to use a forbidden decision week."""
+    """Raised when a tuning/experiment code path tries to use a forbidden decision period."""
 
 
 def as_date(d) -> date:
@@ -29,19 +29,19 @@ def as_date(d) -> date:
     return date.fromisoformat(str(d)[:10])
 
 
-def last_forecast_week(decision_week, horizon: int = config.HORIZON_WEEKS) -> date:
-    return as_date(decision_week) + timedelta(weeks=horizon - 1)
+def last_forecast_period(decision, horizon: int = config.HORIZON) -> date:
+    return config.add_periods(as_date(decision), horizon - 1)
 
 
-def assert_tuning_allowed(decision_week, horizon: int = config.HORIZON_WEEKS) -> date:
-    """Raise HoldoutAccessError unless `decision_week` is a validation fold whose whole forecast
-    window (decision_week .. decision_week + horizon - 1 weeks) ends before the holdout."""
-    d = as_date(decision_week)
+def assert_tuning_allowed(decision, horizon: int = config.HORIZON) -> date:
+    """Raise HoldoutAccessError unless `decision` is a validation fold whose whole forecast window
+    (decision .. decision + horizon - 1 periods) ends before the holdout."""
+    d = as_date(decision)
     if horizon < 1:
         raise HoldoutAccessError(f"invalid horizon {horizon}")
-    if d >= config.HOLDOUT_DECISION or last_forecast_week(d, horizon) >= config.HOLDOUT_DECISION:
+    if d >= config.HOLDOUT_DECISION or last_forecast_period(d, horizon) >= config.HOLDOUT_DECISION:
         raise HoldoutAccessError(
-            f"decision {d} + {horizon} weeks reaches the holdout ({config.HOLDOUT_DECISION}); "
+            f"decision {d} + {horizon} {config.PERIOD_NAME}s reaches the holdout ({config.HOLDOUT_DECISION}); "
             "tuning may only use the validation folds")
     if d not in config.VALIDATION_DECISIONS:
         raise HoldoutAccessError(
@@ -49,8 +49,8 @@ def assert_tuning_allowed(decision_week, horizon: int = config.HORIZON_WEEKS) ->
     return d
 
 
-def validation_folds(horizon: int = config.HORIZON_WEEKS) -> list[date]:
-    """All validation decision weeks, each checked against the holdout guard."""
+def validation_folds(horizon: int = config.HORIZON) -> list[date]:
+    """All validation decision periods, each checked against the holdout guard."""
     return [assert_tuning_allowed(d, horizon) for d in config.VALIDATION_DECISIONS]
 
 
@@ -58,6 +58,6 @@ def earliest_fold() -> date:
     return min(config.VALIDATION_DECISIONS)
 
 
-def fold_windows(horizon: int = config.HORIZON_WEEKS) -> list[dict]:
-    return [{"fold": str(d), "first_week": str(d), "last_week": str(last_forecast_week(d, horizon))}
+def fold_windows(horizon: int = config.HORIZON) -> list[dict]:
+    return [{"fold": str(d), "first_period": str(d), "last_period": str(last_forecast_period(d, horizon))}
             for d in validation_folds(horizon)]

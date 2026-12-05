@@ -1,15 +1,15 @@
 """
-Frozen backtest on the untouched holdout: decision config.HOLDOUT_DECISION (2025-09-01), 26 weeks
-including Christmas 2025, final Timestral model.
+Frozen backtest on the untouched holdout: decision config.HOLDOUT_DECISION, config.HORIZON periods
+(2026-03..2026-08: the last 6 months observed for every target), final Timestral model.
 
     bp backtest [--target T] [--model M] [--force]
 
 Methods compared (per target, requires a frozen config from `bp freeze` / `bp tune`):
-- seasonal_naive          : same week last year (point forecast, P10 = P50 = P90)
+- seasonal_naive          : same month last year (point forecast, P10 = P50 = P90)
 - timestral_history_only  : Timestral without covariates
 - timestral_vibe          : Timestral with the variables frozen by the tuner
 - timestral_enriched      : frozen variables + external signals (e.g. found by the H agent)
-                            announced on or before the decision week
+                            announced on or before the decision
 
 Writes `forecasts` (kind='backtest', one `method` per series) and `backtests` (one row per method).
 It is meant to run ONCE per frozen config: re-running after a backtest of the same config needs --force.
@@ -21,7 +21,7 @@ import argparse
 import json
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
@@ -34,18 +34,18 @@ METHODS = ["seasonal_naive", "timestral_history_only", "timestral_vibe", "timest
 
 
 def seasonal_naive(inputs: dict, target: str) -> dict[str, np.ndarray]:
-    """Same week last year (52 weeks back), read from history strictly before the decision."""
-    d = inputs["decision_week"]
-    y = features.target_frame(target, config.HISTORY_START, d)
+    """Same period last year (SEASON_LENGTH periods back), read from the published history only."""
+    cut = inputs["future_index"][0].date()          # = decision - publication lag
+    y = features.target_frame(target, config.HISTORY_START, cut)
     ids = inputs["series_ids"]
-    lagged = [w - pd.Timedelta(weeks=52) for w in inputs["future_index"]]
+    lagged = [pd.Timestamp(config.add_periods(p, -config.SEASON_LENGTH)) for p in inputs["scored_index"]]
     vals = (y.reindex(index=lagged, columns=ids) if not y.empty
             else pd.DataFrame(np.nan, index=lagged, columns=ids)).to_numpy(dtype=float).T
     return {"p10": vals, "p50": vals, "p90": vals}
 
 
-def enriched_variables(target: str, frozen: list[str], decision_week) -> list[str]:
-    extra = [v["name"] for v in features.available_variables(target, decision_week)
+def enriched_variables(target: str, frozen: list[str], decision) -> list[str]:
+    extra = [v["name"] for v in features.available_variables(target, decision)
              if v["source"] == "external_signals" and v["name"] not in frozen]
     return list(frozen) + extra
 
@@ -59,7 +59,7 @@ def previous_backtest(target: str):
 
 def run_target(target: str, cfg: dict, model: str, run_id: str, lf) -> dict:
     d = config.HOLDOUT_DECISION
-    H = config.HORIZON_WEEKS
+    H = config.HORIZON
     frozen = cfg["vars"]
     plans = {
         "seasonal_naive": [],
@@ -71,7 +71,7 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf) -> dict:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     for method, vars_ in plans.items():
         with lf.start_as_current_observation(as_type="span", name=f"{target}:{method}",
-                                             input={"vars": vars_, "decision_week": str(d)}) as span:
+                                             input={"vars": vars_, "decision_period": str(d)}) as span:
             inputs = features.build_inputs(target, vars_, d, H)
             if inputs["actuals"] is None:
                 raise RuntimeError(f"no actuals over the holdout for {target}")
@@ -86,19 +86,19 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf) -> dict:
             span.update(output=res)
             results.append(res)
             df = runner.to_frame(inputs, preds)
-            frames.append(runner.forecast_rows(df, run_id=run_id, kind="backtest", target=target, decision_week=d,
+            frames.append(runner.forecast_rows(df, run_id=run_id, kind="backtest", target=target, decision=d,
                                                model=used_model, vars_=vars_, method=method))
     db.insert_df("forecasts", pd.concat(frames, ignore_index=True))
     db.insert_df("backtests", pd.DataFrame([{
-        "run_id": run_id, "target": target, "method": r["method"], "decision_week": d,
+        "run_id": run_id, "target": target, "method": r["method"], "decision_period": d,
         "wape": float(r["wape"]), "bias": float(r["bias"]), "coverage": float(r["coverage"]),
         "wql": float(r["wql"]), "mase": float(r["mase"]),
         "vars": list(r["vars"]), "created_at": now} for r in results]))
-    return {"target": target, "decision_week": str(d), "frozen_vars": frozen, "methods": results}
+    return {"target": target, "decision_period": str(d), "frozen_vars": frozen, "methods": results}
 
 
 def print_table(out: list[dict]) -> None:
-    print(f"\nBacktest — decision {config.HOLDOUT_DECISION}, horizon {config.HORIZON_WEEKS} weeks (holdout)")
+    print(f"\nBacktest — decision {config.HOLDOUT_DECISION}, horizon {config.HORIZON} {config.PERIOD_NAME}s (holdout)")
     print(f"{'target':<8} {'method':<24} {'WAPE':>7} {'WQL':>7} {'MASE':>6} {'bias':>7} {'cov80':>6}  vars")
     for t in out:
         for r in t["methods"]:
@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
                          tags=["backtest", "holdout"], metadata={"run_id": run_id}):
         with lf.start_as_current_observation(as_type="span", name="bp backtest",
                                              input={"targets": list(cfgs), "model": args.model,
-                                                    "decision_week": str(config.HOLDOUT_DECISION)}) as root:
+                                                    "decision_period": str(config.HOLDOUT_DECISION)}) as root:
             trace_id = lf.get_current_trace_id()
             for t, c in cfgs.items():
                 out.append(run_target(t, c, args.model, run_id, lf))

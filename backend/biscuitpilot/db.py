@@ -193,7 +193,17 @@ class LocalClient:
         with tempfile.NamedTemporaryFile(suffix=".parquet", delete=False) as f:
             tmp = f.name
         try:
-            df.to_parquet(tmp, index=False)
+            import numpy as np
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+
+            # keep float NaN as NaN (pyarrow would turn it into NULL, i.e. 0 in a non-Nullable column)
+            table = pa.Table.from_pandas(df, preserve_index=False)
+            for i, name in enumerate(table.column_names):
+                col = df[name]
+                if isinstance(col.dtype, np.dtype) and col.dtype.kind == "f":
+                    table = table.set_column(i, name, pa.array(col.to_numpy(), from_pandas=False))
+            pq.write_table(table, tmp)
             cols = ", ".join(f"`{c}`" for c in df.columns)
             with LOCK:
                 self._s.query(f"INSERT INTO {table_name} ({cols}) SELECT {cols} FROM file('{tmp}', Parquet)")
