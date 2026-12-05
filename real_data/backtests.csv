@@ -1,0 +1,4 @@
+"run_id","scored_at","model","features","cut_ts","horizon","series","points","metric","forecast_score","baseline","baseline_score","coverage_q10_q90"
+"344709ef-d52e-453e-ad29-166aa9ab8517","2026-12-05 11:04:17","timestral-209m","[]","2025-10-01 00:00:00",12,144,1634,"mae",5.569903327727113,"seasonal_naive_12",6.376621787025703,0.8525091799265606
+"a5077f5a-c927-4c0e-aea9-edef15cdf831","2026-12-05 11:04:17","timestral-209m","['weekdays']","2025-10-01 00:00:00",12,144,1634,"mae",5.458592841383001,"seasonal_naive_12",6.376621787025703,0.8451652386780906
+"6b1cada8-9fac-487d-b8a8-bb301327e2bb","2026-12-05 11:04:18","timestral-209m","[]","2025-08-01 00:00:00",12,191,2292,"mae",328.19215320219496,"seasonal_naive_12",413.89252835951135,0.7888307155322862
