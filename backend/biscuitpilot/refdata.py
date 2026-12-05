@@ -106,6 +106,13 @@ def supplier_id(material_id: str, iso2: str) -> str:
     return f"{material_id}__{iso2}"
 
 
+@lru_cache(maxsize=1)
+def supplier_companies() -> dict[str, str]:
+    """supplier_id -> name of the FICTIONAL company shown for that import flow (a label, nothing else)."""
+    df = pd.read_csv(MASTER_DIR / "supplier_companies.csv", dtype=str, keep_default_na=False)
+    return dict(zip(df["supplier_id"], df["company"]))
+
+
 def suppliers() -> list[Supplier]:
     """Suppliers of the active database, ordered by material (master-data order) then supplier id."""
     from . import db

@@ -15,6 +15,11 @@
   (see the mapping below).
 - `countries.csv`: ISO2 code, English name and approximate centroid of the origin countries (for the map
   and the synthetic lead time). A partner missing from this file is skipped by the loader (it says so).
+- `supplier_companies.csv`: a **fictional** company name for a supplier id (`<material_id>__<ISO2>`). The
+  loader shows it as "<company> — <country> (fictional company)". Only the displayed name changes:
+  volumes, prices, the map position and the lead time still come from the country's import flow. A supplier
+  without a row keeps its "<material> — <country> (import flow)" label. Some companies supply several
+  materials. No name is meant to match a real firm.
 
 Material needs are computed by back-propagation through the tree (`biscuitpilot.prescribe.bom.explode`), in tonnes of
 finished product, then converted to each material's unit. These files seed the `items`, `bom` and
