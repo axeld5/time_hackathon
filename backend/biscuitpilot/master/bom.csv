@@ -1,12 +1,26 @@
 output_code,input_code,ratio,comment
-petit_choco_noisette,biscuit_nu,1.0,1 kg conditionné = 1 kg de biscuit cuit
-petit_choco_noisette,sachets,6.666667,sachets de 150 g
-petit_choco_noisette,cartons,0.277778,cartons de 24 sachets (3.6 kg)
-biscuit_nu,pate_sablee,0.842105,0.80 kg de pâte par kg cuit / rendement cuisson 95 %
-biscuit_nu,garniture_choco_noisette,0.210526,0.20 kg de garniture par kg cuit / rendement 95 %
-pate_sablee,farine,0.44,
-pate_sablee,beurre,0.25,
-pate_sablee,sucre,0.17,
-pate_sablee,oeufs,0.05,reste : eau et sel (non achetés)
-garniture_choco_noisette,chocolat,0.60,
-garniture_choco_noisette,noisettes,0.40,
+choc_hazelnut_biscuit,shell,0.6,600 kg of shell per tonne of biscuit (published: 40 % filling)
+choc_hazelnut_biscuit,filling,0.4,400 kg of filling per tonne of biscuit (published)
+shell,wheat_flour,0.5416666667,325 kg per 600 kg of shell = 325 kg per tonne of biscuit (published)
+shell,cane_sugar,0.1416666667,85 kg per 600 kg of shell = 85 kg per tonne of biscuit (published)
+shell,palm_oil,0.1633333333,98 kg per 600 kg of shell = 98 kg per tonne of biscuit (assumed)
+shell,palm_kernel_oil,0.04166666667,25 kg per 600 kg of shell = 25 kg per tonne of biscuit (assumed)
+shell,lactose,0.03,18 kg per 600 kg of shell = 18 kg per tonne of biscuit (assumed)
+shell,wheat_bran,0.02333333333,14 kg per 600 kg of shell = 14 kg per tonne of biscuit (assumed)
+shell,milk_powder,0.01833333333,11 kg per 600 kg of shell = 11 kg per tonne of biscuit (assumed)
+shell,honey,0.01333333333,8 kg per 600 kg of shell = 8 kg per tonne of biscuit (assumed)
+shell,raising_agents,0.0075,4.5 kg per 600 kg of shell = 4.5 kg per tonne of biscuit (assumed)
+shell,malted_barley_flour,0.005,3 kg per 600 kg of shell = 3 kg per tonne of biscuit (assumed)
+shell,fat_reduced_cocoa,0.004166666667,2.5 kg per 600 kg of shell = 2.5 kg per tonne of biscuit (assumed)
+shell,salt,0.003333333333,2 kg per 600 kg of shell = 2 kg per tonne of biscuit (assumed)
+shell,malt_extract,0.003333333333,2 kg per 600 kg of shell = 2 kg per tonne of biscuit (assumed)
+shell,wheat_starch,0.0025,1.5 kg per 600 kg of shell = 1.5 kg per tonne of biscuit (assumed)
+shell,soy_lecithin,0.0006666666667,0.4 kg per 600 kg of shell = 0.4 kg per tonne of biscuit (assumed)
+shell,vanillin,0.0001666666667,0.1 kg per 600 kg of shell = 0.1 kg per tonne of biscuit (assumed)
+filling,sugar,0.5,200 kg per 400 kg of filling = 200 kg per tonne of biscuit (assumed)
+filling,palm_oil,0.2045,81.8 kg per 400 kg of filling = 81.8 kg per tonne of biscuit (assumed)
+filling,hazelnuts,0.13,52 kg per 400 kg of filling = 52 kg per tonne of biscuit (published)
+filling,skimmed_milk_powder,0.087,34.8 kg per 400 kg of filling = 34.8 kg per tonne of biscuit (assumed)
+filling,fat_reduced_cocoa,0.074,29.6 kg per 400 kg of filling = 29.6 kg per tonne of biscuit (assumed)
+filling,soy_lecithin,0.004375,1.75 kg per 400 kg of filling = 1.75 kg per tonne of biscuit (assumed)
+filling,vanillin,0.000125,0.05 kg per 400 kg of filling = 0.05 kg per tonne of biscuit (assumed)

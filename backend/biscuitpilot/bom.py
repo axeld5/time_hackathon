@@ -2,8 +2,11 @@
 Bill of materials as data: items + edges (output_code <- input_code, ratio), and requirement
 explosion by back-propagating demand through the tree (a DAG: shared sub-assemblies are allowed).
 
-- `ratio` = quantity of input per 1 unit of output, losses and yields included.
-- Leaves are purchased materials (config.MATERIALS); internal nodes are manufactured items (items.csv).
+- `ratio` = quantity of input per 1 unit of output (here a mass fraction: kg of input per kg of output),
+  losses and yields included.
+- Leaves are purchased materials (master/materials.csv); internal nodes are manufactured items (items.csv).
+- Quantities propagate in the unit of the item whose demand is exploded (tonnes of finished product);
+  `refdata.convert` turns them into each material's purchase unit (kg).
 - Master data lives in biscuitpilot/master/*.csv; it seeds the `items` and `bom` tables. Runtime code
   reads the tables (`load_edges()`), falling back to the CSV when the table is empty.
 
@@ -20,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import refdata
 
 MASTER_DIR = Path(__file__).resolve().parent / "master"
 EDGE_COLUMNS = ["output_code", "input_code", "ratio"]
@@ -32,10 +35,10 @@ class BomError(ValueError):
 
 # --------------------------------------------------------------------------- master data
 def items_frame() -> pd.DataFrame:
-    """Manufactured items from items.csv + purchased materials from config."""
+    """Manufactured items from items.csv + purchased materials from materials.csv."""
     made = pd.read_csv(MASTER_DIR / "items.csv", dtype=str)
     mats = pd.DataFrame([{"item_code": m.material_id, "name": m.name, "unit": m.unit, "item_type": "material"}
-                         for m in config.MATERIALS])
+                         for m in refdata.materials()])
     return pd.concat([made, mats], ignore_index=True)
 
 
@@ -129,7 +132,7 @@ def explode(demand: dict[str, np.ndarray | float], edges: pd.DataFrame | None = 
 
 
 def unit_requirements(item_code: str, edges: pd.DataFrame | None = None) -> dict[str, float]:
-    """Purchased-material quantity per 1 unit of `item_code` (the flattened BOM)."""
+    """Purchased-material quantity per 1 unit of `item_code` (the flattened BOM), in the item's unit."""
     return {k: float(v) for k, v in explode({item_code: 1.0}, edges).items()}
 
 

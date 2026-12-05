@@ -2,11 +2,10 @@
 ClickHouse client + schema. This schema is the contract between all modules.
 
 Conventions:
-- `week` columns are Date (the Monday of the week).
+- `period` columns are Date: the first day of the period (config.PERIOD_FREQ, monthly by default).
 - Timestamps are DateTime64(3, 'UTC'). clickhouse-connect returns naive UTC datetimes/dates by
   default: when building pandas indices from DateTime columns, call `.tz_localize("UTC")`.
 - Mutable tables use ReplacingMergeTree(version); read them with FINAL.
-- `{TRUTH}` (ground truth of the simulation) is written only by biscuitpilot.simulate.
 """
 
 from __future__ import annotations
@@ -33,8 +32,10 @@ CREATE TABLE IF NOT EXISTS {DB}.channels (
     channel_id String, name String
 ) ENGINE = ReplacingMergeTree ORDER BY channel_id;
 
+-- purchased materials (master data: biscuitpilot/master/materials.csv)
 CREATE TABLE IF NOT EXISTS {DB}.materials (
-    material_id String, name String, unit String, shelf_life_weeks UInt16, holding_cost_pct_week Float64
+    material_id String, name String, unit String, hs6 String, hs6_label String,
+    shelf_life_months UInt16, holding_cost_pct_month Float64, min_order Float64, ref_price_eur_kg Float64
 ) ENGINE = ReplacingMergeTree ORDER BY material_id;
 
 -- every item: finished goods, semi-finished goods and purchased materials (see biscuitpilot/master)
@@ -42,63 +43,55 @@ CREATE TABLE IF NOT EXISTS {DB}.items (
     item_code String, name String, unit String, item_type LowCardinality(String)
 ) ENGINE = ReplacingMergeTree ORDER BY item_code;
 
--- bill of materials as a tree (DAG): ratio = input quantity per 1 unit of output, losses included
+-- bill of materials as a tree (DAG): ratio = input quantity per 1 unit of output (mass fraction)
 CREATE TABLE IF NOT EXISTS {DB}.bom (
     output_code String, input_code String, ratio Float64, comment String DEFAULT ''
 ) ENGINE = ReplacingMergeTree ORDER BY (output_code, input_code);
 
+-- supplier = origin country of a material's import flow (supplier_id '<material_id>__<ISO2>');
+-- lead time and minimum order are synthetic
 CREATE TABLE IF NOT EXISTS {DB}.suppliers (
-    supplier_id String, name String, material_id String, city String, lat Float64, lon Float64,
-    nominal_lead_weeks UInt8, min_order Float64, country String DEFAULT 'France'
+    supplier_id String, name String, material_id String, country String, city String,
+    lat Float64, lon Float64, nominal_lead_days UInt16, min_order Float64, source String DEFAULT 'comext'
 ) ENGINE = ReplacingMergeTree ORDER BY supplier_id;
 
--- demand history (kg of finished biscuit)
-CREATE TABLE IF NOT EXISTS {DB}.weekly_sales (
-    week Date, site_id LowCardinality(String), channel_id LowCardinality(String),
-    product_id LowCardinality(String), units_kg Float64, list_price Float64, promo UInt8, revenue Float64
-) ENGINE = MergeTree ORDER BY (site_id, channel_id, product_id, week);
+-- demand history of the company (SYNTHETIC, anchored on the real FR/C1072 index), tonnes per period
+CREATE TABLE IF NOT EXISTS {DB}.sales (
+    period Date, site_id LowCardinality(String), channel_id LowCardinality(String),
+    product_id LowCardinality(String), qty_t Float64, list_price_eur_kg Float64, revenue_eur Float64
+) ENGINE = MergeTree ORDER BY (site_id, channel_id, product_id, period);
 
--- weekly covariates in long format (calendar, real weather, noise variables)
-CREATE TABLE IF NOT EXISTS {DB}.weekly_features (
-    week Date, feature LowCardinality(String), value Float64
-) ENGINE = ReplacingMergeTree ORDER BY (feature, week);
+-- calendar covariates per period, long format
+CREATE TABLE IF NOT EXISTS {DB}.period_features (
+    period Date, feature LowCardinality(String), value Float64
+) ENGINE = ReplacingMergeTree ORDER BY (feature, period);
 
--- real monthly indices (FRED), month = first day of month
+-- real monthly indices: Eurostat production indices ('FR/C1072', ...) and FRED prices ('FRED/PCOCOUSDM')
 CREATE TABLE IF NOT EXISTS {DB}.real_indices (
-    month Date, index_id LowCardinality(String), value Float64, source String
-) ENGINE = ReplacingMergeTree ORDER BY (index_id, month);
+    period Date, index_id LowCardinality(String), value Float64, source String
+) ENGINE = ReplacingMergeTree ORDER BY (index_id, period);
 
--- supplier quotes, EUR per material unit
-CREATE TABLE IF NOT EXISTS {DB}.material_prices (
-    week Date, supplier_id LowCardinality(String), material_id LowCardinality(String), price Float64
-) ENGINE = MergeTree ORDER BY (supplier_id, week);
+-- REAL French imports per supplier (= origin country) and period (Comext): tonnes, euros and
+-- unit value EUR/kg (NaN when the flow is too small for a meaningful price). Targets 'volume', 'price'.
+CREATE TABLE IF NOT EXISTS {DB}.supply_flows (
+    period Date, supplier_id LowCardinality(String), material_id LowCardinality(String),
+    hs6 String, partner String, qty_t Float64, value_eur Float64, unit_price Float64
+) ENGINE = MergeTree ORDER BY (supplier_id, period);
 
--- supplier reliability aggregated weekly (targets 'delay' and 'volume')
-CREATE TABLE IF NOT EXISTS {DB}.supplier_weekly (
-    week Date, supplier_id LowCardinality(String), avg_delay_days Float64, fill_rate Float64,
-    available_qty Float64
-) ENGINE = MergeTree ORDER BY (supplier_id, week);
-
--- individual historical purchase orders and what actually arrived
-CREATE TABLE IF NOT EXISTS {DB}.deliveries (
-    order_id String, supplier_id LowCardinality(String), material_id LowCardinality(String),
-    order_week Date, promised_week Date, received_week Nullable(Date),
-    qty_ordered Float64, qty_delivered Float64, unit_price Float64
-) ENGINE = MergeTree ORDER BY (supplier_id, order_week, order_id);
-
+-- company stock (SYNTHETIC snapshot)
 CREATE TABLE IF NOT EXISTS {DB}.material_stock (
-    week Date, site_id LowCardinality(String), material_id LowCardinality(String), qty Float64
-) ENGINE = MergeTree ORDER BY (site_id, material_id, week);
+    period Date, site_id LowCardinality(String), material_id LowCardinality(String), qty Float64
+) ENGINE = MergeTree ORDER BY (site_id, material_id, period);
 
--- current snapshot of orders placed but not yet received (as of HISTORY_END)
+-- current snapshot of orders placed but not yet received (SYNTHETIC, as of HISTORY_END)
 CREATE TABLE IF NOT EXISTS {DB}.open_orders (
-    order_id String, supplier_id String, material_id String, qty Float64, expected_week Date
+    order_id String, supplier_id String, material_id String, qty Float64, expected_period Date
 ) ENGINE = ReplacingMergeTree ORDER BY order_id;
 
 -- signals discovered by the H computer-use agent (or entered by a human)
 CREATE TABLE IF NOT EXISTS {DB}.external_signals (
     signal_id String, name LowCardinality(String), kind LowCardinality(String),
-    start_week Date, end_week Date, value Float64,
+    start_period Date, end_period Date, value Float64,
     scope LowCardinality(String),           -- 'all' | material_id | supplier_id | channel_id
     announced_on Date,                      -- leakage control: usable as known-future only after this
     source_url String, discovered_by String, description String,
@@ -120,21 +113,21 @@ CREATE TABLE IF NOT EXISTS {DB}.frozen_configs (
 -- kind: 'live' | 'backtest', series_id follows config.TARGETS
 CREATE TABLE IF NOT EXISTS {DB}.forecasts (
     run_id String, kind LowCardinality(String), target LowCardinality(String),
-    series_id LowCardinality(String), decision_week Date, week Date,
+    series_id LowCardinality(String), decision_period Date, period Date,
     p10 Float64, p50 Float64, p90 Float64, model String, config_vars Array(String),
     method LowCardinality(String), created_at DateTime64(3, 'UTC')
-) ENGINE = MergeTree ORDER BY (kind, target, series_id, decision_week, week, run_id);
+) ENGINE = MergeTree ORDER BY (kind, target, series_id, decision_period, period, run_id);
 
 -- method: 'seasonal_naive' | 'timestral_history_only' | 'timestral_vibe' | 'timestral_enriched'
 CREATE TABLE IF NOT EXISTS {DB}.backtests (
     run_id String, target LowCardinality(String), method LowCardinality(String),
-    decision_week Date, wape Float64, bias Float64, coverage Float64, vars Array(String),
+    decision_period Date, wape Float64, bias Float64, coverage Float64, vars Array(String),
     created_at DateTime64(3, 'UTC'), wql Float64 DEFAULT nan, mase Float64 DEFAULT nan
 ) ENGINE = MergeTree ORDER BY (target, method, created_at);
 
 CREATE TABLE IF NOT EXISTS {DB}.procurement_proposals (
     proposal_id String, run_id String, material_id LowCardinality(String),
-    supplier_id LowCardinality(String), order_week Date, delivery_week Date, qty Float64,
+    supplier_id LowCardinality(String), order_period Date, delivery_period Date, qty Float64,
     expected_unit_price Float64, expected_cost Float64,
     reason_code LowCardinality(String),     -- 'replenish' | 'forward_buy' | 'supplier_switch' | 'safety_stock'
     explanation String, langfuse_trace_id String, created_at DateTime64(3, 'UTC')
@@ -150,18 +143,8 @@ CREATE TABLE IF NOT EXISTS {DB}.approvals (
 -- outbox: the ONLY place a purchase order is written, by approvals.execute(), nothing is sent
 CREATE TABLE IF NOT EXISTS {DB}.purchase_orders (
     po_id String, proposal_id String, supplier_id String, material_id String, qty Float64,
-    order_week Date, status LowCardinality(String), created_at DateTime64(3, 'UTC')
+    order_period Date, status LowCardinality(String), created_at DateTime64(3, 'UTC')
 ) ENGINE = ReplacingMergeTree(created_at) ORDER BY po_id;
-"""
-
-TRUTH_DDL = """
-CREATE TABLE IF NOT EXISTS {TRUTH}.true_demand (
-    week Date, channel_id String, demand_kg Float64
-) ENGINE = MergeTree ORDER BY (channel_id, week);
-
-CREATE TABLE IF NOT EXISTS {TRUTH}.true_events (
-    name String, start_week Date, end_week Date, scope String, effect Float64, description String
-) ENGINE = MergeTree ORDER BY (name, start_week);
 """
 
 
@@ -270,8 +253,7 @@ def init_schema(database: str | None = None) -> None:
     db = database or config.DATABASE
     c = client()
     c.command(f"CREATE DATABASE IF NOT EXISTS {db}")
-    c.command(f"CREATE DATABASE IF NOT EXISTS {db}_truth")
-    for stmt in _statements(DDL.replace("{DB}", db)) + _statements(TRUTH_DDL.replace("{TRUTH}", f"{db}_truth")):
+    for stmt in _statements(DDL.replace("{DB}", db)):
         c.command(stmt)
 
 
@@ -282,7 +264,7 @@ def table(name: str, database: str | None = None) -> str:
 def query_df(sql: str, parameters: dict | None = None) -> pd.DataFrame:
     """SQL with `{db}` placeholder replaced by the active database; `{name:Type}` parameters.
 
-    Date/DateTime columns come back as naive datetime64 (UTC). Use `.dt.date` for weeks.
+    Date/DateTime columns come back as naive datetime64 (UTC). Use `.dt.date` for periods.
     """
     return client().query_df(sql.replace("{db}", config.DATABASE), parameters=parameters or {})
 

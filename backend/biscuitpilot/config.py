@@ -1,23 +1,36 @@
 """
-Single source of truth for BiscuitPilot: dates, site, channels, materials, suppliers,
-forecast targets and the base variable registry.
+Single source of truth for BiscuitPilot: the period calendar and key dates, site, product, forecast
+targets, the base variable registry and planning constants.
 
-Everything is weekly; a week is identified by its Monday (datetime.date).
-All sales / supplier data are SYNTHETIC; the use case is inspired by the Biscuiterie de Quimper.
+Time is bucketed in periods of `PERIOD_FREQ` (default: months). A period is identified by the date
+of its first day (`datetime.date`), e.g. 2026-11-01 for November 2026.
+
+Data provenance
+- REAL (public): national production indices (Eurostat `sts_inpr_m`), French imports by product and
+  origin country in tonnes and euros (Eurostat Comext `DS-045409`), commodity price indices (FRED), the
+  calendar. Loaded by `bp load-eurostat` (biscuitpilot/publicdata.py).
+- SYNTHETIC: the company's sales (anchored on the real French biscuit production index), stocks,
+  open orders and supplier commercial terms (lead times, minimum orders). Built by `bp generate`
+  (biscuitpilot/simulate/company.py).
+- MASTER DATA: purchased materials and the recipe (bill of materials) in biscuitpilot/master/*.csv.
+The use case is inspired by the Biscuiterie de Quimper; no figure comes from the company.
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
-from datetime import date, timedelta
+from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+
+import pandas as pd
 
 # --------------------------------------------------------------------------- env
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
 DATA_DIR = BACKEND_DIR / "data"          # local cache (gitignored)
 AGENT_WORKSPACE = BACKEND_DIR / "agent_workspace"
+REAL_DATA_DIR = REPO_ROOT / "real_data"  # CSV snapshots of the public data (offline fallback)
 
 
 def load_env() -> None:
@@ -35,7 +48,6 @@ def load_env() -> None:
 load_env()
 
 DATABASE = os.environ.get("BP_DATABASE", "biscuitpilot")
-TRUTH_DATABASE = f"{DATABASE}_truth"     # ground truth; never read by the API or agents
 
 MISTRAL_MODEL = "mistral-large-4-0"      # Mistral API id (alias mistral-large-4)
 VIBE_MODEL_ALIAS = "mistral-large-4"
@@ -43,28 +55,68 @@ TIMESTRAL_TUNING_MODEL = "mistralai/Timestral-28M"   # fast, used in tuning loop
 TIMESTRAL_FINAL_MODEL = "mistralai/Timestral-209M"   # final live + backtest forecasts
 SEED = 42
 
-# --------------------------------------------------------------------------- dates
-def monday(d: date) -> date:
-    return d - timedelta(days=d.weekday())
+# --------------------------------------------------------------------------- periods
+PERIOD_FREQ = "MS"                        # pandas offset alias: 'MS' = month start ('W-MON' = weeks)
+PERIODS_PER_YEAR = {"MS": 12, "W-MON": 52}[PERIOD_FREQ]
+PERIOD_NAME = {"MS": "month", "W-MON": "week"}[PERIOD_FREQ]
+DAYS_PER_PERIOD = 365.25 / PERIODS_PER_YEAR
+SEASON_LENGTH = PERIODS_PER_YEAR          # MASE seasonal-naive scale and the seasonal naive baseline
 
 
-def weeks(start: date, n: int) -> list[date]:
-    return [start + timedelta(weeks=i) for i in range(n)]
+def _offset():
+    return pd.tseries.frequencies.to_offset(PERIOD_FREQ)
 
 
-HISTORY_START = date(2023, 1, 2)          # Monday
-HISTORY_END = date(2026, 11, 30)          # last week (Monday) with data
-HORIZON_WEEKS = 26
-SEASON_LENGTH = 52                        # periods per year (MASE seasonal-naive scale)
-
-LIVE_DECISION = date(2026, 12, 7)         # first forecast week of the live run
-HOLDOUT_DECISION = date(2025, 9, 1)       # frozen backtest: 26 weeks incl. Christmas 2025
-VALIDATION_DECISIONS = [date(2024, 3, 4), date(2024, 9, 2), date(2025, 3, 3)]  # tuning folds only
+def period_of(d) -> date:
+    """The period (its first day) containing date `d`."""
+    return _offset().rollback(pd.Timestamp(d).normalize()).date()
 
 
-def history_weeks() -> list[date]:
-    n = (HISTORY_END - HISTORY_START).days // 7 + 1
-    return weeks(HISTORY_START, n)
+def add_periods(d, n: int) -> date:
+    """Period `n` periods after (n < 0: before) the period containing `d`."""
+    return (pd.Timestamp(period_of(d)) + n * _offset()).date()
+
+
+def period_index(start, n: int) -> pd.DatetimeIndex:
+    return pd.date_range(pd.Timestamp(period_of(start)), periods=max(int(n), 0), freq=PERIOD_FREQ)
+
+
+def periods(start, n: int) -> list[date]:
+    return [d.date() for d in period_index(start, n)]
+
+
+def periods_between(start, end) -> int:
+    """Number of periods from `start` (included) to `end` (excluded)."""
+    return len(pd.date_range(pd.Timestamp(period_of(start)), pd.Timestamp(period_of(end)), freq=PERIOD_FREQ,
+                             inclusive="left"))
+
+
+# Key dates, derived from the last month available in the public data (`bp load-eurostat` checks them):
+# - FR/C1072 (the demand anchor) ends 2026-10 -> company history ends 2026-10, the live plan starts 2026-11;
+# - Comext imports end 2026-08 (EU partners are published ~2-3 months late) -> the holdout is the last
+#   HORIZON months observed for EVERY target: 2026-03..2026-08;
+# - validation folds: the three HORIZON-long windows right before the holdout.
+DATA_START = date(2015, 1, 1)             # first month fetched from the public APIs (longer-context runs)
+HISTORY_START = date(2023, 1, 1)          # first period given to the models as context
+HISTORY_END = date(2026, 10, 1)           # last period of company data (sales, stock snapshot)
+HORIZON = 6                               # forecast horizon in periods (6 months)
+LIVE_DECISION = date(2026, 11, 1)         # first period of the live plan
+HOLDOUT_DECISION = date(2026, 3, 1)       # frozen backtest 2026-03..2026-08, never seen while tuning
+VALIDATION_DECISIONS = [date(2024, 9, 1), date(2025, 3, 1), date(2025, 9, 1)]   # tuning folds only
+
+
+def history_periods() -> list[date]:
+    return periods(HISTORY_START, periods_between(HISTORY_START, add_periods(HISTORY_END, 1)))
+
+
+# Publication lag: at a decision taken on the first day of period d, the latest value available from a
+# source is the one of period d - 1 - lag. The company knows its own sales up to last month (0);
+# Eurostat production indices come ~6 weeks after the month (1); Comext trade flows ~10 weeks (2).
+PUBLICATION_LAG = {"company": 0, "eurostat": 1, "fred": 1, "comext": 2}
+
+
+def index_lag(index_id: str) -> int:
+    return PUBLICATION_LAG["fred" if index_id.startswith("FRED/") else "eurostat"]
 
 
 # --------------------------------------------------------------------------- business
@@ -79,121 +131,98 @@ class Site:
     country: str = "France"
 
 
-SITES = [Site("quimper", "Biscuiterie de Quimper (cas d'usage, données synthétiques)", "Quimper", 47.996, -4.102,
-              region="Bretagne")]
+SITES = [Site("quimper", "Biscuiterie de Quimper (use case, synthetic company data)", "Quimper", 47.996, -4.102,
+              region="Brittany")]
 MAIN_SITE = SITES[0].site_id
 
-PRODUCT_ID = "petit_choco_noisette"
-PRODUCT_NAME = "Petit biscuit chocolat-noisette"
-PRODUCT_LIST_PRICE_EUR_PER_KG = 14.0      # average net selling price
+PRODUCT_ID = "choc_hazelnut_biscuit"
+PRODUCT_NAME = "Chocolate-hazelnut biscuit"
+PRODUCT_UNIT = "t"                        # demand is forecast in tonnes of finished product per period
+PRODUCT_LIST_PRICE_EUR_PER_KG = 9.0       # synthetic average net selling price (2023)
 
-CHANNELS = {
-    "gms_ouest": "GMS Grand Ouest",
-    "epiceries_fines": "Épiceries fines (national)",
-    "boutiques": "Boutiques propres (Quimper + littoral)",
-    "ecommerce": "E-commerce",
-    "export": "Export",
-}
+CHANNELS = {"all_channels": "All channels"}   # one demand series: the company's production need
 
+# Synthetic company layer (simulate/company.py): demand = scale x real FR/C1072 index x noise
+DEMAND_INDEX_ID = "FR/C1072"              # Eurostat: manufacture of rusks and biscuits, France
+COMPANY_PEAK_MONTH_T = 1000.0             # the company's best month of the last 5 years, in tonnes
+COMPANY_NOISE_SD = 0.03                   # company-specific monthly noise (AR(1), 3 %)
 
-@dataclass(frozen=True)
-class Material:
-    material_id: str
-    name: str
-    unit: str                    # 'kg' or 'unit'
-    shelf_life_weeks: int        # caps forward buying
-    holding_cost_pct_week: float # storage + capital cost, % of value per week
+DISCLAIMER = ("Supply and national production data: Eurostat (public). Company sales, stocks and supplier "
+              "terms are synthetic. Use case inspired by the Biscuiterie de Quimper.")
 
+# --------------------------------------------------------------------------- public data
+# Eurostat production indices loaded into `real_indices` as '<geo>/<nace_r2>'.
+PRODUCTION_SERIES = ["FR/C1072", "FR/C107", "FR/C1082", "FR/C10", "FR/C104", "FR/C105", "FR/C106",
+                     "DE/C1072"]
+FRED_SERIES = ["PCOCOUSDM", "PSUGAISAUSDM", "PWHEAMTUSDM", "PPOILUSDM"]   # stored as 'FRED/<id>'
 
-MATERIALS = [
-    Material("farine", "Farine de blé", "kg", 26, 0.05),
-    Material("beurre", "Beurre AOP", "kg", 8, 0.15),
-    Material("sucre", "Sucre", "kg", 104, 0.03),
-    Material("chocolat", "Chocolat noir 55%", "kg", 52, 0.06),
-    Material("noisettes", "Noisettes torréfiées", "kg", 39, 0.06),
-    Material("oeufs", "Œufs (ovoproduits)", "kg", 4, 0.20),
-    Material("sachets", "Sachets 150 g", "unit", 104, 0.02),
-    Material("cartons", "Cartons x24", "unit", 104, 0.02),
-]
-MATERIALS_BY_ID = {m.material_id: m for m in MATERIALS}
-
-# The bill of materials is data, not code: see biscuitpilot/master/bom.csv and biscuitpilot/bom.py.
-
-
-@dataclass(frozen=True)
-class Supplier:
-    supplier_id: str
-    name: str                    # FICTITIOUS supplier
-    material_id: str
-    city: str
-    lat: float
-    lon: float
-    nominal_lead_weeks: int
-    min_order: float             # in material unit
-    country: str = "France"
-
-
-SUPPLIERS = [
-    Supplier("minoterie_finistere", "Minoterie du Finistère (fictif)", "farine", "Châteaulin", 48.197, -4.090, 1, 500),
-    Supplier("moulin_beauce", "Moulins de Beauce (fictif)", "farine", "Chartres", 48.446, 1.489, 2, 1000),
-    Supplier("beurrerie_bretonne", "Beurrerie Bretonne (fictif)", "beurre", "Landerneau", 48.450, -4.250, 1, 200),
-    Supplier("laiterie_normande", "Laiterie Normande (fictif)", "beurre", "Isigny-sur-Mer", 49.318, -1.102, 2, 500),
-    Supplier("sucrerie_picardie", "Sucrerie de Picardie (fictif)", "sucre", "Roye", 49.700, 2.790, 2, 1000),
-    Supplier("sucrerie_champagne", "Sucrerie de Champagne (fictif)", "sucre", "Bazancourt", 49.370, 4.170, 2, 1000),
-    Supplier("chocolatier_rhone", "Chocolaterie du Rhône (fictif)", "chocolat", "Tain-l'Hermitage", 45.070, 4.850, 3, 200),
-    Supplier("chocolatier_basque", "Chocolaterie Basque (fictif)", "chocolat", "Bayonne", 43.490, -1.470, 3, 200),
-    Supplier("noisettes_piemont", "Noisettes du Piémont (fictif)", "noisettes", "Alba (IT)", 44.700, 8.030, 4, 100, country="Italie"),
-    Supplier("noisettes_turquie", "Fındık Karadeniz (fictif)", "noisettes", "Giresun (TR)", 40.910, 38.390, 8, 500, country="Turquie"),
-    Supplier("oeufs_bretagne", "Ovoproduits de Bretagne (fictif)", "oeufs", "Loudéac", 48.180, -2.750, 1, 100),
-    Supplier("emballages_rennes", "Emballages de Rennes (fictif)", "sachets", "Rennes", 48.110, -1.680, 3, 10000),
-    Supplier("cartonnerie_vannes", "Cartonnerie de Vannes (fictif)", "cartons", "Vannes", 47.660, -2.760, 2, 1000),
-]
-SUPPLIERS_BY_ID = {s.supplier_id: s for s in SUPPLIERS}
+# Suppliers = origin countries of the French imports of each material's HS6 code (supplier_id
+# '<material_id>__<ISO2>'): per material, the top countries by tonnes over the tuning window.
+MAX_SUPPLIERS_PER_MATERIAL = 4
+MIN_SUPPLIER_SHARE = 0.02                 # of the material's imports over the tuning window
+MIN_QTY_FOR_PRICE_T = 1.0                 # unit value (EUR/kg) only when the monthly flow is >= 1 t
+MAX_SHARE_OF_FLOW = 0.25                  # the company can buy at most 25 % of a country's monthly flow
 
 # --------------------------------------------------------------------------- forecasting
 # target -> how its series are keyed (series_id convention used in `forecasts`)
 TARGETS = {
-    "demand": "channel_id",        # weekly kg sold per channel (5 series)
-    "price": "supplier_id",        # weekly EUR per unit per supplier (13 series)
-    "delay": "supplier_id",        # weekly mean delivery delay in days per supplier
-    "volume": "supplier_id",       # weekly available capacity (fill rate 0..1) per supplier
+    "demand": "channel_id",        # tonnes of finished product per month (company, synthetic)
+    "price": "supplier_id",        # import unit value EUR/kg per origin country (real, Comext)
+    "volume": "supplier_id",       # import tonnes per month per origin country (real, Comext)
 }
+TARGET_SOURCE = {"demand": "company", "price": "comext", "volume": "comext"}
+TARGET_UNITS = {"demand": "t", "price": "EUR/kg", "volume": "t"}
+
+
+def target_lag(target: str) -> int:
+    return PUBLICATION_LAG[TARGET_SOURCE[target]]
 
 
 @dataclass(frozen=True)
 class Variable:
     name: str
-    kind: str          # 'past' (known only up to decision) | 'known' (known over horizon too) | 'categorical_known'
+    kind: str          # 'past' (known only up to the decision) | 'known' (known over the horizon too)
     targets: tuple     # targets it may help
-    source: str        # where it lives: weekly_features | real_indices | external_signals
+    source: str        # where it lives: period_features | real_indices
     description: str = ""
+    index_id: str = ""  # real_indices.index_id when source == 'real_indices'
 
 
-# Base variables visible to agents from the start (stored in `weekly_features` / `real_indices`).
-# Signals discovered later by the H agent are added dynamically from `external_signals`.
+# Base variables visible to the agents from the start. Signals discovered later by the H agent are
+# added dynamically from `external_signals`.
 BASE_VARIABLES = [
-    Variable("christmas_season", "known", ("demand",), "weekly_features", "Semaines de Noël (rampe déc.)"),
-    Variable("easter", "known", ("demand",), "weekly_features", "Semaine de Pâques ±1"),
-    Variable("school_holidays_b", "known", ("demand",), "weekly_features", "Vacances scolaires zone B"),
-    Variable("summer_tourism", "known", ("demand",), "weekly_features", "Saison touristique bretonne"),
-    Variable("gms_promo", "known", ("demand",), "weekly_features", "Promotions GMS planifiées"),
-    Variable("list_price", "known", ("demand",), "weekly_features", "Prix de vente catalogue €/kg"),
-    Variable("temperature_quimper", "past", ("demand",), "weekly_features", "Température moyenne Quimper (réelle)"),
-    Variable("rain_quimper", "past", ("demand",), "weekly_features", "Pluie Quimper (réelle)"),
-    Variable("wind_quimper", "past", ("demand",), "weekly_features", "Vent Quimper (réel)"),
-    Variable("social_mentions", "past", ("demand",), "weekly_features", "Mentions réseaux sociaux"),
-    Variable("cocoa_index", "past", ("price", "volume"), "real_indices", "FRED PCOCOUSDM (réel)"),
-    Variable("sugar_index", "past", ("price",), "real_indices", "FRED PSUGAISAUSDM (réel)"),
-    Variable("wheat_index", "past", ("price",), "real_indices", "FRED PWHEAMTUSDM (réel)"),
-    Variable("winter", "known", ("delay", "volume"), "weekly_features", "Hiver (déc.–fév.)"),
+    Variable("weekdays", "known", ("demand", "volume"), "period_features",
+             "Number of weekdays (Mon-Fri) in the month"),
+    Variable("working_days_fr", "known", ("demand", "volume"), "period_features",
+             "Weekdays minus French public holidays in the month"),
+    Variable("fr_bakery_index", "past", ("demand",), "real_indices",
+             "Eurostat production index, France, bakery and farinaceous products (C107)", "FR/C107"),
+    Variable("fr_chocolate_index", "past", ("demand",), "real_indices",
+             "Eurostat production index, France, cocoa, chocolate and confectionery (C1082)", "FR/C1082"),
+    Variable("fr_food_index", "past", ("demand",), "real_indices",
+             "Eurostat production index, France, food products (C10)", "FR/C10"),
+    Variable("de_biscuit_index", "past", ("demand",), "real_indices",
+             "Eurostat production index, Germany, rusks and biscuits (C1072)", "DE/C1072"),
+    Variable("fr_oils_fats_index", "past", ("price", "volume"), "real_indices",
+             "Eurostat production index, France, vegetable and animal oils and fats (C104)", "FR/C104"),
+    Variable("fr_dairy_index", "past", ("price", "volume"), "real_indices",
+             "Eurostat production index, France, dairy products (C105)", "FR/C105"),
+    Variable("fr_grain_mill_index", "past", ("price", "volume"), "real_indices",
+             "Eurostat production index, France, grain mill and starch products (C106)", "FR/C106"),
+    Variable("cocoa_price", "past", ("price",), "real_indices", "Global cocoa price, USD/t (FRED PCOCOUSDM)",
+             "FRED/PCOCOUSDM"),
+    Variable("sugar_price", "past", ("price",), "real_indices", "Global sugar price, USD/lb (FRED PSUGAISAUSDM)",
+             "FRED/PSUGAISAUSDM"),
+    Variable("wheat_price", "past", ("price",), "real_indices", "Global wheat price, USD/t (FRED PWHEAMTUSDM)",
+             "FRED/PWHEAMTUSDM"),
+    Variable("palm_oil_price", "past", ("price",), "real_indices", "Global palm oil price, USD/t (FRED PPOILUSDM)",
+             "FRED/PPOILUSDM"),
 ]
 BASE_VARIABLES_BY_NAME = {v.name: v for v in BASE_VARIABLES}
 
-FRED_SERIES = {"cocoa_index": "PCOCOUSDM", "sugar_index": "PSUGAISAUSDM", "wheat_index": "PWHEAMTUSDM"}
-
 # --------------------------------------------------------------------------- prescription
-SERVICE_QUANTILE = 0.9           # plan against P90 demand
-BUDGET_EUR_PER_WEEK_CAP = None   # optional purchasing cap
+SERVICE_QUANTILE = 0.9             # plan against P90 demand
+BUDGET_EUR_PER_PERIOD_CAP = None   # optional purchasing cap per order period
 
 
 def langfuse_base_url() -> str:
