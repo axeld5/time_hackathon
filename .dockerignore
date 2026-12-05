@@ -1,0 +1,14 @@
+.git
+**/.env
+**/.env.*
+!.env.example
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+backend/.venv
+backend/data
+frontend/node_modules
+frontend/.next
+schemas/node_modules
+analysis
+**/.DS_Store

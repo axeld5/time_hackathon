@@ -1,42 +1,60 @@
 """
 Model inputs for Timestral: target series + covariates, with strict leakage control.
 
+Publication lag (ragged edge). At a decision on period d, a target published `lag` periods late
+(config.PUBLICATION_LAG via config.target_lag) has context up to d - 1 - lag only. The model forecasts
+lag + H steps from the cut; the first `lag` steps (a nowcast of months already past but not yet
+published) are dropped and the H steps from d on are the forecast, the only ones scored. The live run,
+the validation folds and the backtest all follow this rule (imports: lag 2, company sales: lag 0).
+
 Leakage rules (the backtest is only honest if these hold):
-- the target context stops strictly before `decision_week`;
-- `kind == 'past'` covariates are read only for weeks < decision_week (SQL cutoff, not slicing);
-- monthly indices (FRED) are considered published one month after their month starts, then
-  forward-filled weekly;
-- `external_signals` rows are usable only if `announced_on <= decision_week`; they become
-  known-future covariates (start_week..end_week = value, else 0) scoped by `scope`;
-- actuals over the horizon are returned separately (for scoring) and never fed to the model.
+- the target context stops strictly before cut = d - lag (SQL cutoff, not slicing);
+- 'past' covariates from `real_indices` are read only for periods published at d (SQL cutoff at
+  d - config.index_lag(index_id)), then forward-filled;
+- calendar features in `period_features` are 'known' over the context and the horizon;
+- `external_signals` rows are usable only if `announced_on <= d`; they become known-future covariates
+  (start_period..end_period = value, else 0) scoped by `scope`;
+- catalogue covariates (biscuitpilot/catalogue.py: any public series loaded by `bp load-eurostat`, named
+  prod_<iso2>_<nace>, imp_<hs6>_<iso2>, uv_<hs6>_<iso2>, fred_<id>, ext_<slug>) are 'past' covariates read with
+  the same SQL cutoff as the base indices (d - config.index_lag(index_id)); with a scope suffix
+  `@<material_id>` only the series of that material get the values, the others a masked (all-NaN) row;
+- per-series ('matched') past covariates give each supplier series the index of ITS material sector /
+  origin country / HS6 code (config.Variable.index_id template, e.g. '{country}/{nace}') or its own flow's
+  unit value; same SQL cutoffs as above (Eurostat lag 1, Comext lag 2). A series without any published
+  value keeps an all-NaN row, which Timestral masks as unobserved;
+- actuals over [d, d + H) are returned separately (for scoring) and never fed to the model.
 
 Targets (series_id convention: config.TARGETS):
-- demand: sum of weekly_sales.units_kg per channel_id
-- price : material_prices.price per supplier_id
-- delay : supplier_weekly.avg_delay_days per supplier_id
-- volume: supplier_weekly.fill_rate per supplier_id
+- demand: sales.qty_t per channel_id (tonnes of finished product)
+- price : supply_flows.unit_price per supplier_id (EUR/kg; months with a tiny flow are missing)
+- volume: supply_flows.qty_t per supplier_id (tonnes imported from that origin country)
 """
 
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+import warnings
+from datetime import date
 
 import numpy as np
 import pandas as pd
 
-from .. import config, db
+from .. import catalogue, config, db, refdata
 from .folds import as_date
 
 TARGET_SQL = {
-    "demand": "SELECT week, channel_id AS series_id, sum(units_kg) AS y FROM {db}.weekly_sales "
-              "WHERE week >= {start:Date} AND week < {end:Date} GROUP BY week, channel_id",
-    "price": "SELECT week, supplier_id AS series_id, avg(price) AS y FROM {db}.material_prices "
-             "WHERE week >= {start:Date} AND week < {end:Date} GROUP BY week, supplier_id",
-    "delay": "SELECT week, supplier_id AS series_id, avg(avg_delay_days) AS y FROM {db}.supplier_weekly "
-             "WHERE week >= {start:Date} AND week < {end:Date} GROUP BY week, supplier_id",
-    "volume": "SELECT week, supplier_id AS series_id, avg(fill_rate) AS y FROM {db}.supplier_weekly "
-              "WHERE week >= {start:Date} AND week < {end:Date} GROUP BY week, supplier_id",
+    "demand": "SELECT period, channel_id AS series_id, sum(qty_t) AS y FROM {db}.sales "
+    "WHERE period >= {start:Date} AND period < {end:Date} GROUP BY period, channel_id",
+    "price": "SELECT period, supplier_id AS series_id, avg(unit_price) AS y FROM {db}.supply_flows "
+    "WHERE period >= {start:Date} AND period < {end:Date} AND isFinite(unit_price) "
+    "GROUP BY period, supplier_id",
+    "volume": "SELECT period, supplier_id AS series_id, sum(qty_t) AS y FROM {db}.supply_flows "
+    "WHERE period >= {start:Date} AND period < {end:Date} GROUP BY period, supplier_id",
+}
+SERIES_SQL = {
+    "demand": "SELECT DISTINCT channel_id AS series_id FROM {db}.sales",
+    "price": "SELECT DISTINCT supplier_id AS series_id FROM {db}.supply_flows WHERE isFinite(unit_price)",
+    "volume": "SELECT DISTINCT supplier_id AS series_id FROM {db}.supply_flows",
 }
 
 
@@ -49,18 +67,15 @@ def default_series_ids(target: str) -> list[str]:
     _check_target(target)
     if config.TARGETS[target] == "channel_id":
         return list(config.CHANNELS)
-    return [s.supplier_id for s in config.SUPPLIERS]
+    return [s.supplier_id for s in refdata.suppliers()]
 
 
-def week_index(start: date, n: int) -> pd.DatetimeIndex:
-    return pd.DatetimeIndex([pd.Timestamp(start + timedelta(weeks=i)) for i in range(n)])
-
-
-def history_index(decision_week: date) -> pd.DatetimeIndex:
-    n = (decision_week - config.HISTORY_START).days // 7
+def history_index(cut: date) -> pd.DatetimeIndex:
+    """Context periods: HISTORY_START .. cut (excluded)."""
+    n = config.periods_between(config.HISTORY_START, cut)
     if n <= 0:
-        raise ValueError(f"decision_week {decision_week} leaves no history")
-    return week_index(config.HISTORY_START, n)
+        raise ValueError(f"cut {cut} leaves no history after {config.HISTORY_START}")
+    return config.period_index(config.HISTORY_START, n)
 
 
 def _to_ts(col: pd.Series) -> pd.Series:
@@ -69,25 +84,20 @@ def _to_ts(col: pd.Series) -> pd.Series:
 
 # --------------------------------------------------------------------------- target series
 def target_frame(target: str, start: date, end: date) -> pd.DataFrame:
-    """Wide frame (index week, columns series_id) of the target for start <= week < end."""
+    """Wide frame (index period, columns series_id) of the target for start <= period < end."""
     _check_target(target)
     df = db.query_df(TARGET_SQL[target], {"start": start, "end": end})
     if df.empty:
         return pd.DataFrame()
-    df["week"] = _to_ts(df["week"])
+    df["period"] = _to_ts(df["period"])
     df["series_id"] = df["series_id"].astype(str)
-    return df.pivot_table(index="week", columns="series_id", values="y", aggfunc="mean")
-
-
-SERIES_TABLE = {"demand": ("weekly_sales", "channel_id"), "price": ("material_prices", "supplier_id"),
-                "delay": ("supplier_weekly", "supplier_id"), "volume": ("supplier_weekly", "supplier_id")}
+    return df.pivot_table(index="period", columns="series_id", values="y", aggfunc="mean")
 
 
 def series_ids_for(target: str) -> list[str]:
-    """Series present in the data, in config order (falls back to config if the table is empty)."""
+    """Series present in the data, in reference order (falls back to the reference list if empty)."""
     known = default_series_ids(target)
-    table, col = SERIES_TABLE[target]
-    df = db.query_df(f"SELECT DISTINCT {col} AS series_id FROM {{db}}.{table}")
+    df = db.query_df(SERIES_SQL[target])
     present = set(df["series_id"].astype(str)) if not df.empty else set()
     ids = [s for s in known if s in present] + sorted(present - set(known))
     return ids or known
@@ -98,52 +108,68 @@ def _slug(name: str) -> str:
     return re.sub(r"[^a-z0-9_]+", "_", str(name).strip().lower()).strip("_") or "signal"
 
 
-def _scope_applies(scope: str, target: str, series_id: str) -> bool:
+def _scope_applies(scope: str, target: str, series_id: str, suppliers: dict | None = None) -> bool:
     scope = (scope or "all").strip()
     if scope in ("", "all"):
         return True
     if config.TARGETS[target] == "channel_id":
         return series_id == scope
-    sup = config.SUPPLIERS_BY_ID.get(series_id)
+    sup = (suppliers if suppliers is not None else refdata.suppliers_by_id()).get(series_id)
     return series_id == scope or (sup is not None and sup.material_id == scope)
 
 
 def _scope_relevant(scope: str, target: str) -> bool:
-    return any(_scope_applies(scope, target, s) for s in default_series_ids(target))
+    sups = refdata.suppliers_by_id()
+    return any(_scope_applies(scope, target, s, sups) for s in default_series_ids(target))
 
 
-def announced_signals(decision_week: date) -> pd.DataFrame:
-    """external_signals rows announced on or before decision_week (latest version of each row)."""
+def announced_signals(decision) -> pd.DataFrame:
+    """external_signals rows announced on or before the decision (latest version of each row)."""
     df = db.query_df(
-        "SELECT signal_id, name, kind, start_week, end_week, value, scope, announced_on, source_url, "
+        "SELECT signal_id, name, kind, start_period, end_period, value, scope, announced_on, source_url, "
         "discovered_by, description FROM {db}.external_signals FINAL "
-        "WHERE announced_on <= {d:Date} ORDER BY name, start_week",
-        {"d": as_date(decision_week)})
+        "WHERE announced_on <= {d:Date} ORDER BY name, start_period",
+        {"d": as_date(decision)},
+    )
     if df.empty:
         return df
-    for c in ("start_week", "end_week", "announced_on"):
+    for c in ("start_period", "end_period", "announced_on"):
         df[c] = _to_ts(df[c])
     df["var"] = df["name"].map(_slug)
     return df
 
 
 def _features_present() -> set[str]:
-    df = db.query_df("SELECT DISTINCT feature FROM {db}.weekly_features")
+    df = db.query_df("SELECT DISTINCT feature FROM {db}.period_features")
     out = set(df["feature"].astype(str)) if not df.empty else set()
     idx = db.query_df("SELECT DISTINCT index_id FROM {db}.real_indices")
-    if not idx.empty:
-        ids = set(idx["index_id"].astype(str))
-        out |= {name for name, fred in config.FRED_SERIES.items() if name in ids or fred in ids}
+    ids = set(idx["index_id"].astype(str)) if not idx.empty else set()
+    out |= {v.name for v in config.BASE_VARIABLES if v.index_id and not v.per_series and v.index_id in ids}
+    per_series = [v for v in config.BASE_VARIABLES if v.per_series]
+    if per_series:
+        sups = [s for s in refdata.suppliers() if s.source == "comext"]
+        mats = refdata.materials_by_id()
+        for v in per_series:
+            if v.source == "supply_flows":
+                n = db.query_df(f"SELECT count() AS n FROM {{db}}.supply_flows WHERE isFinite({v.index_id})")
+                ok = not n.empty and int(n.iloc[0]["n"]) > 0
+            else:
+                ok = any(i in ids for s in sups for i in _series_index_ids(v.index_id, s, mats))
+            if ok:
+                out.add(v.name)
     return out
 
 
-def available_variables(target: str, decision_week) -> list[dict]:
-    """Base variables applicable to `target` (with data) + external signals announced by decision_week."""
+def available_variables(target: str, decision) -> list[dict]:
+    """Base variables applicable to `target` (with data) + external signals announced by the decision."""
     _check_target(target)
-    d = as_date(decision_week)
+    d = as_date(decision)
     present = _features_present()
-    out = [{"name": v.name, "kind": v.kind, "source": v.source, "description": v.description}
-           for v in config.BASE_VARIABLES if target in v.targets and v.name in present]
+    out = [
+        {"name": v.name, "kind": v.kind, "source": v.source, "description": v.description}
+        for v in config.BASE_VARIABLES
+        if target in v.targets and v.name in present
+    ]
     taken = {v["name"] for v in out} | set(config.BASE_VARIABLES_BY_NAME)
     sig = announced_signals(d)
     if not sig.empty:
@@ -153,53 +179,170 @@ def available_variables(target: str, decision_week) -> list[dict]:
                 continue
             first = rows.iloc[-1]
             scopes = sorted(set(rows["scope"].astype(str)))
-            out.append({
-                "name": var, "kind": "known", "source": "external_signals",
-                "description": f"{first['description']} (signal externe, {len(rows)} occurrence(s), "
-                               f"scope={','.join(scopes)}, annoncé dès le {rows['announced_on'].min().date()}, "
-                               f"source: {first['discovered_by'] or 'n/a'})",
-            })
+            out.append(
+                {
+                    "name": var,
+                    "kind": "known",
+                    "source": "external_signals",
+                    "description": f"{first['description']} (external signal, {len(rows)} occurrence(s), "
+                    f"scope={','.join(scopes)}, announced from {rows['announced_on'].min().date()}, "
+                    f"source: {first['discovered_by'] or 'n/a'})",
+                }
+            )
             taken.add(var)
     return out
 
 
+def catalogue_variable(name: str, target: str, decision=None) -> dict | None:
+    """Registry entry of a catalogue covariate `name` (`<base>` or `<base>@<scope>`) for `target`, or None
+    when it is not in the catalogue, excluded for the target, wrongly scoped, or (given a decision) has no
+    value published at that decision."""
+    _check_target(target)
+    base, scope = catalogue.split_scope(name)
+    entry = catalogue.lookup(base)
+    if entry is None or catalogue.excluded(target, entry["index_id"]):
+        return None
+    if scope != "all" and (config.TARGETS[target] == "channel_id" or not _scope_relevant(scope, target)):
+        return None
+    if decision is not None:
+        cut = config.add_periods(as_date(decision), -config.index_lag(entry["index_id"]))
+        if entry["first_period"] >= cut:
+            return None
+    desc = entry["description"] + ("" if scope == "all" else f" [only for the {scope} series]")
+    return {
+        "name": name,
+        "kind": "past",
+        "source": "catalogue",
+        "description": desc,
+        "index_id": entry["index_id"],
+        "scope": scope,
+    }
+
+
+def is_available(target: str, name: str, decision) -> bool:
+    """`name` is usable for `target` at `decision`: base variable / announced signal, or catalogue series."""
+    if name in {v["name"] for v in available_variables(target, decision)}:
+        return True
+    return catalogue_variable(name, target, decision) is not None
+
+
 # --------------------------------------------------------------------------- covariate values
-def _weekly_feature(name: str, index: pd.DatetimeIndex, cutoff: date) -> np.ndarray:
+def _period_feature(name: str, index: pd.DatetimeIndex, cutoff: date) -> np.ndarray:
     df = db.query_df(
-        "SELECT week, value FROM {db}.weekly_features FINAL WHERE feature = {f:String} AND week < {cut:Date}",
-        {"f": name, "cut": cutoff})
+        "SELECT period, value FROM {db}.period_features FINAL WHERE feature = {f:String} AND period < {cut:Date}",
+        {"f": name, "cut": cutoff},
+    )
     if df.empty:
         return np.full(len(index), np.nan)
-    s = pd.Series(df["value"].astype(float).values, index=_to_ts(df["week"])).groupby(level=0).mean()
+    s = pd.Series(df["value"].astype(float).values, index=_to_ts(df["period"])).groupby(level=0).mean()
     return s.reindex(index).to_numpy(dtype=float)
 
 
-def _monthly_index(name: str, index: pd.DatetimeIndex, decision_week: date) -> np.ndarray:
+def _index_values(index_id: str, index: pd.DatetimeIndex, decision: date) -> np.ndarray:
+    """A real index over `index`, using only the periods published at `decision` (forward-filled later)."""
+    cut = config.add_periods(decision, -config.index_lag(index_id))
     df = db.query_df(
-        "SELECT month, value FROM {db}.real_indices FINAL WHERE index_id IN ({a:String}, {b:String}) ORDER BY month",
-        {"a": name, "b": config.FRED_SERIES.get(name, name)})
+        "SELECT period, value FROM {db}.real_indices FINAL WHERE index_id = {i:String} AND period < {cut:Date}",
+        {"i": index_id, "cut": cut},
+    )
     if df.empty:
         return np.full(len(index), np.nan)
-    month = _to_ts(df["month"])
-    published = month + pd.DateOffset(months=1)          # monthly average known once the month is over
-    s = pd.Series(df["value"].astype(float).values, index=published).groupby(level=0).mean()
-    s = s[s.index <= pd.Timestamp(decision_week)]
-    if s.empty:
-        return np.full(len(index), np.nan)
-    return s.reindex(s.index.union(index)).sort_index().ffill().reindex(index).to_numpy(dtype=float)
+    s = pd.Series(df["value"].astype(float).values, index=_to_ts(df["period"])).groupby(level=0).mean()
+    return s.reindex(index).to_numpy(dtype=float)
 
 
-def _signal_matrix(var: str, target: str, series_ids: list[str], index: pd.DatetimeIndex,
-                   decision_week: date) -> np.ndarray:
-    sig = announced_signals(decision_week)
+def _series_index_ids(template: str, sup, mats: dict) -> list[str]:
+    """Candidate index ids of a per-series template for one supplier, most specific first.
+
+    Placeholders: {country} (origin ISO2), {hs6} and {nace} of the supplier's material. {nace} expands to
+    the material's NACE code then its parents (refdata.nace_chain): C1061 -> C106 -> C10."""
+    m = mats.get(sup.material_id) if sup is not None else None
+    if m is None:
+        return []
+    fields = {"country": sup.country, "hs6": m.hs6}
+    if "{hs6}" in template and not m.hs6:
+        return []
+    if "{nace}" in template:
+        return [template.format(nace=code, **fields) for code in refdata.nace_chain(m.nace)]
+    return [template.format(**fields)]
+
+
+MIN_COVERAGE = 0.8  # a candidate index must cover >= 80 % of the context ...
+MAX_STALE = 3  # ... and have a value in its last 3 periods, else the next (parent) code is used
+
+
+def _usable(v: np.ndarray) -> bool:
+    """`v` = the candidate over the periods published at the decision."""
+    ok = np.isfinite(v)
+    return bool(ok.any()) and ok.mean() >= MIN_COVERAGE and bool(ok[-MAX_STALE:].any())
+
+
+def _per_series_matrix(
+    var: config.Variable, series_ids: list[str], index: pd.DatetimeIndex, decision: date
+) -> tuple[np.ndarray, list[str | None]]:
+    """(B, len(index)) values of a per-series 'past' variable (NaN where nothing is published at
+    `decision`) and, per series, the source actually used (None = nothing usable: masked row)."""
+    out = np.full((len(series_ids), len(index)), np.nan)
+    used: list[str | None] = [None] * len(series_ids)
+    sups = refdata.suppliers_by_id()
+    if var.source == "supply_flows":  # the series' own flow (Comext), e.g. its unit value
+        cut = config.add_periods(decision, -config.PUBLICATION_LAG["comext"])
+        df = db.query_df(
+            f"SELECT period, supplier_id, {var.index_id} AS value FROM {{db}}.supply_flows "
+            "WHERE period < {cut:Date} AND has(splitByChar(',', {ids:String}), toString(supplier_id))",
+            {"cut": cut, "ids": ",".join(series_ids)},
+        )
+        if df.empty:
+            return out, used
+        df["period"] = _to_ts(df["period"])
+        wide = df.pivot_table(index="period", columns="supplier_id", values="value", aggfunc="mean")
+        out = wide.reindex(index=index, columns=series_ids).to_numpy(dtype=float).T
+        used = [f"supply_flows.{var.index_id}" if np.isfinite(r).any() else None for r in out]
+        return out, used
+    mats = refdata.materials_by_id()
+    cands = [_series_index_ids(var.index_id, sups.get(sid), mats) for sid in series_ids]
+    wanted = sorted({i for c in cands for i in c})
+    if not wanted:
+        return out, used
+    cut = config.add_periods(decision, -config.index_lag(wanted[0]))
+    df = db.query_df(
+        "SELECT period, index_id, value FROM {db}.real_indices FINAL "
+        "WHERE has(splitByChar(',', {ids:String}), toString(index_id)) AND period < {cut:Date}",
+        {"ids": ",".join(wanted), "cut": cut},
+    )
+    if df.empty:
+        return out, used
+    df["period"] = _to_ts(df["period"])
+    wide = df.pivot_table(index="period", columns="index_id", values="value", aggfunc="mean").reindex(index=index)
+    published = np.asarray(index < pd.Timestamp(cut))
+    for b, cand in enumerate(cands):
+        for idx_id in cand:
+            if idx_id in wide.columns and _usable((v := wide[idx_id].to_numpy(dtype=float))[published]):
+                out[b], used[b] = v, idx_id
+                break
+    return out, used
+
+
+def matched_sources(var_name: str, target: str, decision, series_ids: list[str] | None = None) -> dict:
+    """series_id -> source series used by a per-series variable at `decision` (None = masked)."""
+    var = config.BASE_VARIABLES_BY_NAME[var_name]
+    d = as_date(decision)
+    ids = series_ids or series_ids_for(target)
+    hist = history_index(config.add_periods(d, -config.target_lag(target)))
+    return dict(zip(ids, _per_series_matrix(var, ids, hist, d)[1]))
+
+
+def _signal_matrix(var: str, target: str, series_ids: list[str], index: pd.DatetimeIndex, decision: date) -> np.ndarray:
+    sig = announced_signals(decision)
     out = np.zeros((len(series_ids), len(index)))
     if sig.empty:
         return out
+    sups = refdata.suppliers_by_id()
     for _, r in sig[sig["var"] == var].iterrows():
         val = float(r["value"]) if float(r["value"] or 0) != 0 else 1.0
-        in_window = (index >= r["start_week"]) & (index <= r["end_week"])
+        in_window = (index >= r["start_period"]) & (index <= r["end_period"])
         for b, sid in enumerate(series_ids):
-            if _scope_applies(r["scope"], target, sid):
+            if _scope_applies(r["scope"], target, sid, sups):
                 out[b, in_window] = np.where(np.abs(out[b, in_window]) >= abs(val), out[b, in_window], val)
     return out
 
@@ -210,72 +353,99 @@ def _fill(x: np.ndarray) -> np.ndarray:
     return df.ffill().bfill().fillna(0.0).to_numpy(dtype=float).T
 
 
+def _fill_keep_missing_rows(x: np.ndarray) -> np.ndarray:
+    """Like `_fill`, but a row without any value stays all-NaN (masked by Timestral)."""
+    out = np.array(_fill(x), dtype=float)
+    out[~np.isfinite(x).any(axis=1)] = np.nan
+    return out
+
+
 def _standardize(x: np.ndarray, n_hist: int) -> np.ndarray:
     """Z-score each row on its history part; binary indicators are left untouched."""
     vals = np.unique(x[np.isfinite(x)])
     if len(vals) <= 2 and set(vals.tolist()) <= {0.0, 1.0}:
         return x
     h = x[:, :n_hist]
-    mu = np.nanmean(h, axis=1, keepdims=True)
-    sd = np.nanstd(h, axis=1, keepdims=True)
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN rows (masked series)
+        mu = np.nanmean(h, axis=1, keepdims=True)
+        sd = np.nanstd(h, axis=1, keepdims=True)
     sd = np.where(~np.isfinite(sd) | (sd < 1e-9), 1.0, sd)
     return (x - np.nan_to_num(mu)) / sd
 
 
-def build_inputs(target: str, variables: list[str], decision_week, horizon: int = config.HORIZON_WEEKS,
-                 series_ids: list[str] | None = None) -> dict:
-    """Timestral inputs per CONTRACTS.md. Unknown variables (not available at decision_week) raise."""
+def build_inputs(
+    target: str, variables: list[str], decision, horizon: int = config.HORIZON, series_ids: list[str] | None = None
+) -> dict:
+    """Timestral inputs per docs/contracts.md. Unknown variables (not available at the decision) raise."""
     _check_target(target)
-    d = as_date(decision_week)
-    if d.weekday() != 0:
-        raise ValueError(f"decision_week {d} is not a Monday")
-    hist = history_index(d)
-    fut = week_index(d, horizon)
+    d = as_date(decision)
+    if d != config.period_of(d):
+        raise ValueError(f"decision {d} is not the first day of a {config.PERIOD_NAME}")
+    lag = config.target_lag(target)
+    cut = config.add_periods(d, -lag)
+    hist = history_index(cut)
+    fut = config.period_index(cut, lag + horizon)  # nowcast (lag) + forecast (horizon)
+    scored = fut[lag:]
     full = hist.append(fut)
-    T, H = len(hist), len(fut)
+    T, F = len(hist), len(fut)
 
     ids = series_ids or series_ids_for(target)
-    y = target_frame(target, config.HISTORY_START, d)                       # strictly before d
+    y = target_frame(target, config.HISTORY_START, cut)  # strictly before the cut
     y = y.reindex(index=hist, columns=ids) if not y.empty else pd.DataFrame(np.nan, index=hist, columns=ids)
-    context = y.to_numpy(dtype=float).T[:, None, :]                          # (B,1,T)
+    context = y.to_numpy(dtype=float).T[:, None, :]  # (B,1,T)
 
-    act = target_frame(target, d, d + timedelta(weeks=horizon))
+    act = target_frame(target, d, config.add_periods(d, horizon))
     actuals = None
     if not act.empty:
-        a = act.reindex(index=fut, columns=ids).to_numpy(dtype=float).T     # (B,H)
+        a = act.reindex(index=scored, columns=ids).to_numpy(dtype=float).T  # (B,H)
         actuals = a if np.isfinite(a).any() else None
 
     registry = {v["name"]: v for v in available_variables(target, d)}
+    for v in variables:
+        if v not in registry and (cv := catalogue_variable(v, target, d)) is not None:
+            registry[v] = cv
     unknown = [v for v in variables if v not in registry]
     if unknown:
-        raise ValueError(f"variables not available for {target} at {d}: {unknown}; "
-                         f"available: {sorted(registry)}")
+        raise ValueError(f"variables not available for {target} at {d}: {unknown}; available: {sorted(registry)}")
 
     past, known, past_names, known_names = [], [], [], []
     B = len(ids)
-    for name in dict.fromkeys(variables):                                     # dedupe, keep order
+    for name in dict.fromkeys(variables):  # dedupe, keep order
         meta = registry[name]
+        base = config.BASE_VARIABLES_BY_NAME.get(name)
+        per_series = base is not None and base.per_series
         if meta["source"] == "external_signals":
             x = _signal_matrix(name, target, ids, full, d)
+        elif meta["source"] == "catalogue":
+            x = np.tile(_index_values(meta["index_id"], hist, d), (B, 1))
+            if meta["scope"] != "all":  # only the series of that material / supplier
+                per_series = True
+                sups = refdata.suppliers_by_id()
+                x[[not _scope_applies(meta["scope"], target, s, sups) for s in ids]] = np.nan
+        elif per_series:
+            if meta["kind"] != "past":
+                raise ValueError(f"per-series variable {name} must be 'past'")
+            x = _per_series_matrix(base, ids, hist, d)[0]
         elif meta["source"] == "real_indices":
-            x = np.tile(_monthly_index(name, hist, d), (B, 1))
+            x = np.tile(_index_values(base.index_id, hist, d), (B, 1))
         else:
-            cutoff = d if meta["kind"] == "past" else (fut[-1] + pd.Timedelta(days=1)).date()
-            x = np.tile(_weekly_feature(name, hist if meta["kind"] == "past" else full, cutoff), (B, 1))
+            cutoff = cut if meta["kind"] == "past" else (fut[-1] + pd.Timedelta(days=1)).date()
+            x = np.tile(_period_feature(name, hist if meta["kind"] == "past" else full, cutoff), (B, 1))
         if meta["kind"] == "past":
-            x = _standardize(_fill(x[:, :T]), T)
+            x = _standardize((_fill_keep_missing_rows if per_series else _fill)(x[:, :T]), T)
             assert x.shape == (B, T)
             past.append(x)
             past_names.append(name)
         else:
             x = _standardize(_fill(x), T)
-            assert x.shape == (B, T + H)
+            assert x.shape == (B, T + F)
             known.append(x)
             known_names.append(name)
 
     return {
         "target": target,
-        "decision_week": d,
+        "decision": d,
         "series_ids": ids,
         "context": context.astype(np.float32),
         "past_covariates": np.stack(past, axis=1).astype(np.float32) if past else None,
@@ -283,6 +453,8 @@ def build_inputs(target: str, variables: list[str], decision_week, horizon: int 
         "past_names": past_names,
         "known_names": known_names,
         "history_index": hist,
-        "future_index": fut,
+        "future_index": fut,  # lag + horizon periods given to the model
+        "scored_index": scored,  # the horizon periods from the decision on
+        "n_nowcast": lag,
         "actuals": actuals,
     }

@@ -1,5 +1,4 @@
 item_code,name,unit,item_type
-petit_choco_noisette,Petit biscuit chocolat-noisette (conditionné),kg,finished
-biscuit_nu,Biscuit cuit non conditionné,kg,semi
-pate_sablee,Pâte sablée,kg,semi
-garniture_choco_noisette,Garniture chocolat-noisette,kg,semi
+choc_hazelnut_biscuit,Chocolate-hazelnut biscuit,t,finished
+shell,Biscuit shell,t,semi
+filling,Chocolate-hazelnut filling,t,semi

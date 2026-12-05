@@ -25,7 +25,7 @@ Products cover finished goods, intermediates and purchased materials. The produc
 
 The recipe is a subresource of its output product. A purchased material has no manufacturing recipe and returns 404 on the recipe route. A known manufactured product with no stored recipe also returns 404. Fetching a product still succeeds in either case.
 
-Recipe reads expose the stored composition. Finished-product demand expansion and procurement requirements are computed by the planning workflow and retrieved through the plan endpoints below. The existing BOM representation and calculation are in `bom.py`. [Implementation reference](../backend/biscuitpilot/bom.py)
+Recipe reads expose the stored composition. Finished-product demand expansion and procurement requirements are computed by the planning workflow and retrieved through the plan endpoints below. The existing BOM representation and calculation are in `prescribe/bom.py`. [Implementation reference](../backend/biscuitpilot/prescribe/bom.py)
 
 ## Suppliers and inventory
 

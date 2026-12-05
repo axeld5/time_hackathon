@@ -1,0 +1,20 @@
+material_id,name,unit,hs6,hs6_label,shelf_life_months,holding_cost_pct_month,min_order,ref_price_eur_kg,nace
+wheat_flour,Wheat flour,kg,110100,Wheat or meslin flour,6,0.3,5000,0.45,C1061
+cane_sugar,Cane sugar,kg,170199,Refined sugar (cane or beet),24,0.2,2000,0.85,C1081
+palm_oil,Palm oil,kg,151190,Palm oil and fractions (refined),12,0.3,2000,1.1,C1041
+palm_kernel_oil,Palm kernel oil,kg,151329,Palm kernel or babassu oil (refined),12,0.3,1000,1.5,C1041
+lactose,Lactose,kg,170211,Lactose and lactose syrup (>= 99 % lactose),24,0.2,500,1.2,C1051
+wheat_bran,Wheat bran,kg,230230,Bran of wheat,6,0.3,500,0.25,C1061
+milk_powder,Milk powder,kg,040221,Milk powder (> 1.5 % fat; unsweetened),12,0.3,500,4.0,C1051
+honey,Honey,kg,040900,Natural honey,24,0.2,200,4.5,C1089
+raising_agents,Raising agents,kg,283630,Sodium hydrogencarbonate (bicarbonate),24,0.2,100,0.6,C2013
+malted_barley_flour,Malted barley flour,kg,110710,Malt (not roasted),12,0.3,100,0.8,C1106
+fat_reduced_cocoa,Fat-reduced cocoa powder,kg,180500,Cocoa powder (unsweetened),18,0.3,500,6.0,C1082
+salt,Salt,kg,250100,Salt,36,0.1,100,0.15,B0893
+malt_extract,Malt extract (barley/maize),kg,,No clean HS6 code (no public flow),12,0.3,100,2.0,C1106
+wheat_starch,Wheat starch,kg,110811,Wheat starch,24,0.2,100,0.6,C1062
+soy_lecithin,Soy lecithin,kg,292320,Lecithins and other phosphoaminolipids,12,0.3,50,2.5,C1041
+vanillin,Vanillin,kg,291241,Vanillin,24,0.2,10,15.0,C2014
+sugar,Sugar,kg,170199,Refined sugar (cane or beet),24,0.2,2000,0.85,C1081
+hazelnuts,Hazelnuts (shelled),kg,080222,Hazelnuts (shelled),9,0.4,500,8.0,C1039
+skimmed_milk_powder,Skimmed milk powder,kg,040210,Milk powder (<= 1.5 % fat),12,0.3,500,2.8,C1051

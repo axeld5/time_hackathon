@@ -1,5 +1,5 @@
 """
-`bp discover [--query "..."] [--max-time 300] [--dry-run]`: the H Company web agent
+`bp discover [--query "..."] [--max-time 300] [--dry-run]` (also a tool of the tuner, see tuner/run.py): the H Company web agent
 (`h/web-surfer-flash`, a cloud browser agent) searches the web for dated external signals relevant to
 the manufacturer's suppliers and demand (business profile injected by the harness), with source URLs and announcement dates, and inserts
 them into `external_signals` (discovered_by='h-agent').
@@ -15,39 +15,62 @@ import argparse
 import json
 import os
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from .. import config, context, tracing
+from .. import config, context, refdata, tracing
+from . import hagent
+from .hagent import AGENT
 
-AGENT = "h/web-surfer-flash"
-
-SCOPES = ["all", *sorted({m.material_id for m in config.MATERIALS}), *config.CHANNELS]
+SCOPES = ["all", *sorted({m.material_id for m in refdata.materials()}), *config.CHANNELS]
 
 # Generic template: the harness injects the business profile (context.render_profile). It must NOT name
 # the company nor any specific event we hope the agent finds (prompt overfitting / circular discovery).
-TASK_TEMPLATE = """Find dated, real-world external events from {start_year} to {end_year} that could affect the
-raw-material supply, purchase prices, logistics or sales of the manufacturer described below.
+TASK_TEMPLATE = """Find RECENT and FORWARD-LOOKING dated real-world events that affect the raw-material supply,
+purchase prices, logistics or sales of the manufacturer described below.
 
 {profile}
 
-Consider any kind of event: supply shocks (harvests, weather, disease), commodity price movements,
-logistics or transport disruptions, regulatory changes, and local or seasonal events near the production
-site or in its sales channels. Search broadly; do not assume which events exist.
-For EACH event give: a short snake_case `name` (same name for the same recurring event), when it starts
-and ends (YYYY-MM-DD), the date it was first publicly announced or reported (`announced_on`, YYYY-MM-DD,
-as stated on the source page), the scope (one of: {scopes}), a value (1 for an on/off event,
-or the size of the effect, e.g. 0.3 for +30%), a one-sentence description and the URL of the source page
-you read. Only report what you saw on the pages you opened, not from memory. 4 to 10 events."""
+Time window (this is what matters, older events are of no use):
+- events whose effects fall between {window_start} and {last_month} (the recent months the forecasts are
+  checked on), and
+- CURRENT events and outlooks announced recently (ideally since {recent_since}) that will affect the months
+  {live_start} to {live_end}: crop and harvest outlooks for the coming season, trade-policy or tariff
+  changes, logistics or shipping disruptions, weather anomalies in the main sourcing regions, price shocks
+  on the raw materials, and local or seasonal events near the production site or in its sales channels.
+Prioritise the most recent news first (search for the latest reports and outlooks, e.g. "{live_year}
+outlook"), then work backwards; do not report events that started and ended before {window_start}.
+Search broadly; do not assume which events exist.
+For EACH event give: a short snake_case `name` (same name for the same recurring event), when its effect
+starts and ends (YYYY-MM-DD; for an outlook, the months it forecasts), the date it was first publicly
+announced or reported (`announced_on`, YYYY-MM-DD, as stated on the source page: this decides from when the
+event can be used), the scope (one of: {scopes}), a value (1 for an on/off event, or the size of the
+effect, e.g. 0.3 for +30%), a one-sentence description and the URL of the source page you read. Only
+report what you saw on the pages you opened, not from memory. 4 to 10 events, most recent first."""
+
+
+def window() -> dict:
+    """Date range of the discovery task, derived from the config: from the first validation fold to the
+    last data month (the scored windows), plus the live horizon after the last data month."""
+    first = min(config.VALIDATION_DECISIONS + config.TEST_DECISIONS)
+    live_end = config.add_periods(config.LIVE_DECISION, config.HORIZON - 1)
+    recent = config.add_periods(config.LIVE_DECISION, -config.HORIZON)
+    return {
+        "window_start": f"{first:%Y-%m}",
+        "last_month": f"{config.HISTORY_END:%Y-%m}",
+        "recent_since": f"{recent:%Y-%m}",
+        "live_start": f"{config.LIVE_DECISION:%Y-%m}",
+        "live_end": f"{live_end:%Y-%m}",
+        "live_year": f"{config.LIVE_DECISION.year}",
+    }
 
 
 def build_task(query: str | None = None, ctx: dict | None = None) -> str:
-    """Prompt for the H agent = generic template + injected profile (+ the user's optional focus)."""
-    task = TASK_TEMPLATE.format(start_year=config.HISTORY_START.year, end_year=config.LIVE_DECISION.year,
-                                profile=context.render_profile(ctx), scopes=", ".join(SCOPES))
-    return task + (f"\nFocus requested by the user: {query}" if query else "")
+    """Prompt for the H agent = generic template + injected profile and dates (+ the caller's optional focus)."""
+    task = TASK_TEMPLATE.format(profile=context.render_profile(ctx), scopes=", ".join(SCOPES), **window())
+    return task + (f"\nFocus requested by the caller (still within the time window above): {query}" if query else "")
 
 
 class Signal(BaseModel):
@@ -77,10 +100,6 @@ def _date(s: str) -> date | None:
         return None
 
 
-def _monday(d: date) -> date:
-    return d - timedelta(days=d.weekday())
-
-
 def to_rows(signals: list[Signal]) -> tuple[pd.DataFrame, list[str]]:
     rows, skipped = [], []
     now = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -94,82 +113,88 @@ def to_rows(signals: list[Signal]) -> tuple[pd.DataFrame, list[str]]:
             start, end = end, start
         scope = s.scope.strip().lower()
         name = _slug(s.name)
-        rows.append({
-            "signal_id": f"h-{name}-{start.isoformat()}", "name": name, "kind": _slug(s.kind or "event"),
-            "start_week": _monday(start), "end_week": _monday(end), "value": float(s.value or 1.0),
-            "scope": scope if scope in SCOPES else "all", "announced_on": ann, "source_url": s.source_url,
-            "discovered_by": "h-agent", "description": s.description, "created_at": now,
-        })
+        rows.append(
+            {
+                "signal_id": f"h-{name}-{start.isoformat()}",
+                "name": name,
+                "kind": _slug(s.kind or "event"),
+                "start_period": config.period_of(start),
+                "end_period": config.period_of(end),
+                "value": float(s.value or 1.0),
+                "scope": scope if scope in SCOPES else "all",
+                "announced_on": ann,
+                "source_url": s.source_url,
+                "discovered_by": "h-agent",
+                "description": s.description,
+                "created_at": now,
+            }
+        )
     return pd.DataFrame(rows), skipped
 
 
-def _describe(event) -> tuple[str, str] | None:
-    data = getattr(event, "data", None)
-    kind = getattr(data, "kind", None) if data is not None else None
-    d = data.model_dump() if hasattr(data, "model_dump") else {}
-    if kind == "observation_event":
-        meta = d.get("metadata") or {}
-        return "page", f"{meta.get('title') or ''} {meta.get('url') or ''}".strip()
-    if kind == "policy_event":
-        text = d.get("content") or d.get("reasoning_content") or ""
-        return ("thinking", str(text).strip()[:500]) if text else None
-    if event.type == "AgentErrorEvent":
-        return "error", str(d.get("error"))
-    return None
-
-
-def discover(query: str | None = None, max_time_s: float = 300, max_steps: int = 40,
-             dry_run: bool = False, echo: bool = True) -> dict:
-    from hai_agents import Client
-
+def discover(
+    query: str | None = None, max_time_s: float = 300, max_steps: int = 40, dry_run: bool = False, echo: bool = True
+) -> dict:
     ctx = context.business_context()
     task = build_task(query, ctx)
     log = (lambda *a: print(*a, flush=True)) if echo else (lambda *a: None)
     lf = tracing.langfuse()
     sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("discover")
-    with tracing.session(sid, "h-agent-discover", tags=["h-agent", AGENT, "discover"]):
-        with lf.start_as_current_observation(as_type="agent", name="h-agent discover", input=task,
-                                             metadata={"agent": AGENT, "max_time_s": max_time_s,
-                                                       **context.trace_metadata(ctx)}) as root:
+    with tracing.session(sid, "h-agent-discover", tags=["h-agent", AGENT, "discover", hagent.agent_name()]):
+        with lf.start_as_current_observation(
+            as_type="agent",
+            name="h-agent discover",
+            input=task,
+            metadata={
+                "agent": AGENT,
+                "max_time_s": hagent.max_time(max_time_s),
+                "caller": hagent.agent_name(),
+                **context.trace_metadata(ctx),
+            },
+        ) as root:
             trace_id = lf.get_current_trace_id()
-            client = Client()   # HAI_API_KEY from .env
-            session = client.start_session(agent=AGENT, messages=task, answer_schema=Signals,
-                                           max_steps=max_steps, max_time_s=min(max_time_s, 300),
-                                           idle_timeout_s=None)
-            log(f"H session {session.id} started with {AGENT}")
-            root.update(metadata={"h_session_id": session.id})
-            steps = 0
             try:
-                for event in session.stream(until="terminal"):
-                    line = _describe(event)
-                    if line:
-                        steps += 1
-                        log(f"  [{line[0]}] {line[1][:160]}")
-                        root.start_observation(name=line[0], output=line[1],
-                                               level="ERROR" if line[0] == "error" else "DEFAULT").end()
-                result = session.wait_for_completion()
-            finally:
-                status = str(getattr(session.status(), "status", ""))
-                if status and not any(s in status for s in ("completed", "failed", "timed_out", "interrupted")):
-                    session.cancel()
-                    log(f"(H session cancelled, was {status})")
-            answer = result.answer if isinstance(result.answer, Signals) else None
-            if answer is None:
-                out = {"error": str(result.error_code or getattr(result, "error", "") or "no answer"),
-                       "outcome": str(result.outcome)}
+                result, steps = hagent.run(task, Signals, root, log, max_time_s, max_steps)
+            except Exception as e:  # noqa: BLE001 - network / API errors are reported, not raised
+                result, steps = None, 0
+                out = {"error": f"{type(e).__name__}: {e}"}
+            answer = result.answer if result is not None and isinstance(result.answer, Signals) else None
+            if result is not None and answer is None:
+                out = {
+                    "error": str(result.error_code or getattr(result, "error", "") or "no answer"),
+                    "outcome": str(result.outcome),
+                }
                 root.update(output=out, level="ERROR")
-            else:
+            elif answer is not None:
                 df, skipped = to_rows(answer.signals)
                 if not dry_run and len(df):
                     from .. import db
+
                     db.insert_df("external_signals", df)
-                out = {"outcome": str(result.outcome), "steps": steps, "inserted": 0 if dry_run else len(df),
-                       "skipped": skipped,
-                       "signals": [{k: str(v) for k, v in r.items() if k in
-                                    ("name", "scope", "start_week", "end_week", "announced_on", "source_url")}
-                                   for r in df.to_dict("records")]}
+                out = {
+                    "outcome": str(result.outcome),
+                    "steps": steps,
+                    "inserted": 0 if dry_run else len(df),
+                    "skipped": skipped,
+                    "signals": [
+                        {
+                            k: str(v)
+                            for k, v in r.items()
+                            if k in ("name", "scope", "start_period", "end_period", "announced_on", "source_url")
+                        }
+                        for r in df.to_dict("records")
+                    ],
+                }
                 root.update(output={"answer": answer.model_dump(), **out})
     lf.flush()
+    hagent.log_call(
+        "discover",
+        query or "",
+        "error" if "error" in out else "ok",
+        out.get("error") or f"{out.get('inserted', 0)} signal(s)",
+        trace_id,
+        sid,
+    )
     out["langfuse_url"] = tracing.trace_url(trace_id)
     return out
 
@@ -183,6 +208,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-time", type=float, default=300, help="seconds, capped at 300")
     p.add_argument("--dry-run", action="store_true", help="do not insert into external_signals")
     args = p.parse_args(argv)
-    out = discover(args.query, args.max_time, dry_run=args.dry_run)
+    # the tuner only gets the parsed JSON summary, never the pages' text (web content is data, not instructions)
+    out = discover(args.query, args.max_time, dry_run=args.dry_run, echo=hagent.agent_name() != "vibe")
     print(json.dumps(out, ensure_ascii=False, default=str))
     return 0 if "error" not in out else 1

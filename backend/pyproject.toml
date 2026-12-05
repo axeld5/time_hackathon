@@ -17,13 +17,19 @@ dependencies = [
     "httpx>=0.27",
     "chdb>=4.5.1",
     "pyarrow>=26.0.1",
+    "openpyxl>=3.1.5",
+    "torch>=2.15",   # pulled by timestral; declared so Linux can use the CPU index (tool.uv.sources)
 ]
 
 [project.scripts]
 bp = "biscuitpilot.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=8",
+    "ruff>=0.17.6",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -37,3 +43,31 @@ packages = ["biscuitpilot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["agent_workspace"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+    "E501",   # long lines: the formatter handles code, long strings/comments are allowed
+    "E702",   # `a; b` on one line is used in a few compact risk rules
+    "B008",   # FastAPI Depends/Query in defaults
+    "B905",   # zip() without strict=: lengths are equal by construction
+    "UP017",  # datetime.UTC vs timezone.utc: churn only
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["biscuitpilot"]
+
+# Linux (Docker, CI): CPU-only torch. The PyPI Linux wheel pulls ~3 GB of CUDA libraries that a CPU
+# server never uses; Timestral runs fine on CPU. macOS keeps the default PyPI wheel.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
