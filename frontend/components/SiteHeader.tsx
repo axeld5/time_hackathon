@@ -11,6 +11,7 @@ const NAV = [
   { href: "/suppliers", label: "Suppliers" },
   { href: "/backtest", label: "Backtest" },
   { href: "/experiments", label: "Experiments" },
+  { href: "/concepts", label: "UI concepts ✦" },
 ];
 
 export function MockBadge() {
