@@ -116,6 +116,12 @@ CREATE TABLE IF NOT EXISTS {DB}.external_signals (
     source_url String, discovered_by String, description String,
     created_at DateTime64(3, 'UTC') DEFAULT now64(3)
 ) ENGINE = ReplacingMergeTree(created_at) ORDER BY (name, signal_id);
+-- source check (`bp verify-signals`): only 'verified' signals feed the live event overlay (prescribe/events.py);
+-- source_published = publication date read on the source page; effect '' = derived from kind
+ALTER TABLE {DB}.external_signals ADD COLUMN IF NOT EXISTS verification_status String DEFAULT 'unverified';
+ALTER TABLE {DB}.external_signals ADD COLUMN IF NOT EXISTS verification_note String DEFAULT '';
+ALTER TABLE {DB}.external_signals ADD COLUMN IF NOT EXISTS source_published Nullable(Date);
+ALTER TABLE {DB}.external_signals ADD COLUMN IF NOT EXISTS effect String DEFAULT '';
 
 -- every call of an H web-agent tool (bp discover, bp fetch-series), by Langfuse session (a `bp tune` run)
 CREATE TABLE IF NOT EXISTS {DB}.agent_calls (
@@ -185,6 +191,9 @@ CREATE TABLE IF NOT EXISTS {DB}.procurement_proposals (
     reason_code LowCardinality(String),     -- 'replenish' | 'forward_buy' | 'supplier_switch' | 'safety_stock'
     explanation String, langfuse_trace_id String, created_at DateTime64(3, 'UTC')
 ) ENGINE = ReplacingMergeTree(created_at) ORDER BY proposal_id;
+-- event overlay (prescribe/events.py): JSON list of the applied signals, 1 if the proposal's inputs were adjusted
+ALTER TABLE {DB}.procurement_proposals ADD COLUMN IF NOT EXISTS events String DEFAULT '[]';
+ALTER TABLE {DB}.procurement_proposals ADD COLUMN IF NOT EXISTS event_adjusted UInt8 DEFAULT 0;
 
 -- human decisions, latest row per proposal wins
 CREATE TABLE IF NOT EXISTS {DB}.approvals (

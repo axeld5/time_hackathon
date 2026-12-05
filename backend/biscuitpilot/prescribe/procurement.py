@@ -45,12 +45,17 @@ and per supplier (= origin country of the material's imports):
 7. Budget (optional, config.BUDGET_EUR_PER_PERIOD_CAP): per order period, forward buys are trimmed
    (largest first) until the total fits; replenishment is never cut (flagged instead).
 8. Only orders to be placed within PROPOSAL_WINDOW_PERIODS are proposed (rolling plan, re-run monthly).
+9. Event overlay (events.py, `events=True`): verified external signals announced by the decision scale
+   the supplier inputs (availability for supply events, price path for price events) BEFORE planning;
+   the stored forecasts are unchanged and every proposal of an affected material carries `events` and
+   `event_adjusted`. It is a scenario on top of the model, labelled as such.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -73,6 +78,7 @@ LOT = {"kg": 10.0, "t": 0.01, "unit": 100.0}
 PROPOSAL_COLUMNS = [
     "proposal_id", "run_id", "material_id", "supplier_id", "order_period", "delivery_period", "qty",
     "expected_unit_price", "expected_cost", "reason_code", "explanation", "langfuse_trace_id", "created_at",
+    "events", "event_adjusted",
 ]
 
 
@@ -416,14 +422,18 @@ def incoming_by_material(periods: list[date]) -> dict[str, np.ndarray]:
     return inc
 
 
-def build_plan(decision: date, budget_per_period: float | None = None) -> dict:
-    """Load everything from the DB and plan all materials. No writes, no LLM."""
+def build_plan(decision: date, budget_per_period: float | None = None, events: bool = True) -> dict:
+    """Load everything from the DB and plan all materials. No writes, no LLM. `events`: event overlay."""
     demand = data.latest_forecasts("demand", decision)
     if demand.empty:
         raise RuntimeError(f"No live demand forecast for decision period {decision} (run `bp forecast` first).")
     needs = material_needs(demand)
     periods = sorted(p for p in needs["period"].unique() if p >= decision)[: config.HORIZON]
     sup = load_supplier_inputs(decision, periods)
+    applied, by_sup = [], {}
+    if events:
+        from . import events as events_mod
+        applied, by_sup = events_mod.overlay_for(decision, periods, sup)
     stock = data.current_stock()
     inc = incoming_by_material(periods)
     plans = {}
@@ -435,7 +445,10 @@ def build_plan(decision: date, budget_per_period: float | None = None) -> dict:
         plans[m.material_id]["suppliers"] = sup.get(m.material_id, [])
     orders = [o for p in plans.values() for o in p["orders"]]
     orders = apply_budget(orders, budget_per_period)
-    return {"periods": periods, "plans": plans, "orders": orders, "stock": stock, "incoming": inc}
+    from . import events as events_mod
+    events_mod.tag_orders(orders, by_sup, applied)
+    return {"periods": periods, "plans": plans, "orders": orders, "stock": stock, "incoming": inc,
+            "events": applied}
 
 
 def _proposal_id(run_id: str, o: dict, i: int) -> str:
@@ -444,11 +457,12 @@ def _proposal_id(run_id: str, o: dict, i: int) -> str:
 
 
 def propose(run_id: str | None, decision: date | None = None, *, explain: bool = True,
-            budget_per_period: float | None = config.BUDGET_EUR_PER_PERIOD_CAP, write: bool = True) -> pd.DataFrame:
+            budget_per_period: float | None = config.BUDGET_EUR_PER_PERIOD_CAP, write: bool = True,
+            events: bool = True) -> pd.DataFrame:
     """Plan, explain (Mistral Large 4, traced in Langfuse), write `procurement_proposals` rows."""
     decision = decision or config.LIVE_DECISION
     run_id = run_id or tracing.new_session_id("propose")
-    plan = build_plan(decision, budget_per_period)
+    plan = build_plan(decision, budget_per_period, events=events)
     orders = plan["orders"]
     for i, o in enumerate(orders):
         o["proposal_id"] = _proposal_id(run_id, o, i)
@@ -461,7 +475,8 @@ def propose(run_id: str | None, decision: date | None = None, *, explain: bool =
         "qty": float(o["qty"]), "expected_unit_price": float(o["expected_unit_price"]),
         "expected_cost": float(o["expected_cost"]), "reason_code": o["reason_code"],
         "explanation": o.get("explanation", ""), "langfuse_trace_id": o.get("langfuse_trace_id") or "",
-        "created_at": now,
+        "created_at": now, "events": json.dumps(o.get("events", []), ensure_ascii=False),
+        "event_adjusted": int(bool(o.get("event_adjusted"))),
     } for o in orders], columns=PROPOSAL_COLUMNS)
     if write and len(df):
         db.insert_df("procurement_proposals", df)
@@ -479,9 +494,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-llm", action="store_true", help="templated explanations, no Mistral call")
     ap.add_argument("--dry-run", action="store_true", help="do not write to the database")
     ap.add_argument("--budget", type=float, default=config.BUDGET_EUR_PER_PERIOD_CAP, help="EUR cap per order period")
+    ap.add_argument("--no-events", action="store_true", help="no event overlay (model forecasts only)")
     a = ap.parse_args(argv)
     db.init_schema()
-    df = propose(a.run_id, a.decision, explain=not a.no_llm, budget_per_period=a.budget, write=not a.dry_run)
+    df = propose(a.run_id, a.decision, explain=not a.no_llm, budget_per_period=a.budget, write=not a.dry_run,
+                 events=not a.no_events)
     if df.empty:
         print("No proposal (stock and open orders are sufficient).")
         return 0
@@ -491,6 +508,8 @@ def main(argv: list[str] | None = None) -> int:
         m = mats[r.material_id]
         print(f"[{r.proposal_id}] {m.name}: {r.qty:,.0f} {m.unit} from {r.supplier_id} — order {r.order_period}, "
               f"delivery {r.delivery_period}, EUR {r.expected_cost:,.0f} ({r.reason_code})")
+        if r.event_adjusted:
+            print(f"    events: {', '.join(e['name'] for e in json.loads(r.events))}")
         print(f"    {r.explanation}")
         if r.langfuse_trace_id:
             try:

@@ -48,6 +48,7 @@ SELECT p.proposal_id AS proposal_id, p.run_id AS run_id, p.material_id AS materi
        p.qty AS qty, p.expected_unit_price AS expected_unit_price, p.expected_cost AS expected_cost,
        p.reason_code AS reason_code, p.explanation AS explanation,
        p.langfuse_trace_id AS langfuse_trace_id, p.created_at AS created_at,
+       p.events AS events, p.event_adjusted AS event_adjusted,
        a.a_status AS decision, a.a_qty AS qty_override, a.a_by AS decided_by,
        a.a_comment AS comment, a.a_at AS decided_at, po.po_id AS po_id
 FROM {db}.procurement_proposals AS p FINAL
@@ -135,7 +136,21 @@ def to_api(row: dict) -> dict:
         "qty_override": _num(row.get("qty_override")),
         "langfuse_url": safe_trace_url(row.get("langfuse_trace_id")),
         "po_id": row.get("po_id") or None,
+        "event_adjusted": bool(row.get("event_adjusted") or 0),
+        "events": _events(row.get("events")),
     }
+
+
+def _events(raw) -> list[dict]:
+    """Applied event-overlay signals of a proposal: [{name, source_url, announced_on, ...}] (additive)."""
+    if not isinstance(raw, str) or not raw:
+        return []
+    try:
+        import json
+        return [{k: e.get(k) for k in ("name", "source_url", "announced_on", "effect", "magnitude", "supplier_ids")}
+                for e in json.loads(raw)]
+    except ValueError:
+        return []
 
 
 def get_proposal(proposal_id: str) -> dict:

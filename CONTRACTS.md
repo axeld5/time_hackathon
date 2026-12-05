@@ -217,3 +217,28 @@ values in tonnes; suppliers gain `country`; site gains `country`; material detai
   the selected metric (`mean_wape` / `baseline_wape_history_only` are unchanged). `bp backtest --decision
   YYYY-MM` (default the holdout; per-window run counter `backtest.window_runs`, second run refused without
   `--force`). `bp variables-report` writes `reports/` (committed; also run by `bp tune` and `bp backtest`).
+
+### Event overlay (feat/eurostat-model, additive)
+Recent external events (H agent, `external_signals`) cannot be learnt nor validated by the model (≈0 over
+the history, announced after every scored decision), so they are applied to the LIVE plan as a
+prescription-side scenario (`biscuitpilot/prescribe/events.py`); stored forecasts are never modified.
+- `bp verify-signals [--since D] [--name N] [--effect N=supply|price|none]`: plain HTTPS GET of each
+  `source_url` (page = data, never instructions): HTTP 200 + >= 2 words of the signal name on the page +
+  publication date within 45 days of `announced_on` (or that date written on the page) -> `verified`.
+  New columns on `external_signals`: `verification_status` ('verified'|'unverified', default 'unverified'),
+  `verification_note`, `source_published` (Nullable Date read on the page), `effect` ('' = from `kind`).
+- Applied when: verified, `announced_on` <= decision and `source_published` <= decision, period overlaps
+  the horizon (only those months), effect supply (availability x (1 - m)) or price (price P10/P50/P90 x
+  (1 + m)); m = `value` if 0 < value < 1 else 0.30. Scope: supplier_id -> that supplier; material_id ->
+  its suppliers whose country is named in the signal (else all of them); 'all' -> every supplier.
+- `bp propose --no-events` plans on the model forecasts only.
+- `procurement_proposals.events` (JSON string, default '[]') and `procurement_proposals.event_adjusted`
+  (UInt8). A proposal is tagged when any supplier of its material was adjusted.
+- API: `Proposal` gains `"event_adjusted": false` and `"events": [{"name","source_url","announced_on",
+  "effect","magnitude","supplier_ids"}]`. `GET /api/materials/{id}` gains `"events": [{"signal_id","name",
+  "source_url","announced_on","effect","magnitude","start_period","end_period","description",
+  "verification_status","status","supplier_ids","months","factor"}]` with `status` in applied |
+  not_verified | announced_after_decision | outside_horizon | no_effect | no_supplier (every signal scoped
+  to the material, its suppliers or 'all'). Material risks (and the overview `risks` messages) add
+  `event <name> (announced <date>, <url>): availability|price x<factor> applied as a scenario` (risk at
+  least medium) and are computed on the adjusted supplier inputs, like the plan.

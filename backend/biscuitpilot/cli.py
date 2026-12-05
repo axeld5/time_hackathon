@@ -26,6 +26,7 @@ COMMANDS = {
     # discovery
     "discover": ("biscuitpilot.discover.events", "H agent: discover external signals"),
     "fetch-series": ("biscuitpilot.discover.fetch", "H agent: find, download and register a public series"),
+    "verify-signals": ("biscuitpilot.discover.verify", "Check the source pages of external signals (event overlay)"),
     # prescription + approvals
     "propose": ("biscuitpilot.prescribe.procurement", "Purchase proposals + Mistral explanations"),
     "approve": ("biscuitpilot.approvals", "Approve / modify / reject / execute a proposal"),
