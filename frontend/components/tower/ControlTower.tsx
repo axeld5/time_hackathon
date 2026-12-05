@@ -306,16 +306,17 @@ function MaterialFile({ row, rows, onPick, onDrill }: { row: Row; rows: Row[]; o
   const strip = cells(row);
   return (
     <div className="grid gap-6 lg:grid-cols-[180px_minmax(0,1fr)]">
-      <aside className="lg:sticky lg:top-20 lg:self-start">
-        <ul className="border-t border-ink">
+      <aside className="min-w-0 lg:sticky lg:top-20 lg:self-start">
+        {/* Below lg the picker is one scrolling row, so the file starts on the first screen. */}
+        <ul className="flex overflow-x-auto border-t border-ink lg:block">
           {rows.map((r) => (
-            <li key={r.m.material_id}>
+            <li key={r.m.material_id} className="shrink-0">
               <button
                 type="button"
                 onClick={() => onPick(r.m.material_id)}
                 aria-current={r.m.material_id === id ? "true" : undefined}
                 className={cx(
-                  "flex w-full items-center gap-2 border-b border-line px-2 py-1.5 text-left text-[12.5px] transition-colors",
+                  "flex w-full items-center gap-2 whitespace-nowrap border-b border-line px-2 py-2.5 text-left text-[12.5px] transition-colors lg:py-1.5",
                   r.m.material_id === id ? "bg-ink font-medium text-paper" : "text-ink-2 hover:bg-paper-2",
                 )}
               >
