@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# BiscuitPilot UI (Next.js, `next start`). Build from the repo root:
+# Riskstral UI (Next.js, `next start`). Build from the repo root:
 #   docker build -f docker/frontend.Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.example.com .
 # NEXT_PUBLIC_* values are baked in at build time: the API URL must be reachable from the user's browser.
 # Kept outside frontend/ (owned by the frontend team) and needs no change to their config.

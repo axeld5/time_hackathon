@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# BiscuitPilot API. Build from the repo root:  docker build -f docker/backend.Dockerfile .
+# Riskstral API. Build from the repo root:  docker build -f docker/backend.Dockerfile .
 # No BuildKit cache mounts: Railway rejects them without its own id; the dependency layer is cached anyway.
 # Prod defaults to ClickHouse Cloud (BP_STORAGE=cloud): `bp serve` refuses to start without its settings.
 

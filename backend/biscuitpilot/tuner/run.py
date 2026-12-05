@@ -75,7 +75,7 @@ AUDIT_PATTERNS = {
 }
 
 WRAPPER = """#!/bin/sh
-# BiscuitPilot tuner tools for Mistral Vibe. Only these commands are exposed here:
+# Riskstral tuner tools for Mistral Vibe. Only these commands are exposed here:
 # vars | search-vars | experiment | history | freeze (validation folds only) and
 # fetch-series | discover (web agent: public data series / dated events, traced).
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -99,7 +99,7 @@ METRIC_HELP = {
     "below 1 beats 'same month last year')",
 }
 
-PROMPT = """You are the forecast tuner of BiscuitPilot, a raw-material procurement assistant for a manufacturer.
+PROMPT = """You are the forecast tuner of Riskstral, a raw-material procurement assistant for a manufacturer.
 Timestral, a time-series foundation model, forecasts the target `{target}`
 {horizon} {period}s ahead. Your job: find WHICH covariates help Timestral forecast `{target}` by exploring a
 large pool of public series and testing economic hypotheses, then freeze that choice.

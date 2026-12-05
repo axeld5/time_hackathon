@@ -39,7 +39,7 @@ async def lifespan(_app: FastAPI):
 
 API_VERSION = "0.2.0"
 app = FastAPI(
-    title="BiscuitPilot API",
+    title="Riskstral API",
     version=API_VERSION,
     lifespan=lifespan,
     description="Forecast, then prescribe. " + config.DISCLAIMER + " Nothing is ordered without approval.",
@@ -239,6 +239,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"cannot reach ClickHouse Cloud ({type(e).__name__}: {e})", file=sys.stderr)
             return 2
 
-    print(f"BiscuitPilot API on http://{a.host}:{a.port}/api  (database {config.DATABASE}, storage {db.STORAGE})")
+    print(f"Riskstral API on http://{a.host}:{a.port}/api  (database {config.DATABASE}, storage {db.STORAGE})")
     uvicorn.run(app, host=a.host, port=a.port, log_level="info")
     return 0

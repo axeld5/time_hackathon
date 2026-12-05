@@ -1,4 +1,4 @@
-# BiscuitPilot in three diagrams
+# Riskstral in three diagrams
 
 Short versions of the system for a first read. The full backend picture is the "Backend architecture"
 diagram in the [README](../README.md#backend-architecture).

@@ -1,4 +1,4 @@
-# BiscuitPilot — contracts between modules
+# Riskstral — contracts between modules
 
 The **shapes** of the contracts are code, generated into `schemas/` and checked in CI:
 

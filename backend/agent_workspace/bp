@@ -1,5 +1,5 @@
 #!/bin/sh
-# BiscuitPilot tuner tools for Mistral Vibe. Only these commands are exposed here:
+# Riskstral tuner tools for Mistral Vibe. Only these commands are exposed here:
 # vars | search-vars | experiment | history | freeze (validation folds only) and
 # fetch-series | discover (web agent: public data series / dated events, traced).
 HERE="$(cd "$(dirname "$0")" && pwd)"
