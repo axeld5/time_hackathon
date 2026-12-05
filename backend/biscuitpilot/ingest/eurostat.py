@@ -57,6 +57,7 @@ FRED = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={id}"
 COMEXT_COMPLETE_SHARE = 0.7  # a month is "published" once total imports reach 70 % of their recent median
 
 OWNED_TABLES = [
+    "companies",
     "sites",
     "channels",
     "materials",
@@ -533,6 +534,7 @@ def select_suppliers(flows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
             f = flows[(flows["hs6"] == m.hs6) & (flows["partner"] == iso)]
             flow_frames.append(f.assign(supplier_id=sid, material_id=m.material_id))
     sup = pd.DataFrame(sup_rows, columns=refdata.SUPPLIER_COLUMNS).astype({"nominal_lead_days": "uint16"})
+    sup["company_id"] = config.SITES[0].company_id  # the import flows supply the main site's company
     fl = (
         pd.concat(flow_frames, ignore_index=True)
         if flow_frames
@@ -578,6 +580,7 @@ def dimension_frames() -> dict[str, pd.DataFrame]:
     from dataclasses import asdict
 
     return {
+        "companies": refdata.companies_frame(),
         "sites": pd.DataFrame([asdict(s) for s in config.SITES]),
         "channels": pd.DataFrame([{"channel_id": k, "name": v} for k, v in config.CHANNELS.items()]),
         "materials": refdata.materials_frame(),

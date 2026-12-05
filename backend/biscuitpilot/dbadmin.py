@@ -41,6 +41,7 @@ from . import config, db
 
 PUSH_POLICY: dict[str, str] = {
     # reference + master data
+    "companies": "replace",
     "sites": "replace",
     "channels": "replace",
     "materials": "replace",

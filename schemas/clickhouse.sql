@@ -84,6 +84,17 @@ CREATE TABLE channels
 ENGINE = ReplacingMergeTree
 ORDER BY channel_id;
 
+CREATE TABLE companies
+(
+    `company_id` String,
+    `name` String,
+    `country` String,
+    `sector` String DEFAULT '',
+    `description` String DEFAULT ''
+)
+ENGINE = ReplacingMergeTree
+ORDER BY company_id;
+
 CREATE TABLE external_signals
 (
     `signal_id` String,
@@ -339,7 +350,8 @@ CREATE TABLE sites
     `lat` Float64,
     `lon` Float64,
     `region` String DEFAULT '',
-    `country` String DEFAULT 'France'
+    `country` String DEFAULT 'France',
+    `company_id` String DEFAULT ''
 )
 ENGINE = ReplacingMergeTree
 ORDER BY site_id;
@@ -355,7 +367,8 @@ CREATE TABLE suppliers
     `lon` Float64,
     `nominal_lead_days` UInt16,
     `min_order` Float64,
-    `source` String DEFAULT 'comext'
+    `source` String DEFAULT 'comext',
+    `company_id` String DEFAULT ''
 )
 ENGINE = ReplacingMergeTree
 ORDER BY supplier_id;

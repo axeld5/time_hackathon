@@ -23,7 +23,7 @@ sys.path.insert(0, str(BACKEND / "tests"))
 
 import pytest  # noqa: E402
 
-PRESCRIBE_MODULES = {"test_needs_procurement", "test_approvals_api"}
+PRESCRIBE_MODULES = {"test_needs_procurement", "test_approvals_api", "test_resources_api"}
 DATA_MODULES = {"test_data"}
 
 
