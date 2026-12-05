@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
 # BiscuitPilot API. Build from the repo root:  docker build -f docker/backend.Dockerfile .
+# No BuildKit cache mounts: Railway rejects them without its own id; the dependency layer is cached anyway.
 # Prod defaults to ClickHouse Cloud (BP_STORAGE=cloud): `bp serve` refuses to start without its settings.
 
 FROM python:3.12-slim AS build
@@ -9,9 +10,9 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app/backend
 # dependencies first (cached layer), then the project
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --no-install-project
 COPY backend/ ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev
 
 FROM python:3.12-slim
 RUN useradd --create-home --uid 1000 bp

@@ -139,6 +139,9 @@ def cloud_client():
         secure=True,
         connect_timeout=90,  # ClickHouse Cloud services idle out; waking takes ~30-60 s
         send_receive_timeout=600,
+        # No ClickHouse session: the API's worker threads share this client, and a session admits one
+        # query at a time ("concurrent queries within the same session"). Nothing here uses session state.
+        autogenerate_session_id=False,
     )
 
 
