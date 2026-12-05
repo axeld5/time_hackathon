@@ -14,7 +14,8 @@ What it contains (all SYNTHETIC, monthly):
 - period_features (weekdays, working days) from the real calendar code;
 - company sales anchored on FR/C1072, stock snapshot, open orders (simulate.company);
 - external_signals: a hazelnut frost announced 2025-04-14 (before the holdout) and a port strike
-  announced 2026-04-01 (after the holdout decision, used by leakage tests).
+  announced 2026-04-01 (after the holdout decision, used by leakage tests), both verified; an unverified
+  rumour and a verified alert whose source page is dated 2025-10-01 (signal-usability tests).
 """
 
 from __future__ import annotations
@@ -154,6 +155,8 @@ def signals() -> pd.DataFrame:
                 "source_url": "https://example.org/frost",
                 "discovered_by": "fixture",
                 "description": "Spring frost on hazelnut orchards (fixture)",
+                "verification_status": "verified",
+                "source_published": FROST[2],
             },
             {
                 "signal_id": "port_strike_2026",
@@ -167,6 +170,38 @@ def signals() -> pd.DataFrame:
                 "source_url": "https://example.org/strike",
                 "discovered_by": "fixture",
                 "description": "Port strike (fixture, announced after the holdout decision)",
+                "verification_status": "verified",
+                "source_published": PORT_STRIKE[2],
+            },
+            {  # announced early but never verified: never a covariate
+                "signal_id": "unverified_rumour_2025",
+                "name": "unverified_rumour",
+                "kind": "price",
+                "start_period": FROST[0],
+                "end_period": FROST[1],
+                "value": 1.0,
+                "scope": "hazelnuts",
+                "announced_on": date(2024, 6, 1),
+                "source_url": "https://example.org/rumour",
+                "discovered_by": "fixture",
+                "description": "Unverified price rumour (fixture)",
+                "verification_status": "unverified",
+                "source_published": None,
+            },
+            {  # verified, announced early, but the checked page is dated after the last fold
+                "signal_id": "late_page_alert_2025",
+                "name": "late_page_alert",
+                "kind": "price",
+                "start_period": FROST[0],
+                "end_period": FROST[1],
+                "value": 1.0,
+                "scope": "hazelnuts",
+                "announced_on": date(2024, 6, 1),
+                "source_url": "https://example.org/late",
+                "discovered_by": "fixture",
+                "description": "Price alert whose source page is dated 2025-10-01 (fixture)",
+                "verification_status": "verified",
+                "source_published": date(2025, 10, 1),
             },
         ]
     )

@@ -17,7 +17,8 @@ Methods compared (per target, requires a frozen config from `bp freeze` / `bp tu
 - timestral_history_only  : Timestral without covariates
 - timestral_vibe          : Timestral with the variables frozen by the tuner
 - timestral_enriched      : frozen variables + external signals (e.g. found by the H agent)
-                            announced on or before the decision
+                            usable at the decision: verified, announced (and source page
+                            published) on or before it (discover/signals.py)
 
 Writes `forecasts` (kind='backtest', one `method` per series) and `backtests` (one row per method, with
 `history_start` and the Langfuse trace id). The variables report is regenerated at the end.

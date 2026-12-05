@@ -12,7 +12,8 @@ Leakage rules (the backtest is only honest if these hold):
 - 'past' covariates from `real_indices` are read only for periods published at d (SQL cutoff at
   d - config.index_lag(index_id)), then forward-filled;
 - calendar features in `period_features` are 'known' over the context and the horizon;
-- `external_signals` rows are usable only if `announced_on <= d`; they become known-future covariates
+- `external_signals` rows are usable only if verified and `announced_on <= d` (and their source page
+  published by d: discover/signals.py); they become known-future covariates
   (start_period..end_period = value, else 0) scoped by `scope`;
 - catalogue covariates (biscuitpilot/catalogue.py: any public series loaded by `bp load-eurostat`, named
   prod_<iso2>_<nace>, imp_<hs6>_<iso2>, uv_<hs6>_<iso2>, fred_<id>, ext_<slug>) are 'past' covariates read with
@@ -40,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from .. import catalogue, config, db, refdata
+from ..discover import signals
 from .folds import as_date
 
 TARGET_SQL = {
@@ -124,13 +126,18 @@ def _scope_relevant(scope: str, target: str) -> bool:
 
 
 def announced_signals(decision) -> pd.DataFrame:
-    """external_signals rows announced on or before the decision (latest version of each row)."""
+    """external_signals rows usable at the decision (latest version of each row): verified, announced on or
+    before the decision and with a source page published by then (discover/signals.py, the rule shared
+    with the live event overlay)."""
     df = db.query_df(
         "SELECT signal_id, name, kind, start_period, end_period, value, scope, announced_on, source_url, "
-        "discovered_by, description FROM {db}.external_signals FINAL "
+        "discovered_by, description, verification_status, source_published FROM {db}.external_signals FINAL "
         "WHERE announced_on <= {d:Date} ORDER BY name, start_period",
         {"d": as_date(decision)},
     )
+    if df.empty:
+        return df
+    df = df[signals.usable_mask(df, decision)].reset_index(drop=True)
     if df.empty:
         return df
     for c in ("start_period", "end_period", "announced_on"):
