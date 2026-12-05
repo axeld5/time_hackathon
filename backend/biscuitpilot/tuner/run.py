@@ -217,6 +217,7 @@ def main(argv: list[str] | None = None) -> int:
         "metric": args.metric, "min_gain": float(args.min_gain), "agent_model": config.MISTRAL_MODEL,
         "tuning_model": config.TIMESTRAL_TUNING_MODEL, "frozen_vars": list(frozen["vars"]) if fresh else [],
         "experiments": n_exp, "returncode": int(res["returncode"]), "started_at": started,
+        "history_start": config.HISTORY_START, "rationale": frozen["rationale"] if fresh else "",
         "finished_at": datetime.now(timezone.utc).replace(tzinfo=None)}]))
     summary = {
         "target": args.target, "session_id": session_id, "returncode": res["returncode"],

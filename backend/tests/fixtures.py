@@ -32,7 +32,7 @@ os.environ.setdefault("BP_DATABASE", "bp_test_forecast")
 from biscuitpilot import config, db, publicdata, refdata  # noqa: E402
 from biscuitpilot.simulate import company  # noqa: E402
 
-START = date(2020, 1, 1)
+START = config.HISTORY_START      # the whole model context
 FLOW_END = date(2026, 8, 1)          # last published import month (as in the real data)
 PARTNERS = {"DE": 1.0, "IT": 0.6, "TR": 0.8}
 FROST = (date(2025, 9, 1), date(2026, 6, 1), date(2025, 4, 14))

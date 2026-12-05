@@ -2,8 +2,7 @@
 Validation folds and the holdout guard.
 
 The tuner (Vibe) may only evaluate on `config.VALIDATION_DECISIONS`, and no forecast window of a
-tuning fold may touch the holdout (`config.HOLDOUT_DECISION` onwards). Every tuning code path calls
-`assert_tuning_allowed` before reading any data.
+tuning fold may overlap a test window (`config.TEST_DECISIONS`: the final holdout). Every tuning code path calls `assert_tuning_allowed` before reading any data.
 """
 
 from __future__ import annotations
@@ -33,15 +32,20 @@ def last_forecast_period(decision, horizon: int = config.HORIZON) -> date:
     return config.add_periods(as_date(decision), horizon - 1)
 
 
+def _overlaps(a: date, b: date, horizon: int, horizon_b: int | None = None) -> bool:
+    return a <= last_forecast_period(b, horizon_b or horizon) and b <= last_forecast_period(a, horizon)
+
+
 def assert_tuning_allowed(decision, horizon: int = config.HORIZON) -> date:
     """Raise HoldoutAccessError unless `decision` is a validation fold whose whole forecast window
-    (decision .. decision + horizon - 1 periods) ends before the holdout."""
+    (decision .. decision + horizon - 1 periods) overlaps no test window (config.TEST_DECISIONS)."""
     d = as_date(decision)
     if horizon < 1:
         raise HoldoutAccessError(f"invalid horizon {horizon}")
-    if d >= config.HOLDOUT_DECISION or last_forecast_period(d, horizon) >= config.HOLDOUT_DECISION:
+    hit = [str(t) for t in config.TEST_DECISIONS if _overlaps(d, t, horizon, config.HORIZON)]
+    if hit:
         raise HoldoutAccessError(
-            f"decision {d} + {horizon} {config.PERIOD_NAME}s reaches the holdout ({config.HOLDOUT_DECISION}); "
+            f"decision {d} + {horizon} {config.PERIOD_NAME}s overlaps the test window(s) {hit}; "
             "tuning may only use the validation folds")
     if d not in config.VALIDATION_DECISIONS:
         raise HoldoutAccessError(
@@ -67,45 +71,29 @@ class BacktestWindowError(ValueError):
     """Raised when a backtest decision would score periods the tuner was scored on."""
 
 
-def _overlaps(a: date, b: date, horizon: int) -> bool:
-    return a <= last_forecast_period(b, horizon) and b <= last_forecast_period(a, horizon)
-
-
 def assert_backtest_allowed(decision, horizon: int = config.HORIZON, targets=None) -> date:
-    """A backtest decision is either the frozen holdout (config.HOLDOUT_DECISION) or an extra window that
+    """A backtest decision is a test window (config.TEST_DECISIONS: the final holdout) or an extra window that
 
-    - scores no period of any validation fold window (those scores drove the tuner's choices) nor of the
-      holdout window (kept for its own backtest);
-    - leaves every target at least SEASON_LENGTH periods of published context after HISTORY_START (so the
-      seasonal naive and the MASE scale exist), given each target's publication lag.
+    - scores no period of any validation fold window (those scores drove the tuner's choices) nor of a test
+      window (each kept for its own backtest);
+    and in every case leaves every target at least SEASON_LENGTH periods of published context after
+    HISTORY_START (so the seasonal naive and the MASE scale exist), given each target's publication lag.
     Everything is computed from config, nothing is specific to a date."""
     d = as_date(decision)
     if d != config.period_of(d):
         raise BacktestWindowError(f"decision {d} is not the first day of a {config.PERIOD_NAME}")
-    if d == config.HOLDOUT_DECISION:
-        return d
-    hit = [str(f) for f in config.VALIDATION_DECISIONS if _overlaps(d, f, horizon)]
-    if hit:
-        raise BacktestWindowError(f"window {d}..{last_forecast_period(d, horizon)} overlaps the validation "
-                                  f"fold(s) {hit} used by the tuner")
-    if _overlaps(d, config.HOLDOUT_DECISION, horizon):
-        raise BacktestWindowError(f"window {d}..{last_forecast_period(d, horizon)} overlaps the holdout window "
-                                  f"from {config.HOLDOUT_DECISION}")
+    if d not in config.TEST_DECISIONS:
+        hit = [str(f) for f in config.VALIDATION_DECISIONS if _overlaps(d, f, horizon)]
+        if hit:
+            raise BacktestWindowError(f"window {d}..{last_forecast_period(d, horizon)} overlaps the validation "
+                                      f"fold(s) {hit} used by the tuner")
+        hit = [str(t) for t in config.TEST_DECISIONS if _overlaps(d, t, horizon)]
+        if hit:
+            raise BacktestWindowError(f"window {d}..{last_forecast_period(d, horizon)} overlaps the test "
+                                      f"window(s) {hit}")
     for t in targets or config.TARGETS:
         n = config.periods_between(config.HISTORY_START, config.add_periods(d, -config.target_lag(t)))
         if n < config.SEASON_LENGTH:
             raise BacktestWindowError(f"{t}: only {n} {config.PERIOD_NAME}s of published context before {d} "
                                       f"(need {config.SEASON_LENGTH} from {config.HISTORY_START})")
     return d
-
-
-def earlier_backtest_decisions(horizon: int = config.HORIZON) -> list[date]:
-    """Every decision before the first validation fold that passes `assert_backtest_allowed`."""
-    out, d = [], config.HISTORY_START
-    while d < min(config.VALIDATION_DECISIONS):
-        try:
-            out.append(assert_backtest_allowed(d, horizon))
-        except BacktestWindowError:
-            pass
-        d = config.add_periods(d, 1)
-    return out

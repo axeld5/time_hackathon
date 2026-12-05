@@ -78,14 +78,15 @@ def forecast(target: str, variables: list[str], decision, horizon: int = config.
 
 def frozen_config(target: str) -> dict | None:
     df = db.query_df(
-        "SELECT target, vars, rationale, run_id, langfuse_trace_id, frozen_at, metric FROM {db}.frozen_configs FINAL "
+        "SELECT target, vars, rationale, run_id, langfuse_trace_id, frozen_at, metric, history_start "
+        "FROM {db}.frozen_configs FINAL "
         "WHERE target = {t:String} ORDER BY frozen_at DESC LIMIT 1", {"t": target})
     if df.empty:
         return None
     r = df.iloc[0]
     return {"target": target, "vars": [str(v) for v in r["vars"]], "rationale": r["rationale"],
             "run_id": r["run_id"], "langfuse_trace_id": r["langfuse_trace_id"], "frozen_at": str(r["frozen_at"]),
-            "metric": r["metric"] or "wape"}
+            "metric": r["metric"] or "wape", "history_start": pd.Timestamp(r["history_start"]).date()}
 
 
 def forecast_rows(df: pd.DataFrame, *, run_id: str, kind: str, target: str, decision, model: str,

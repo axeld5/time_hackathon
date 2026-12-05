@@ -104,7 +104,8 @@ def build() -> None:
                                                         "period", "p10", "p50", "p90", "model", "config_vars",
                                                         "method", "created_at"]))
     db.insert_df("backtests", pd.DataFrame(bt_rows, columns=["run_id", "target", "method", "decision_period", "wape",
-                                                             "bias", "coverage", "vars", "created_at", "wql", "mase"]))
+                                                             "bias", "coverage", "vars", "created_at", "wql", "mase"])
+                 .assign(history_start=config.HISTORY_START))
 
     # ---------------------------------------------------------------- experiments + frozen configs
     exps = []
@@ -124,12 +125,14 @@ def build() -> None:
                              wape * 0.7, 0.8))
     db.insert_df("forecast_experiments", pd.DataFrame(exps, columns=["run_id", "ts", "target", "fold", "vars", "wape",
                                                                      "bias", "coverage", "note", "agent",
-                                                                     "langfuse_trace_id", "wql", "mase"]))
+                                                                     "langfuse_trace_id", "wql", "mase"])
+                 .assign(history_start=config.HISTORY_START))
     db.insert_df("frozen_configs", pd.DataFrame([
         ("demand", FROZEN["demand"], "Best mean WAPE over the 3 folds; fr_food_index dropped (noise).",
          "fx-exp-demand-2", "a1" * 16, NOW),
         ("price", FROZEN["price"], "Cocoa price lowers the price WAPE by 22 %.", "fx-exp-price-1", "b2" * 16, NOW),
-    ], columns=["target", "vars", "rationale", "run_id", "langfuse_trace_id", "frozen_at"]))
+    ], columns=["target", "vars", "rationale", "run_id", "langfuse_trace_id", "frozen_at"])
+                 .assign(history_start=config.HISTORY_START))
     db.insert_df("external_signals", pd.DataFrame([{
         "signal_id": "sig-hazelnut-tr-2026", "name": "hazelnut_harvest_turkey", "kind": "supply_shock",
         "start_period": date(2026, 9, 1), "end_period": date(2027, 6, 1), "value": -0.25, "scope": "hazelnuts__TR",

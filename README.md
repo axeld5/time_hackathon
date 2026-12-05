@@ -20,6 +20,16 @@ See `CONTRACTS.md` (interfaces), `backend/biscuitpilot/config.py` (parameters an
 `backend/biscuitpilot/master/README.md` (recipe), `backend/biscuitpilot/simulate/README.md` (what is
 synthetic) and `real_data/` (the public data and its sources).
 
+## Evaluation
+Timestral reads history from 2015-01 (`config.HISTORY_START`). Mistral Vibe selects the covariates of each
+target on three validation folds (`bp tune`, criterion `wape` for demand and price, `mase` for volume);
+the final holdout 2026-03..2026-08 is never scored while tuning and is backtested once (`bp backtest`,
+run counter per window). `reports/variables.md` lists every variable studied, retained or dropped.
+
+Variables were selected on validation folds (2024-09, 2025-03, 2025-09) only. The 2026-03 window was also
+evaluated during development with earlier configurations; the final backtest uses configurations
+re-selected from scratch and was run once.
+
 ## Backend
 ```bash
 cp .env.example .env              # fill in the keys
@@ -27,8 +37,7 @@ cd backend && uv sync
 uv run bp load-eurostat           # real data: Eurostat production + imports, FRED, calendar, suppliers
 uv run bp generate                # synthetic company layer: sales, stock, open orders
 uv run bp tune --target demand    # Vibe picks covariates on the validation folds (traced); --metric wape|wql|mase
-uv run bp backtest                # once, on the holdout (2026-03..2026-08)
-uv run bp backtest --decision 2024-03   # extra window before the validation folds (short context)
+uv run bp backtest                # once, on the final holdout (2026-03..2026-08); a re-run needs --force
 uv run bp variables-report        # reports/variables.md: variables studied and retained (also run by tune/backtest)
 uv run bp forecast                # live forecast from 2026-11
 uv run bp propose                 # purchase proposals + Mistral explanations (traced)

@@ -1,15 +1,16 @@
 """
-Frozen backtest on the untouched holdout: decision config.HOLDOUT_DECISION, config.HORIZON periods
+Frozen backtest on the untouched final holdout: decision config.HOLDOUT_DECISION, config.HORIZON periods
 (2026-03..2026-08: the last 6 months observed for every target), final Timestral model.
 
     bp backtest [--target T] [--model M] [--decision YYYY-MM] [--force] [--no-report]
 
-`--decision` (default config.HOLDOUT_DECISION) runs the same comparison on another window. It must pass
-`folds.assert_backtest_allowed`: no overlap with the validation fold windows the tuner was scored on
-(nor with the holdout window), and at least SEASON_LENGTH periods of published context for every
-target. Before the folds this leaves e.g. decision 2024-03 (window 2024-03..2024-08) with
-HISTORY_START = 2023-01; its context is short (12-14 months), so it is a harder test for Timestral.
-Rows are stored per decision_period, so each window keeps its own results.
+`--decision` (default: the holdout) must pass `folds.assert_backtest_allowed`: the holdout, or a window
+overlapping no validation fold and no holdout window; in every case at least SEASON_LENGTH periods of
+published context per target.
+
+Run counter: each (target, window, context start) is backtested ONCE. A second run of the same window with
+the same context (`history_start`) is refused unless --force (re-tuning does not unlock it); the number of
+runs of each window is printed and shown in reports/variables.md.
 
 Methods compared (per target, requires a frozen config from `bp freeze` / `bp tune`):
 - seasonal_naive          : same month last year (point forecast, P10 = P50 = P90)
@@ -18,9 +19,8 @@ Methods compared (per target, requires a frozen config from `bp freeze` / `bp tu
 - timestral_enriched      : frozen variables + external signals (e.g. found by the H agent)
                             announced on or before the decision
 
-Writes `forecasts` (kind='backtest', one `method` per series) and `backtests` (one row per method).
-It is meant to run ONCE per frozen config and window: re-running needs --force. The variables report
-(reports/variables.md) is regenerated at the end.
+Writes `forecasts` (kind='backtest', one `method` per series) and `backtests` (one row per method, with
+`history_start` and the Langfuse trace id). The variables report is regenerated at the end.
 """
 
 from __future__ import annotations
@@ -59,13 +59,13 @@ def enriched_variables(target: str, frozen: list[str], decision) -> list[str]:
     return list(frozen) + extra
 
 
-def previous_backtest(target: str, decision=None):
-    d = as_date(decision or config.HOLDOUT_DECISION)
-    df = db.query_df("SELECT max(created_at) AS last FROM {db}.backtests WHERE target = {t:String} "
-                     "AND decision_period = {d:Date}", {"t": target, "d": d})
-    if df.empty or pd.isna(df.iloc[0]["last"]) or pd.Timestamp(df.iloc[0]["last"]).year < 2000:
-        return None
-    return pd.Timestamp(df.iloc[0]["last"]).tz_localize(None)
+def window_runs(target: str, decision, history_start=None) -> int:
+    """Number of backtest runs of `target` on the window starting `decision` (one context start, or all)."""
+    where = "" if history_start is None else " AND history_start = {hs:Date}"
+    df = db.query_df("SELECT uniqExact(run_id) AS n FROM {db}.backtests WHERE target = {t:String} "
+                     "AND decision_period = {d:Date}" + where,
+                     {"t": target, "d": as_date(decision), "hs": history_start and as_date(history_start)})
+    return 0 if df.empty else int(df.iloc[0]["n"])
 
 
 def run_target(target: str, cfg: dict, model: str, run_id: str, lf, decision=None) -> dict:
@@ -105,13 +105,14 @@ def run_target(target: str, cfg: dict, model: str, run_id: str, lf, decision=Non
         "wape": float(r["wape"]), "bias": float(r["bias"]), "coverage": float(r["coverage"]),
         "wql": float(r["wql"]), "mase": float(r["mase"]),
         "vars": list(r["vars"]), "created_at": now,
-        "langfuse_trace_id": lf.get_current_trace_id() or ""} for r in results]))
+        "langfuse_trace_id": lf.get_current_trace_id() or "",
+        "history_start": config.HISTORY_START} for r in results]))
     return {"target": target, "decision_period": str(d), "frozen_vars": frozen, "methods": results}
 
 
 def print_table(out: list[dict], decision=None) -> None:
     d = as_date(decision or config.HOLDOUT_DECISION)
-    kind = "holdout" if d == config.HOLDOUT_DECISION else "extra backtest window"
+    kind = "final holdout" if d in config.TEST_DECISIONS else "extra backtest window"
     print(f"\nBacktest — decision {d}, horizon {config.HORIZON} {config.PERIOD_NAME}s ({kind})")
     print(f"{'target':<8} {'method':<24} {'WAPE':>7} {'WQL':>7} {'MASE':>6} {'bias':>7} {'cov80':>6}  vars")
     for t in out:
@@ -153,17 +154,17 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": "no frozen config for any target: run `bp tune` first"}))
         return 1
     for t, c in cfgs.items():
-        last = previous_backtest(t, decision)
-        if last is not None and pd.Timestamp(c["frozen_at"]).tz_localize(None) < last and not args.force:
-            print(json.dumps({"error": f"{t}: this frozen config was already backtested from {decision} on "
-                                       f"{last:%Y-%m-%d %H:%M}. A backtest window is meant to be used once; "
-                                       "pass --force to re-run."}))
+        n = window_runs(t, decision, config.HISTORY_START)
+        if n and not args.force:
+            print(json.dumps({"error": f"{t}: window {decision} was already backtested {n} time(s) with the context "
+                                       f"from {config.HISTORY_START}. A test window is run once; pass --force to "
+                                       "re-run (the report counts every run)."}))
             return 1
 
     run_id = f"bt-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     lf = tracing.langfuse()
     out = []
-    window = "holdout" if decision == config.HOLDOUT_DECISION else "extra-window"
+    window = "final-holdout" if decision in config.TEST_DECISIONS else "extra-window"
     with tracing.session(os.environ.get("BP_SESSION_ID") or tracing.new_session_id("backtest"), "bp-backtest",
                          tags=["backtest", window, str(decision)], metadata={"run_id": run_id}):
         with lf.start_as_current_observation(as_type="span", name=f"bp backtest {decision}",
@@ -175,7 +176,8 @@ def main(argv: list[str] | None = None) -> int:
             root.update(output=out)
     lf.flush()
     print_table(out, decision)
-    res = {"run_id": run_id, "decision_period": str(decision), "skipped_no_frozen_config": missing,
+    res = {"run_id": run_id, "decision_period": str(decision), "window": window,
+           "window_runs": {t: window_runs(t, decision) for t in cfgs}, "skipped_no_frozen_config": missing,
            "langfuse_url": tracing.trace_url(trace_id)}
     if not args.no_report:
         from . import report

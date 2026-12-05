@@ -138,6 +138,14 @@ CREATE TABLE IF NOT EXISTS {DB}.backtests (
 ) ENGINE = MergeTree ORDER BY (target, method, created_at);
 ALTER TABLE {DB}.backtests ADD COLUMN IF NOT EXISTS langfuse_trace_id String DEFAULT '';
 
+-- history_start = config.HISTORY_START (first context period) of the run that wrote the row; rows written
+-- before this column existed used a context starting 2023-01.
+ALTER TABLE {DB}.forecast_experiments ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
+ALTER TABLE {DB}.frozen_configs ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
+ALTER TABLE {DB}.backtests ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
+ALTER TABLE {DB}.tuning_runs ADD COLUMN IF NOT EXISTS history_start Date DEFAULT toDate('2023-01-01');
+ALTER TABLE {DB}.tuning_runs ADD COLUMN IF NOT EXISTS rationale String DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS {DB}.procurement_proposals (
     proposal_id String, run_id String, material_id LowCardinality(String),
     supplier_id LowCardinality(String), order_period Date, delivery_period Date, qty Float64,

@@ -6,11 +6,15 @@ final report (the integrator merges the branches).
 ## Time and data
 - Time is bucketed in **periods** of `config.PERIOD_FREQ` (monthly: `"MS"`). A period is the `Date` of its
   first day (`2026-11-01`). Every time column / JSON key is `period` (never `week`).
-- Horizon: `config.HORIZON = 6` months. Context starts at `config.HISTORY_START` (2023-01).
+- Horizon: `config.HORIZON = 6` months. Context starts at `config.HISTORY_START` (2015-01 = `DATA_START`:
+  targets and every covariate are loaded from 2015). `REFERENCE_WINDOW_START` (2023-01) is a separate business
+  window: supplier ranking (up to the holdout, excluded) and a flow's "normal" level, independent of the context.
 - Key dates (`config.py`), derived from the last published month (checked by `bp load-eurostat`):
-  company history ends `HISTORY_END = 2026-10`, live plan from `LIVE_DECISION = 2026-11`, frozen holdout
-  `HOLDOUT_DECISION = 2026-03` (2026-03..2026-08, the last 6 months observed for every target), validation
-  folds `VALIDATION_DECISIONS = 2024-09, 2025-03, 2025-09`.
+  company history ends `HISTORY_END = 2026-10`, live plan from `LIVE_DECISION = 2026-11`, final holdout
+  `HOLDOUT_DECISION = 2026-03` (2026-03..2026-08, the last 6 months observed for every target;
+  `TEST_DECISIONS = [HOLDOUT_DECISION]`), validation folds `VALIDATION_DECISIONS = 2024-09, 2025-03, 2025-09`.
+  No fold window may overlap a test window (`folds.assert_tuning_allowed`). The holdout is backtested once per
+  context start (run counter; a re-run needs `--force`).
 - Publication lag (`config.PUBLICATION_LAG`): at a decision on period d the latest value of a source is
   d − 1 − lag (company 0, Eurostat production 1, FRED 1, Comext imports 2). Targets published late are
   forecast from their last published month; the nowcast steps are dropped (see `forecast/features.py`).
@@ -93,12 +97,11 @@ def forecast(target, variables, decision, horizon=6, model=None) -> pd.DataFrame
     # columns: series_id, period, p10, p50, p90, actual (periods from the decision on)
 # forecast/folds.py
 class HoldoutAccessError(Exception)
-def assert_tuning_allowed(decision)                 # raises if decision + horizon touches the holdout
+def assert_tuning_allowed(decision)                 # raises unless a fold whose window overlaps no test window
 class BacktestWindowError(ValueError)
 def assert_backtest_allowed(decision, horizon, targets=None) -> date
-    # the holdout, or a window overlapping no validation fold window nor the holdout window, with
-    # >= SEASON_LENGTH months of published context for every target (computed from config -> 2024-03)
-def earlier_backtest_decisions(horizon) -> list[date]
+    # the holdout, or a window overlapping no validation fold window nor a test window; in every case
+    # >= SEASON_LENGTH months of published context for every target (computed from config)
 # report.py
 def write(out_dir=None, targets=None) -> Path    # reports/variables.md + variables.csv + backtests.csv
 # forecast/metrics.py
@@ -172,7 +175,7 @@ POST /api/proposals/{id}/reject   body {"decided_by":"...","comment":""}        
 POST /api/proposals/{id}/execute                                                     -> {"po_id":"...","status":"outbox"}
 
 GET /api/backtest[?decision=YYYY-MM-01]          // default: the frozen holdout (config.HOLDOUT_DECISION)
-{ "decision_period": "2026-03-01", "available_decisions": ["2024-03-01", "2026-03-01"],   // additive
+{ "decision_period": "2026-03-01", "available_decisions": ["2026-03-01"],   // additive
   "targets": [{"target":"demand","decision_period":"2026-03-01",
    "methods":[{"method":"seasonal_naive","wape":0,"bias":0,"coverage":0,"wql":0,"mase":0,"vars":[]}],
    "series":[{"period":"...","actual":0,"seasonal_naive":0,"timestral_history_only":0,
@@ -205,8 +208,12 @@ values in tonnes; suppliers gain `country`; site gains `country`; material detai
   `decision_period` and `available_decisions` (every backtested window) at the top level.
 - Tables: `materials.nace`, `frozen_configs.metric` (tuning criterion of the frozen config),
   `backtests.langfuse_trace_id`, new `tuning_runs` (one row per `bp tune`: Vibe trace id, metric, min gain,
-  models, frozen vars). `db.init_schema()` adds them to an existing database (`ALTER ... IF NOT EXISTS`).
+  models, frozen vars, rationale), and `history_start` (the run's `config.HISTORY_START`) on
+  `forecast_experiments`, `frozen_configs`, `backtests` and `tuning_runs`: experiments, baselines and the
+  `bp history` of the tuner only use rows of the current context start. `db.init_schema()` adds them to an
+  existing database (`ALTER ... IF NOT EXISTS`).
 - CLI: `bp experiment|history|freeze|tune --metric {wape,wql,mase}`; the experiment JSON adds `metric`,
   `score`, `baseline_history_only` {wape,wql,mase}, `deltas_vs_baseline`, and `delta_vs_baseline` is now on
   the selected metric (`mean_wape` / `baseline_wape_history_only` are unchanged). `bp backtest --decision
-  YYYY-MM`. `bp variables-report` writes `reports/` (committed; also run by `bp tune` and `bp backtest`).
+  YYYY-MM` (default the holdout; per-window run counter `backtest.window_runs`, second run refused without
+  `--force`). `bp variables-report` writes `reports/` (committed; also run by `bp tune` and `bp backtest`).

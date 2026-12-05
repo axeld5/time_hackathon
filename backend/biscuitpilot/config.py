@@ -93,16 +93,21 @@ def periods_between(start, end) -> int:
 
 # Key dates, derived from the last month available in the public data (`bp load-eurostat` checks them):
 # - FR/C1072 (the demand anchor) ends 2026-10 -> company history ends 2026-10, the live plan starts 2026-11;
-# - Comext imports end 2026-08 (EU partners are published ~2-3 months late) -> the holdout is the last
-#   HORIZON months observed for EVERY target: 2026-03..2026-08;
+# - Comext imports end 2026-08 (EU partners are published ~2-3 months late) -> the final holdout is the last
+#   HORIZON months observed for EVERY target: 2026-03..2026-08, never scored while tuning, backtested once;
 # - validation folds: the three HORIZON-long windows right before the holdout.
-DATA_START = date(2015, 1, 1)             # first month fetched from the public APIs (longer-context runs)
-HISTORY_START = date(2023, 1, 1)          # first period given to the models as context
+DATA_START = date(2015, 1, 1)             # first month fetched from the public APIs
+HISTORY_START = DATA_START                # first period given to the models as context (targets + covariates)
 HISTORY_END = date(2026, 10, 1)           # last period of company data (sales, stock snapshot)
 HORIZON = 6                               # forecast horizon in periods (6 months)
 LIVE_DECISION = date(2026, 11, 1)         # first period of the live plan
-HOLDOUT_DECISION = date(2026, 3, 1)       # frozen backtest 2026-03..2026-08, never seen while tuning
+HOLDOUT_DECISION = date(2026, 3, 1)       # final holdout 2026-03..2026-08, never seen while tuning
+TEST_DECISIONS = [HOLDOUT_DECISION]       # windows no tuning fold may overlap (backtested once each)
 VALIDATION_DECISIONS = [date(2024, 9, 1), date(2025, 3, 1), date(2025, 9, 1)]   # tuning folds only
+# Business reference window, independent of the model context: the recent years (up to the holdout,
+# excluded) used to pick the suppliers (top origin countries of each material = the forecast series) and
+# a flow's "normal" monthly level (availability, prescription). Kept fixed when the context length changes.
+REFERENCE_WINDOW_START = date(2023, 1, 1)
 
 
 def history_periods() -> list[date]:

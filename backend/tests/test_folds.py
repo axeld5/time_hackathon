@@ -63,16 +63,23 @@ def test_evaluate_refuses_tampered_folds(monkeypatch, loaded_db):
 
 
 def test_backtest_guard_is_computed_from_config(monkeypatch):
-    from biscuitpilot.forecast.folds import BacktestWindowError, assert_backtest_allowed, earlier_backtest_decisions
+    from biscuitpilot.forecast.folds import BacktestWindowError, assert_backtest_allowed
 
     assert assert_backtest_allowed(config.HOLDOUT_DECISION) == config.HOLDOUT_DECISION
-    assert earlier_backtest_decisions() == [date(2024, 3, 1)]           # with HISTORY_START 2023-01
-    assert_backtest_allowed(date(2024, 3, 1))
+    first_fold = min(config.VALIDATION_DECISIONS)
+    before = config.add_periods(first_fold, -config.HORIZON)          # last window ending before the folds
+    assert assert_backtest_allowed(before) == before
     with pytest.raises(BacktestWindowError, match="validation fold"):
-        assert_backtest_allowed(date(2024, 4, 1))                         # window reaches the 2024-09 fold
-    with pytest.raises(BacktestWindowError, match="context"):
-        assert_backtest_allowed(date(2024, 2, 1))                         # volume: 11 months of context
-    with pytest.raises(BacktestWindowError, match="holdout"):
+        assert_backtest_allowed(config.add_periods(before, 1))
+    with pytest.raises(BacktestWindowError, match="test window"):
         assert_backtest_allowed(config.add_periods(config.HOLDOUT_DECISION, 1))
-    monkeypatch.setattr(config, "HISTORY_START", date(2022, 1, 1))       # longer history: more windows
-    assert earlier_backtest_decisions()[0] == date(2023, 3, 1) and date(2024, 3, 1) in earlier_backtest_decisions()
+    monkeypatch.setattr(config, "HISTORY_START", config.add_periods(before, -config.SEASON_LENGTH + 1))
+    with pytest.raises(BacktestWindowError, match="context"):                # too short a context
+        assert_backtest_allowed(before)
+
+
+def test_no_fold_may_overlap_a_test_window(monkeypatch):
+    monkeypatch.setattr(config, "VALIDATION_DECISIONS",
+                        [*config.VALIDATION_DECISIONS, config.add_periods(config.HOLDOUT_DECISION, -3)])
+    with pytest.raises(HoldoutAccessError, match="test window"):
+        folds.validation_folds()

@@ -17,7 +17,7 @@ the master data into the active database.
 - Calendar covariates (weekdays, French working days) -> `period_features`.
 - Master data (site, channel, materials, items, BOM) and the SUPPLIERS derived from the flows: per
   material, the top config.MAX_SUPPLIERS_PER_MATERIAL origin countries by tonnes over the tuning window
-  (HISTORY_START .. HOLDOUT_DECISION, never the holdout). Supplier lead time (from the distance to the
+  (REFERENCE_WINDOW_START .. HOLDOUT_DECISION, never the holdout). Supplier lead time (from the distance to the
   site) and minimum order are SYNTHETIC. A material without an HS6 code gets one synthetic domestic
   supplier.
 
@@ -292,10 +292,10 @@ def synthetic_lead_days(lat: float, lon: float) -> int:
 def select_suppliers(flows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Suppliers (one per material x top origin country) and the per-supplier flows.
 
-    Ranking uses the tuning window only (HISTORY_START .. HOLDOUT_DECISION excluded)."""
+    Ranking uses the recent reference window only (REFERENCE_WINDOW_START .. HOLDOUT_DECISION excluded)."""
     countries = refdata.countries()
     sup_rows, flow_frames = [], []
-    win = flows[(flows["period"] >= config.HISTORY_START) & (flows["period"] < config.HOLDOUT_DECISION)]
+    win = flows[(flows["period"] >= config.REFERENCE_WINDOW_START) & (flows["period"] < config.HOLDOUT_DECISION)]
     for m in refdata.materials():
         if not m.hs6:
             sup_rows.append({"supplier_id": refdata.supplier_id(m.material_id, "FR"),
@@ -408,9 +408,9 @@ def date_checks(tables: dict) -> list[str]:
         out.append(f"WARNING: {config.DEMAND_INDEX_ID} ends {max(dem['period'])} but config.HISTORY_END = "
                    f"{config.HISTORY_END}: update HISTORY_END / LIVE_DECISION in config.py")
     cut = tables["_comext_cutoff"]
-    last_holdout = config.add_periods(config.HOLDOUT_DECISION, config.HORIZON - 1)
-    if cut is None or cut < last_holdout:
-        out.append(f"WARNING: imports end {cut}, the holdout window ends {last_holdout}: move HOLDOUT_DECISION "
+    last_test = config.add_periods(max(config.TEST_DECISIONS), config.HORIZON - 1)
+    if cut is None or cut < last_test:
+        out.append(f"WARNING: imports end {cut}, the last test window ends {last_test}: move TEST_DECISIONS "
                    "and VALIDATION_DECISIONS back in config.py")
     expected = config.add_periods(config.LIVE_DECISION, -1 - config.PUBLICATION_LAG["comext"])
     if cut is not None and cut != expected:

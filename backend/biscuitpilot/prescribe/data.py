@@ -105,11 +105,11 @@ def committed_orders() -> pd.DataFrame:
 def flow_stats(as_of: date = config.HISTORY_END) -> pd.DataFrame:
     """Per supplier, from the real import flows up to `as_of`: `baseline_t` = median monthly tonnes over
     the history window (the 'normal' level availability is measured against), `recent_t` = median over
-    the last 6 published months, `last_price` = latest unit value (EUR/kg)."""
+    the last 6 published months (window from config.REFERENCE_WINDOW_START), `last_price` = latest unit value (EUR/kg)."""
     df = db.query_df(
         "SELECT supplier_id, period, qty_t, unit_price FROM {db}.supply_flows "
         "WHERE period >= {start:Date} AND period <= {asof:Date} ORDER BY supplier_id, period",
-        {"start": config.HISTORY_START, "asof": as_of},
+        {"start": config.REFERENCE_WINDOW_START, "asof": as_of},
     )
     if df.empty:
         return pd.DataFrame(columns=["baseline_t", "recent_t", "last_price"])

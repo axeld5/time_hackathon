@@ -21,8 +21,12 @@ def test_backtest_writes_four_methods(loaded_db, monkeypatch, capsys):
     n_series = len(features.series_ids_for("price"))
     assert len(fc) == 4 and (fc["n"] == n_series * config.HORIZON).all()
     assert (pd.to_datetime(fc["p0"]).dt.date == config.HOLDOUT_DECISION).all()
-    # one backtest per frozen config
+    # run counter: one backtest per window and context, even after re-tuning, unless --force
+    cli.main(["freeze", "--target", "price", "--vars", "cocoa_price", "--why", "re-frozen"])
+    capsys.readouterr()
     assert backtest.main(["backtest", "--target", "price", "--model", config.TIMESTRAL_TUNING_MODEL]) == 1
+    assert "already backtested 1 time" in capsys.readouterr().out
+    assert backtest.window_runs("price", config.HOLDOUT_DECISION) == 1
 
 
 def test_seasonal_naive_uses_same_month_last_year(loaded_db):
@@ -40,7 +44,7 @@ def test_live_forecast_runs(loaded_db, capsys):
     assert pd.Timestamp(fc["p0"].iloc[0]).date() == config.LIVE_DECISION      # nowcast steps are dropped
 
 
-def test_backtest_on_an_earlier_window_keeps_the_holdout_rows(loaded_db, monkeypatch, capsys):
+def test_backtest_on_an_extra_window_keeps_the_holdout_rows(loaded_db, monkeypatch, capsys):
     from datetime import date
 
     cli.main(["experiment", "--target", "demand", "--vars", "", "--note", "baseline"])

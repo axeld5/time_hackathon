@@ -124,21 +124,25 @@ def _write_rows(run_id: str, target: str, variables: list[str], res: dict, note:
         "vars": list(variables), "wape": float(f["wape"]), "bias": float(f["bias"]),
         "coverage": float(f["coverage"]), "note": note, "agent": agent, "langfuse_trace_id": trace_id or "",
         "wql": float(f.get("wql", float("nan"))), "mase": float(f.get("mase", float("nan"))),
+        "history_start": config.HISTORY_START,
     } for f in res["per_fold"]]))
 
 
-def experiments_df(target: str) -> pd.DataFrame:
+def experiments_df(target: str, history_start=None) -> pd.DataFrame:
+    """Experiments of `target` run with the context starting at `history_start` (default: the current
+    config.HISTORY_START; experiments of another context length are not comparable)."""
     df = db.query_df(
         "SELECT run_id, ts, fold, vars, wape, bias, coverage, wql, mase, note, agent, langfuse_trace_id "
-        "FROM {db}.forecast_experiments WHERE target = {t:String} ORDER BY ts", {"t": target})
+        "FROM {db}.forecast_experiments WHERE target = {t:String} AND history_start = {hs:Date} ORDER BY ts",
+        {"t": target, "hs": folds.as_date(history_start or config.HISTORY_START)})
     if not df.empty:
         df["vars"] = df["vars"].map(lambda v: [str(x) for x in v])
     return df
 
 
-def runs(target: str) -> list[dict]:
-    """One entry per experiment run (mean over its folds), oldest first."""
-    df = experiments_df(target)
+def runs(target: str, history_start=None) -> list[dict]:
+    """One entry per experiment run (mean over its folds), oldest first, for one context start."""
+    df = experiments_df(target, history_start)
     if df.empty:
         return []
     n_folds = len(config.VALIDATION_DECISIONS)
@@ -239,7 +243,8 @@ def freeze(target: str, variables: list[str], why: str, metric: str | None = Non
             trace_id = lf.get_current_trace_id()
             db.insert_df("frozen_configs", pd.DataFrame([{
                 "target": target, "vars": list(variables), "rationale": why, "run_id": best["run_id"],
-                "langfuse_trace_id": trace_id or "", "frozen_at": _now(), "metric": metric}]))
+                "langfuse_trace_id": trace_id or "", "frozen_at": _now(), "metric": metric,
+                "history_start": config.HISTORY_START}]))
             out = {"frozen": True, "target": target, "vars": variables, "metric": metric,
                    f"mean_{metric}": best[f"mean_{metric}"], "mean_wape": best["mean_wape"],
                    "experiment_run_id": best["run_id"]}

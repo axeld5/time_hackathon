@@ -22,7 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +52,11 @@ def _v(x, nd: int = 3) -> str:
     return "" if x is None or (isinstance(x, float) and not np.isfinite(x)) else f"{x:.{nd}f}"
 
 
+EVALUATION_NOTE = ("Variables were selected on validation folds (2024-09, 2025-03, 2025-09) only. The 2026-03 window "
+                   "was also evaluated during development with earlier configurations; the final backtest uses "
+                   "configurations re-selected from scratch and was run once.")
+
+
 # --------------------------------------------------------------------------- data
 def _catalog(target: str) -> dict[str, dict]:
     """Every candidate: base registry (even without data) + external signals announced by the live decision."""
@@ -64,26 +69,59 @@ def _catalog(target: str) -> dict[str, dict]:
     return out
 
 
-def _tuning_run(target: str) -> dict | None:
-    df = db.query_df("SELECT * FROM {db}.tuning_runs WHERE target = {t:String} ORDER BY started_at DESC LIMIT 1",
-                     {"t": target})
+def _hs(d) -> date:
+    return pd.Timestamp(d).date()
+
+
+def contexts(target: str) -> list[date]:
+    """Context starts (history_start) with tuning or backtest results for `target`: current first, then
+    the previous ones, most recent first."""
+    found = set()
+    for table in ("forecast_experiments", "backtests", "tuning_runs"):
+        df = db.query_df(f"SELECT DISTINCT history_start FROM {{db}}.{table} WHERE target = {{t:String}}", {"t": target})
+        found |= {_hs(x) for x in df["history_start"]} if len(df) else set()
+    cur = config.HISTORY_START
+    return [cur] + sorted(found - {cur}, reverse=True)
+
+
+def _tuning_run(target: str, history_start: date) -> dict | None:
+    df = db.query_df("SELECT * FROM {db}.tuning_runs WHERE target = {t:String} AND history_start = {hs:Date} "
+                     "ORDER BY started_at DESC LIMIT 1", {"t": target, "hs": history_start})
     return None if df.empty else df.iloc[0].to_dict()
 
 
-def _backtests(target: str) -> pd.DataFrame:
+def _frozen(target: str, history_start: date, tr: dict | None) -> dict | None:
+    """The frozen config of that context: the live one if it was frozen with this context, else the one the
+    context's last tuning run froze (frozen_configs keeps only the latest config per target)."""
+    fz = cli.runner.frozen_config(target)
+    if fz and fz.get("history_start") == history_start:
+        return fz
+    if tr is not None and int(tr.get("returncode", 1)) in (0, 3) and tr.get("rationale"):
+        return {"vars": [str(v) for v in tr["frozen_vars"]], "metric": tr["metric"], "rationale": tr["rationale"],
+                "frozen_at": tr["finished_at"], "langfuse_trace_id": ""}
+    return None
+
+
+def _backtests(target: str, history_start: date | None = None) -> pd.DataFrame:
+    """Backtest rows of `target` (one context start, or all when None)."""
+    where = "" if history_start is None else " AND history_start = {hs:Date}"
     df = db.query_df(
         "SELECT run_id, decision_period, method, wape, wql, mase, bias, coverage, vars, created_at, "
-        "langfuse_trace_id FROM {db}.backtests WHERE target = {t:String} ORDER BY created_at", {"t": target})
+        "langfuse_trace_id, history_start FROM {db}.backtests WHERE target = {t:String}" + where +
+        " ORDER BY created_at", {"t": target, "hs": history_start})
     if not df.empty:
+        df["history_start"] = df["history_start"].map(_hs)
         df["decision_period"] = pd.to_datetime(df["decision_period"]).dt.date
         df["vars"] = df["vars"].map(lambda v: [str(x) for x in v])
     return df
 
 
-def variable_rows(target: str) -> tuple[list[dict], dict]:
-    """(one dict per variable, target-level info)."""
-    runs = cli.runs(target)
-    frozen = cli.runner.frozen_config(target)
+def variable_rows(target: str, history_start: date | None = None) -> tuple[list[dict], dict]:
+    """(one dict per variable, target-level info) for one context start (default: the current one)."""
+    hs = history_start or config.HISTORY_START
+    runs = cli.runs(target, hs)
+    tr = _tuning_run(target, hs)
+    frozen = _frozen(target, hs, tr)
     kept = set(frozen["vars"]) if frozen else set()
     base_runs = [r for r in runs if not r["vars"]]
     base = base_runs[-1] if base_runs else None
@@ -105,7 +143,7 @@ def variable_rows(target: str) -> tuple[list[dict], dict]:
             status = "discovered"
         else:
             status = "not tried"
-        row = {"target": target, "name": name, "kind": meta["kind"], "source": meta["source"],
+        row = {"target": target, "history_start": hs, "name": name, "kind": meta["kind"], "source": meta["source"],
                "per_series": bool(meta.get("per_series")), "status": status, "n_experiments": len(with_var),
                "description": meta["description"]}
         alone = [r for r in with_var if r["vars"] == [name]]
@@ -123,21 +161,24 @@ def variable_rows(target: str) -> tuple[list[dict], dict]:
         return STATUS_ORDER[r["status"]], 9.0 if d is None else d, r["name"]
 
     rows.sort(key=order)
-    tr = _tuning_run(target)
     info = {
-        "target": target, "frozen": frozen, "baseline": base and {m: base[f"mean_{m}"] for m in METRICS},
+        "target": target, "history_start": hs, "frozen": frozen, "baseline": base and {m: base[f"mean_{m}"] for m in METRICS},
         "n_experiments": len(runs), "tuning_run": tr,
         "frozen_url": _url(frozen and frozen.get("langfuse_trace_id")),
         "tuner_url": _url(tr and tr.get("trace_id")),
-        "backtests": _backtests(target),
+        "backtests": _backtests(target, hs),
     }
     return rows, info
 
 
 # --------------------------------------------------------------------------- rendering
-def _md_target(rows: list[dict], info: dict) -> list[str]:
+def _window_kind(dp: date) -> str:
+    return "final holdout" if dp in config.TEST_DECISIONS else "extra window"
+
+
+def _md_context(rows: list[dict], info: dict, title: str, current: bool = True) -> list[str]:
     t, fz, tr = info["target"], info["frozen"], info["tuning_run"]
-    out = [f"## {t}", ""]
+    out = [f"### {title}", ""]
     metric = (fz or {}).get("metric") or "wape"
     if fz:
         out += [f"- **Retained variables**: {', '.join(f'`{v}`' for v in fz['vars']) or '(none: history only)'}",
@@ -167,7 +208,7 @@ def _md_target(rows: list[dict], info: dict) -> list[str]:
         out.append(f"- **Langfuse**: {' · '.join(links)}")
     if fz and fz.get("rationale"):
         out += ["", "**Rationale (frozen)**", "", "> " + fz["rationale"].replace("\n", "\n> ")]
-    out += ["", f"### Variables studied ({len(rows)})", "",
+    out += ["", f"#### Variables studied ({len(rows)})", "",
             f"Δ alone = the variable as the only covariate, on the tuning criterion `{metric}` "
             "(all three metrics in variables.csv).", "",
             f"| variable | status | kind | per series | Δ alone ({metric}) | best Δ WAPE | best Δ WQL | best Δ MASE "
@@ -179,30 +220,69 @@ def _md_target(rows: list[dict], info: dict) -> list[str]:
                    f"{_f(r['best_delta_wape'])} | {_f(r['best_delta_wql'])} | {_f(r['best_delta_mase'], 3)} | "
                    f"{r['n_experiments']} | {r['description'].replace('|', '/')} |")
     bt = info["backtests"]
-    out += ["", "### Backtests (never seen while tuning)", ""]
+    if not current and bt.empty:
+        return out + [""]
+    out += ["", "#### Backtest (final holdout, never scored while tuning)", ""]
     if bt.empty:
-        out.append("No backtest yet.")
+        out.append("Not run yet with this context.")
     for dp, g in bt.groupby("decision_period", sort=True):
         last_run = g[g["created_at"] == g["created_at"].max()]
         n_runs = g["run_id"].nunique()
         n_cfg = len({tuple(v) for v in g.loc[g["method"] == "timestral_vibe", "vars"]})
         end = config.add_periods(dp, config.HORIZON - 1)
-        kind = "frozen holdout" if dp == config.HOLDOUT_DECISION else "extra window before the validation folds"
+        kind = _window_kind(dp)
         out += [f"**Decision {str(dp)[:7]}** (window {str(dp)[:7]}..{str(end)[:7]}, {kind}). "
-                f"Used by {n_runs} backtest run(s), {n_cfg} distinct frozen config(s); latest run "
+                f"{n_runs} backtest run(s) in this context, {n_cfg} distinct frozen config(s); latest run "
                 f"{str(last_run['created_at'].iloc[0])[:16]} UTC"
                 + (f", [Langfuse]({_url(last_run['langfuse_trace_id'].iloc[0])})"
                    if _url(last_run['langfuse_trace_id'].iloc[0]) else "") + ".", ""]
-        if n_runs > 1:
-            out += [f"*This window has been scored by {n_runs} backtest runs covering {n_cfg} distinct frozen "
-                    "config(s): once a config is chosen after seeing earlier scores of this window, its result "
-                    "is no longer a fully blind test.*", ""]
         out += ["| method | WAPE | WQL | MASE | bias | coverage P10-P90 | variables |", "|---|---:|---:|---:|---:|---:|---|"]
         order = {"seasonal_naive": 0, "timestral_history_only": 1, "timestral_vibe": 2, "timestral_enriched": 3}
         for r in sorted(last_run.itertuples(), key=lambda r: order.get(r.method, 9)):
             out.append(f"| {r.method} | {_v(r.wape)} | {_v(r.wql)} | {_v(r.mase)} | {_f(r.bias, 3)} | "
                        f"{_v(r.coverage, 2)} | {', '.join(r.vars) or '-'} |")
         out.append("")
+    return out + [""]
+
+
+METHOD_ORDER = {"seasonal_naive": 0, "timestral_history_only": 1, "timestral_vibe": 2, "timestral_enriched": 3}
+
+
+def _frozen_scores(target: str, hs: date, frozen: dict | None) -> dict | None:
+    """Mean validation metrics of the experiment run with exactly the frozen variable set."""
+    if not frozen:
+        return None
+    match = [r for r in cli.runs(target, hs) if sorted(r["vars"]) == sorted(frozen["vars"])]
+    if not match:
+        return None
+    best = min(match, key=lambda r: cli._score(r, frozen.get("metric") or "wape"))
+    return {m: best[f"mean_{m}"] for m in METRICS}
+
+
+def _md_compare(target: str, ctxs: list[date], infos: list[dict]) -> list[str]:
+    """Backtest run counter per window, and the validation results of each context (current first)."""
+    allbt = _backtests(target)
+    out = ["**Backtest run counter** (each window is backtested once per context; a re-run needs `--force`):", "",
+           "| window | kind | runs |", "|---|---|---:|"]
+    windows = sorted(set(config.TEST_DECISIONS) | (set(allbt["decision_period"]) if len(allbt) else set()))
+    for dp in windows:
+        n = allbt.loc[allbt["decision_period"] == dp, "run_id"].nunique() if len(allbt) else 0
+        out.append(f"| {str(dp)[:7]}..{str(config.add_periods(dp, config.HORIZON - 1))[:7]} | {_window_kind(dp)} | {n} |")
+    out.append("")
+    rows = [(hs, info) for hs, info in zip(ctxs, infos) if info["frozen"] or info["baseline"]]
+    if len(rows) < 2:
+        return out
+    out += ["**Validation folds, by context start** (mean over the folds; MASE is scaled by each series' "
+            "in-context seasonal-naive error, so it is not strictly comparable across context lengths):", "",
+            "| context from | criterion | retained | baseline WAPE | baseline WQL | baseline MASE | frozen WAPE | "
+            "frozen WQL | frozen MASE |", "|---|---|---|---:|---:|---:|---:|---:|---:|"]
+    for i, (hs, info) in enumerate(rows):
+        fz, b = info["frozen"] or {}, info["baseline"] or {}
+        f = _frozen_scores(target, hs, info["frozen"]) or {}
+        label = f"{str(hs)[:7]}" + (" (current)" if i == 0 else " (previous)")
+        out.append(f"| {label} | {fz.get('metric', '')} | {', '.join(fz.get('vars', [])) or '-'} | "
+                   f"{_v(b.get('wape'), 4)} | {_v(b.get('wql'), 4)} | {_v(b.get('mase'))} | {_v(f.get('wape'), 4)} | "
+                   f"{_v(f.get('wql'), 4)} | {_v(f.get('mase'))} |")
     return out + [""]
 
 
@@ -216,6 +296,7 @@ def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path
     md = ["# Forecast covariates: variables studied and retained", "",
           f"Generated {now:%Y-%m-%d %H:%M} UTC by `bp variables-report` from database `{config.DATABASE}`. "
           "Regenerated at the end of every `bp tune` and `bp backtest`.", "",
+          f"**Evaluation.** {EVALUATION_NOTE}", "",
           "- **status**: `retained` = in the frozen config; `dropped` = tried, not kept; `discovered` = external "
           "signal found by the discovery agent, never tried; `not tried`.",
           "- **best Δ**: best mean validation score among the experiments containing the variable minus the "
@@ -225,20 +306,36 @@ def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path
           "- **metrics**: WAPE (pooled, dominated by the largest series), WQL (pooled quantile loss over "
           "P10/P50/P90), MASE (per series, scaled by its seasonal naive, averaged: every series counts equally).",
           "- **per series**: the covariate is matched to each series (its material's sector, its origin "
-          "country, its product, its own flow) instead of one series for all.", ""]
+          "country, its product, its own flow) instead of one series for all.",
+          f"- **windows**: the tuner scores only the validation folds "
+          f"{', '.join(str(d)[:7] for d in config.VALIDATION_DECISIONS)}; the final holdout "
+          f"{str(config.HOLDOUT_DECISION)[:7]}..{str(config.add_periods(config.HOLDOUT_DECISION, config.HORIZON - 1))[:7]} "
+          "is never scored while tuning and is backtested once (run counter below).",
+          f"- **context**: models read history from `config.HISTORY_START` = {str(config.HISTORY_START)[:7]}; "
+          "results obtained with another context start are kept below as previous (development) runs.", ""]
     csv_rows, bt_rows = [], []
     for t in targets:
-        rows, info = variable_rows(t)
-        md += _md_target(rows, info)
-        fz, tr = info["frozen"] or {}, info["tuning_run"] or {}
-        for r in rows:
-            csv_rows.append({**r, "frozen_metric": fz.get("metric", ""), "frozen_at": str(fz.get("frozen_at", ""))[:19],
-                             "tuning_model": tr.get("tuning_model") or config.TIMESTRAL_TUNING_MODEL,
-                             "agent_model": tr.get("agent_model") or "",
-                             "frozen_config_trace": info["frozen_url"], "tuner_run_trace": info["tuner_url"]})
-        bt = info["backtests"]
-        for r in bt.itertuples():
-            bt_rows.append({"target": t, "decision_period": r.decision_period, "run_id": r.run_id,
+        ctxs = contexts(t)
+        per_ctx = [variable_rows(t, hs) for hs in ctxs]
+        md += [f"## {t}", ""] + _md_compare(t, ctxs, [info for _, info in per_ctx])
+        for i, (hs, (rows, info)) in enumerate(zip(ctxs, per_ctx)):
+            if i and not info["n_experiments"] and info["backtests"].empty:
+                continue
+            title = (f"Current context: history from {str(hs)[:7]}" if i == 0 else
+                     f"Previous run: history from {str(hs)[:7]} (validation folds only)")
+            md += _md_context(rows, info, title, current=(i == 0))
+            fz, tr = info["frozen"] or {}, info["tuning_run"] or {}
+            for r in rows:
+                if r["n_experiments"] == 0 and r["status"] != "retained" and i:
+                    continue                      # previous contexts: only what was actually studied
+                csv_rows.append({**r, "context": "current" if i == 0 else "previous",
+                                 "frozen_metric": fz.get("metric", ""), "frozen_at": str(fz.get("frozen_at", ""))[:19],
+                                 "tuning_model": tr.get("tuning_model") or config.TIMESTRAL_TUNING_MODEL,
+                                 "agent_model": tr.get("agent_model") or "",
+                                 "frozen_config_trace": info["frozen_url"], "tuner_run_trace": info["tuner_url"]})
+        for r in _backtests(t).itertuples():
+            bt_rows.append({"target": t, "history_start": r.history_start, "decision_period": r.decision_period,
+                            "run_id": r.run_id,
                             "method": r.method, "wape": r.wape, "wql": r.wql, "mase": r.mase, "bias": r.bias,
                             "coverage": r.coverage, "vars": ",".join(r.vars), "created_at": str(r.created_at)[:19],
                             "langfuse_trace": _url(r.langfuse_trace_id)})

@@ -430,7 +430,8 @@ def backtest(decision: date | None = None) -> dict:
 
 def experiments() -> dict:
     exps = db.query_df("SELECT run_id, ts, target, fold, vars, wape, wql, mase, note, langfuse_trace_id "
-                       "FROM {db}.forecast_experiments ORDER BY ts")
+                       "FROM {db}.forecast_experiments WHERE history_start = {hs:Date} ORDER BY ts",
+                       {"hs": config.HISTORY_START})       # experiments of the current context length only
     frozen = db.query_df("SELECT target, vars, rationale, frozen_at, langfuse_trace_id FROM {db}.frozen_configs FINAL")
     signals = db.query_df("SELECT name, scope, description, discovered_by FROM {db}.external_signals FINAL")
     out = []
