@@ -50,6 +50,10 @@ DATABASE = os.environ.get("BP_DATABASE", "biscuitpilot")
 
 MISTRAL_MODEL = "mistral-large-4-0"  # Mistral API id (alias mistral-large-4)
 VIBE_MODEL_ALIAS = "mistral-large-4"
+# USD per million tokens: list prices from https://docs.mistral.ai/models/mistral-large-4-0, read 2026-12-05
+MISTRAL_PRICE_INPUT_PER_MTOK = float(os.environ.get("MISTRAL_PRICE_INPUT_PER_MTOK") or 0.7)
+MISTRAL_PRICE_CACHED_INPUT_PER_MTOK = float(os.environ.get("MISTRAL_PRICE_CACHED_INPUT_PER_MTOK") or 0.07)
+MISTRAL_PRICE_OUTPUT_PER_MTOK = float(os.environ.get("MISTRAL_PRICE_OUTPUT_PER_MTOK") or 2.1)
 TIMESTRAL_TUNING_MODEL = "mistralai/Timestral-28M"  # fast, used in tuning loops
 TIMESTRAL_FINAL_MODEL = "mistralai/Timestral-209M"  # final live + backtest forecasts
 SEED = 42

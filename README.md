@@ -72,7 +72,7 @@ it, and what is still missing. The figures come from the files in `reports/`, ge
 |---|---:|---|---|
 | Forecast and prescription quality | 25 | The holdout backtest in [`reports/backtests.csv`](reports/backtests.csv), charted below | The naive forecast wins on demand; the agent's variables help price only slightly |
 | Multi-agent design | 25 | The tuning agent's calls to the web agent in [`reports/variables.md`](reports/variables.md); the approval gate in [`approvals.py`](backend/biscuitpilot/prescribe/approvals.py) | An agent that plans the run |
-| Observability and evaluation | 20 | [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from Langfuse alone | A cost per run; more than one Langfuse score |
+| Observability and evaluation | 20 | [`reports/vibe_choices_langfuse.md`](reports/vibe_choices_langfuse.md), rebuilt from Langfuse alone | More than one Langfuse score |
 | Using ClickHouse at scale | 15 | 31 tables, 746 candidate series, the Cloud push in [`docs/operations.md`](docs/operations.md) | Error metrics computed in SQL |
 | Decision and impact | 15 | `/procurement`: approve, modify, reject, execute | A range on the proposal itself |
 
@@ -181,8 +181,11 @@ Scored evaluation: one Langfuse score per tuning run, `tuner_audit_clean`, true 
 agent's commands finds nothing. Forecast accuracy (WAPE, WQL, MASE, coverage) is stored in ClickHouse and
 printed in the reports. It is not posted to Langfuse as scores.
 
-Missing: a cost per run. Token counts are recorded for each Vibe run and each explanation, and nothing in
-this repository turns them into a cost.
+Cost per run: each Vibe run and each explanation records its cost in US dollars on its Langfuse generation,
+computed from the token counts and Mistral's list price for Mistral Large 4: $0.70 per million input tokens
+($0.07 for cached input) and $2.10 per million output tokens, read from the
+[model card](https://docs.mistral.ai/models/mistral-large-4-0) on 2026-12-05. Traces made before this
+change show no cost.
 
 ### Using ClickHouse at scale (15 points)
 

@@ -275,7 +275,13 @@ def explain_material(material_id: str, orders: list[dict], plan: dict, run_id: s
                     if e.get("proposal_id") and e.get("explanation")
                 }
                 u = resp.usage
-                gen.update(output=parsed, usage_details={"input": u.prompt_tokens, "output": u.completion_tokens})
+                # cached prompt tokens are part of prompt_tokens; the API reports them only on a cache hit
+                cached = getattr(getattr(u, "prompt_tokens_details", None), "cached_tokens", None)
+                gen.update(
+                    output=parsed,
+                    usage_details={"input": u.prompt_tokens, "output": u.completion_tokens},
+                    cost_details=tracing.generation_cost(u.prompt_tokens, u.completion_tokens, cached),
+                )
                 missing = [o["proposal_id"] for o in orders if o["proposal_id"] not in got]
                 if missing:
                     gen.update(level="WARNING", status_message=f"missing explanations: {missing}")
