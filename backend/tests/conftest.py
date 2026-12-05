@@ -70,6 +70,7 @@ def loaded_db():
 def fixture_db():
     """Fixture database + one proposal run (template explanations)."""
     import fixtures_prescribe
+
     from biscuitpilot import config
     from biscuitpilot.prescribe import procurement
 

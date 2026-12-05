@@ -20,9 +20,9 @@ import importlib
 import threading
 import traceback
 import uuid
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Callable
 
 import pandas as pd
 

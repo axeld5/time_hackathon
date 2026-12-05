@@ -35,8 +35,7 @@ import numpy as np
 import pandas as pd
 
 from .. import config, db, refdata
-from ..prescribe import approvals
-from ..prescribe import data, procurement
+from ..prescribe import approvals, data, procurement
 from ..prescribe.needs import aggregate_demand, material_needs
 
 PRICE_TREND_RISK = 15.0

@@ -1,10 +1,9 @@
 import json
 import subprocess
-from pathlib import Path
 
 import pytest
 
-from biscuitpilot import config, db
+from biscuitpilot import config
 from biscuitpilot.tuner import cli, run
 
 

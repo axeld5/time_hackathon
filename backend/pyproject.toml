@@ -23,7 +23,11 @@ dependencies = [
 bp = "biscuitpilot.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=8",
+    "ruff>=0.17.6",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -37,3 +41,21 @@ packages = ["biscuitpilot"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["agent_workspace"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+    "E501",   # long lines: the formatter handles code, long strings/comments are allowed
+    "E702",   # `a; b` on one line is used in a few compact risk rules
+    "B008",   # FastAPI Depends/Query in defaults
+    "B905",   # zip() without strict=: lengths are equal by construction
+    "UP017",  # datetime.UTC vs timezone.utc: churn only
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["biscuitpilot"]

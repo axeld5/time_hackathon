@@ -1,0 +1,97 @@
+# BiscuitPilot: every day-to-day command. `make` (or `make help`) lists them.
+# Backend commands run through uv from backend/; configuration comes from the repo-root .env.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+BP      := uv run --project backend bp
+IN_BACK := cd backend &&
+API_URL ?= http://127.0.0.1:8000
+ARGS    ?=
+
+.PHONY: help install lint format test check schema schema-check contract-frontend \
+        db-migrate db-status load pipeline push-cloud-dry push-cloud serve frontend-dev dev \
+        docker-build up down clean
+
+help: ## List the targets
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+# ---------------------------------------------------------------- setup and quality
+install: ## Install backend (uv), contract tooling and frontend dependencies
+	$(IN_BACK) uv sync
+	npm --prefix schemas ci
+	npm --prefix frontend ci
+	@test -f .env || (cp .env.example .env && echo "created .env from .env.example: fill in the keys")
+
+lint: ## Ruff lint + format check
+	$(IN_BACK) uv run ruff check . && uv run ruff format --check .
+
+format: ## Ruff autofix + format
+	$(IN_BACK) uv run ruff check --fix . && uv run ruff format .
+
+test: ## Backend tests (local chDB in a temp dir; no Mistral or Langfuse calls)
+	$(IN_BACK) uv run pytest -q
+
+check: lint test schema-check ## Everything CI blocks on
+
+# ---------------------------------------------------------------- contracts
+schema: ## Regenerate schemas/: clickhouse.sql, openapi.json, api.gen.ts
+	$(BP) db dump-schema
+	$(BP) openapi
+	npm --prefix schemas run -s gen
+
+schema-check: ## Fail if anything in schemas/ is stale
+	$(BP) db dump-schema --check
+	$(BP) openapi --check
+	npm --prefix schemas run -s gen
+	@git diff --exit-code -- schemas/api.gen.ts || (echo "schemas/api.gen.ts is stale: run make schema" && exit 1)
+
+contract-frontend: ## Type-check frontend/lib/types.ts against the generated API types
+	npm --prefix schemas run -s check-frontend
+
+# ---------------------------------------------------------------- database
+db-migrate: ## Apply pending migrations to local chDB (ARGS=--cloud for ClickHouse Cloud)
+	$(BP) db migrate $(ARGS)
+
+db-status: ## Schema version and row counts (ARGS=--cloud to compare with ClickHouse Cloud)
+	$(BP) db status $(ARGS)
+
+# ---------------------------------------------------------------- data and pipeline (local chDB)
+load: ## Load the real public data (Eurostat, FRED) then generate the synthetic company layer
+	$(BP) load-eurostat $(ARGS)
+	$(BP) generate
+
+pipeline: ## Live forecast + purchase proposals (tune and backtest stay manual: LLM cost, holdout runs once)
+	$(BP) forecast
+	$(BP) propose $(ARGS)
+
+push-cloud-dry: ## Show what `make push-cloud` would write
+	$(BP) db push --dry-run $(ARGS)
+
+push-cloud: ## Publish the local database to ClickHouse Cloud (prod); approvals/POs are never touched
+	$(BP) db push $(ARGS)
+
+# ---------------------------------------------------------------- run
+serve: ## API on http://127.0.0.1:8000/api
+	$(BP) serve $(ARGS)
+
+frontend-dev: ## Next.js dev server on :3000, against API_URL (default the local API)
+	NEXT_PUBLIC_API_URL=$(API_URL) npm --prefix frontend run dev
+
+dev: ## API + frontend together (Ctrl-C stops both)
+	@trap 'kill 0' EXIT; $(BP) serve & NEXT_PUBLIC_API_URL=$(API_URL) npm --prefix frontend run dev; wait
+
+# ---------------------------------------------------------------- docker
+docker-build: ## Build the backend and frontend images
+	docker compose build
+
+up: ## Start backend + frontend containers (reads .env)
+	docker compose up -d
+	@echo "API http://localhost:8000/api/health   UI http://localhost:3000"
+
+down: ## Stop the containers
+	docker compose down
+
+clean: ## Remove caches (keeps backend/data: the local database and raw downloads)
+	find backend -name __pycache__ -type d -prune -exec rm -rf {} +
+	rm -rf backend/.pytest_cache backend/.ruff_cache

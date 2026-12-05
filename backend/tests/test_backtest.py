@@ -1,8 +1,7 @@
 import pandas as pd
 
 from biscuitpilot import config, db
-from biscuitpilot.forecast import backtest
-from biscuitpilot.forecast import features, runner
+from biscuitpilot.forecast import backtest, features, runner
 from biscuitpilot.tuner import cli
 
 

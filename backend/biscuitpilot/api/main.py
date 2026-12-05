@@ -20,6 +20,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+
 from .. import config, db, refdata
 from ..prescribe import approvals
 from . import jobs, views
@@ -105,11 +106,11 @@ def _decide(proposal_id: str, status: str, body: s.DecisionBody, qty: float | No
     try:
         return views.clean(approvals.decide(proposal_id, status, body.decided_by, body.comment, qty))
     except approvals.ProposalNotFound:
-        raise HTTPException(404, f"unknown proposal: {proposal_id}")
+        raise HTTPException(404, f"unknown proposal: {proposal_id}") from None
     except approvals.AlreadyExecutedError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from e
     except ValueError as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
 
 
 @dbr.post("/proposals/{proposal_id}/approve", response_model=s.Proposal)
@@ -132,9 +133,9 @@ def execute(proposal_id: str):
     try:
         res = approvals.execute(proposal_id)
     except approvals.ProposalNotFound:
-        raise HTTPException(404, f"unknown proposal: {proposal_id}")
+        raise HTTPException(404, f"unknown proposal: {proposal_id}") from None
     except approvals.NotApprovedError as e:
-        raise HTTPException(409, str(e))
+        raise HTTPException(409, str(e)) from e
     return {"po_id": res["po_id"], "status": res["status"]}
 
 

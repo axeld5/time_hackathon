@@ -4,14 +4,13 @@ import subprocess
 import sys
 import time
 
-import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from biscuitpilot import config, db, refdata
-from biscuitpilot.prescribe import approvals
 from biscuitpilot.api import jobs
 from biscuitpilot.api.main import app
+from biscuitpilot.prescribe import approvals
 
 PROPOSAL_KEYS = {"proposal_id", "material_id", "material_name", "unit", "supplier_id", "supplier_name",
                  "order_period", "delivery_period", "qty", "expected_unit_price", "expected_cost", "reason_code", "explanation",

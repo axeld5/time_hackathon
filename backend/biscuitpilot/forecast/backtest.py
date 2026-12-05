@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     if not cfgs:
         print(json.dumps({"error": "no frozen config for any target: run `bp tune` first"}))
         return 1
-    for t, c in cfgs.items():
+    for t in cfgs:
         n = window_runs(t, decision, config.HISTORY_START)
         if n and not args.force:
             print(json.dumps({"error": f"{t}: window {decision} was already backtested {n} time(s) with the context "
