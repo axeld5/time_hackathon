@@ -60,10 +60,11 @@ jobs:
 
   frontend-contract:
     # Report-only until the frontend team adopts schemas/api.gen.ts: it shows where frontend/lib/types.ts
-    # disagrees with what the API returns, without blocking their work.
+    # disagrees with what the API returns, without blocking their work. Drift goes to the job summary and a
+    # warning annotation and the job stays green; it fails only if the check itself breaks. Locally,
+    # `make contract-frontend` stays strict.
     name: frontend types vs API contract (report only)
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,7 +73,7 @@ jobs:
           cache: npm
           cache-dependency-path: schemas/package-lock.json
       - run: npm --prefix schemas ci
-      - run: make contract-frontend
+      - run: schemas/check/report.sh
 
   frontend:
     name: frontend (lint + build)
