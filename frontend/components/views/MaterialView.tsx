@@ -18,7 +18,7 @@ function SupplierPanel({ s, unit }: { s: SupplierForecast; unit: string }) {
   const trend = p0 && pN ? (pN / p0 - 1) * 100 : null;
   const fill = s.fill_rate[0]?.p50;
   return (
-    <div className="rounded-lg border border-line p-3">
+    <div className="border border-line p-3">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-medium text-ink">
           {s.name}

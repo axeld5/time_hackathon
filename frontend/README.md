@@ -14,12 +14,14 @@ stock cover in months.
 
 | Route | Content |
 |---|---|
+| `/` | Landing page: hero (the logo's bars turn into a forecast fan), the 8-step pipeline, the cast of agents, honest holdout results from `reports/backtests.csv`, calls to action. Static narrative, no API call |
+| `/how-it-works` | 8-scene walkthrough built for recording: ←/→ and space, `?autoplay=1` timeline mode, `?scene=n`, `?speed=0.75`, `?at=ms` (freeze a frame). Static narrative from `lib/story/data.ts` (figures from `reports/`) |
 | `/control-tower` | Control Tower: ingredients × risk heat grid, material file (decide, stock vs need, supplier benchmark, market watch, agent indicators), decision queue, supplier / signal / indicator drawers. Intelligence layer mocked in `lib/intel` |
-| `/` | Overview: KPIs, total demand P10–P90 vs last year, demand per channel, material risks |
+| `/overview` | Overview: KPIs, total demand P10–P90 vs last year, demand per channel, material risks |
 | `/procurement` | Recipe ingredients table (need, stock, on order, months of cover, risk) + purchase proposals |
 | `/procurement/[materialId]` | Need vs projected stock vs deliveries per month, forecasts per import origin (price, delay, fill rate), proposals (Approve / Modify / Reject, then Execute → outbox) |
 | `/suppliers` | Map of import origins (Europe / World framing) coloured by risk + table (price trend, delay P50, fill rate P50) |
-| `/backtest` | WAPE / WQL / MASE / bias / coverage of the 4 methods on a past 6-month holdout + actual vs methods chart (Christmas highlighted) |
+| `/backtest` | WAPE / WQL / MASE / bias / coverage of the 4 methods on a past 6-month holdout + actual vs methods chart |
 | `/experiments` | Per target: frozen configuration, Vibe runs, variables kept / dropped / never tried / discovered, "Add back", "Run a discovery (H agent)" |
 
 Every page is a client component reading the API through `lib/api.ts` (SWR); the UI assumes nothing beyond the JSON shapes
@@ -42,7 +44,9 @@ Without `NEXT_PUBLIC_API_URL` (or with `NEXT_PUBLIC_USE_MOCKS=1`), the app serve
 as the contract) and shows the "demo data (mock)" badge. Mutations (approve, modify, reject, execute, add a variable back,
 H agent discovery) change an in-memory state in the browser: it survives navigation and resets on page reload. Mock figures
 are illustrative. They follow the recipe (19 ingredients, shell 600 kg + filling 400 kg per tonne), the main import origins
-per ingredient, a live decision in Dec 2026 and a backtest holdout from Sep 2025 to Feb 2026. The story: Turkish hazelnut
+per ingredient, a live decision in Dec 2026 and a backtest holdout from Mar to Aug 2026. Backtest scores, frozen
+variables, Vibe experiments and their Langfuse links are the real ones from `reports/` (`lib/mocks/reports.ts`,
+`lib/mocks/backtest.ts`); the monthly series behind them are illustrative. The story: Turkish hazelnut
 flows collapsed in 2025–26 while Italy grew (high risk); fat-reduced cocoa is under price pressure (medium risk).
 
 `NEXT_PUBLIC_*` variables are baked in at build time: rebuild after changing them.

@@ -219,6 +219,247 @@ body {
   z-index: 1;
 }
 
+/* ------------------------------------------------------------------------------------------------
+ * Motion. Ink, rules and type move; colours never change meaning. Every animation below stops under
+ * prefers-reduced-motion (block at the end of this section). See DESIGN.md, "Motion".
+ * ---------------------------------------------------------------------------------------------- */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.7, 0.25, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Route transitions (components/motion/PageTransition.tsx): the old page leaves fast, the new one rises in.
+   The root snapshot does not animate (rule above), so the header stays put. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.page-exit) {
+  animation: 140ms ease-in both vt-fade-out;
+}
+::view-transition-new(.page-enter) {
+  animation: 420ms var(--ease-out) 60ms both vt-rise;
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Entrance used by sections and list items: add .rise and an animation-delay. */
+.rise {
+  animation: rise 640ms var(--ease-out) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.fade-in {
+  animation: fade-in 520ms ease-out both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* SVG strokes that draw themselves: set pathLength="1" on the path. */
+.draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1400ms var(--ease-in-out) both;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Control Tower heat grid: cells appear in a diagonal stagger (delay set inline). */
+.cell-reveal {
+  animation: cell-reveal 420ms var(--ease-out) both;
+}
+@keyframes cell-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* Typing caret for the terminal and the explanation. */
+.caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 1.05em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: caret 1s steps(1) infinite;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Skeletons: a slow sheen across paper-2 / canvas. */
+.skeleton {
+  background: linear-gradient(90deg, var(--paper-2) 0%, var(--canvas) 45%, var(--paper-2) 90%);
+  background-size: 300% 100%;
+  animation: sheen 1.6s ease-in-out infinite;
+}
+.skeleton-fill {
+  fill: var(--canvas);
+  animation: pulse-soft 1.6s ease-in-out infinite;
+}
+@keyframes sheen {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+@keyframes pulse-soft {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* A square that pulses on a risk marker or a live node. Never the only cue: it sits next to a label. */
+.beat {
+  animation: beat 1.6s var(--ease-in-out) infinite;
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.35);
+    opacity: 0.7;
+  }
+}
+
+/* Landing hero (components/landing/HeroFan.tsx): the logo bars swing into the forecast fan. */
+.hero-bar {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  animation: hero-bar 2000ms var(--ease-in-out) both;
+}
+@keyframes hero-bar {
+  0% {
+    transform: translateX(0) rotate(0deg) scale(1, 0);
+  }
+  25%,
+  42% {
+    transform: translateX(0) rotate(0deg) scale(1, 1);
+    opacity: 1;
+  }
+  82% {
+    transform: translateX(var(--shift)) rotate(var(--angle)) scale(var(--sx), var(--sy));
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(var(--shift)) rotate(var(--angle)) scale(var(--sx), var(--sy));
+    opacity: 0;
+  }
+}
+.hero-band {
+  animation: hero-band 800ms ease-out 1700ms both;
+}
+@keyframes hero-band {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.1;
+  }
+}
+.hero-fade {
+  animation: fade-in 500ms ease-out both;
+}
+
+/* Landing: the pipeline packet runs along the rule; the stack strip scrolls. */
+.packet {
+  animation: packet 9.6s linear infinite;
+}
+@keyframes packet {
+  from {
+    left: 0;
+  }
+  to {
+    left: calc(100% - 8px);
+  }
+}
+.marquee {
+  animation: marquee 40s linear infinite;
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+/* Results bars grow when their block scrolls into view (data-inview set by components/landing/Reveal). */
+.grow-x {
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 900ms var(--ease-out);
+}
+[data-inview] .grow-x {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+  .rise,
+  .fade-in,
+  .draw,
+  .cell-reveal,
+  .skeleton,
+  .skeleton-fill,
+  .beat,
+  .caret::after,
+  .hero-fade,
+  .packet,
+  .marquee {
+    animation: none !important;
+  }
+  .hero-bar {
+    display: none;
+  }
+  .hero-band {
+    animation: none !important;
+    opacity: 0.1;
+  }
+  .grow-x {
+    transition: none;
+    transform: none;
+  }
+  .draw {
+    stroke-dashoffset: 0;
+  }
+}
+
 /* Recharts: keep focus outlines subtle but visible for keyboard users */
 .recharts-surface:focus {
   outline: none;

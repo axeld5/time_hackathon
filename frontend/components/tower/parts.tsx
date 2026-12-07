@@ -1250,7 +1250,12 @@ export function DrillDrawer({
       <div className="relative h-full w-full max-w-[760px] overflow-y-auto border-l border-ink bg-paper px-5 py-8 sm:px-10">
         {/* Sticky so the drawer can be closed from anywhere in a long file; the negative top offsets the panel padding. */}
         <div className="sticky -top-8 z-10 -mt-8 mb-8 flex items-center justify-between gap-4 border-b border-line bg-paper pb-3 pt-8">
-          <Label>{title}</Label>
+          <span className="flex items-baseline gap-3">
+            <Label>{title}</Label>
+            <span className="font-mono text-[10.5px] text-muted-2" title="Concept data from lib/intel, not computed by the backend yet">
+              ◇ illustrative
+            </span>
+          </span>
           <button
             type="button"
             onClick={() => onChange(null)}

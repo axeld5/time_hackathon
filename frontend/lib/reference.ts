@@ -6,14 +6,15 @@ import type { BacktestMethod, ReasonCode, RiskLevel, Target, VariableStatus } fr
 export const DISCLAIMER =
   "Supply and national production data: Eurostat (public). Company sales, stocks and supplier terms are synthetic. Use case inspired by the Biscuiterie de Quimper.";
 
-/** Monthly time step: every period is the first day of its month. */
-export const HISTORY_START = "2023-01-01";
+/** Monthly time step: every period is the first day of its month. Models read history from 2015-01 (config.HISTORY_START). */
+export const HISTORY_START = "2015-01-01";
 export const AS_OF = "2026-11-30";
 export const LIVE_DECISION = "2026-12-01";
 export const HORIZON_MONTHS = 6;
-/** Backtest holdout: a past 6-month window never seen by the tuner (Sep 2025 → Feb 2026). */
-export const HOLDOUT_DECISION = "2025-09-01";
-export const VALIDATION_DECISIONS = ["2024-03-01", "2024-09-01", "2025-03-01"];
+/** Backtest holdout: a past 6-month window never scored by the tuner (Mar → Aug 2026, reports/backtests.csv). */
+export const HOLDOUT_DECISION = "2026-03-01";
+/** Validation folds the tuner scores on (reports/vibe_tuning_log.md). */
+export const VALIDATION_DECISIONS = ["2024-09-01", "2025-03-01", "2025-09-01"];
 
 export const SITE = {
   site_id: "quimper",
@@ -265,9 +266,9 @@ export const TARGET_LABEL: Record<Target, string> = {
 
 export const TARGET_DESCRIPTION: Record<Target, string> = {
   demand: "Monthly biscuit demand per sales channel (t/month)",
-  price: "Purchase price per supplier (€/kg)",
+  price: "Import unit value of each of the 71 Comext import flows (€/kg)",
   delay: "Average delivery delay per supplier (days)",
-  volume: "Supplier fill rate (share of the order delivered)",
+  volume: "Import volume of each of the 71 Comext import flows (t/month)",
 };
 
 export const VARIABLE_STATUS_LABEL: Record<VariableStatus, string> = {

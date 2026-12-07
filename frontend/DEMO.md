@@ -1,45 +1,50 @@
-# Démo éclair — Control Tower
+# Quick demo
 
-Une commande, données de démo, sans backend ni clé API.
+One command, demo data, no backend and no API key.
 
 ```bash
 cd frontend
-npm run demo            # rebuild (~30 s) puis serveur sur http://localhost:3077/control-tower
-npm run demo -- --fast  # relance en ~3 s en réutilisant le dernier build de démo
+npm run demo            # rebuild (~30 s), then serve on http://localhost:3077
+npm run demo -- --fast  # restart in ~3 s, reusing the last demo build
 ```
 
-Le script libère le port s'il est occupé, rebuild avec les données de démo (`NEXT_PUBLIC_USE_MOCKS=1`), lance le serveur
-et vérifie que chaque page répond en 200. `Ctrl+C` arrête le serveur. Autre port : `npm run demo -- --port 4000`.
+The script frees the port if it is busy, rebuilds with demo data (`NEXT_PUBLIC_USE_MOCKS=1`), starts the server and checks
+that every page answers 200 (`/`, `/how-it-works`, `/control-tower`, `/overview`, `/procurement`,
+`/procurement/hazelnuts`, `/suppliers`, `/backtest`, `/experiments`). `Ctrl+C` stops the server. Another port:
+`npm run demo -- --port 4000`.
 
-## En cas de problème pendant la démo
+To record the 3-minute video, follow [`docs/DEMO_VIDEO.md`](../docs/DEMO_VIDEO.md).
 
-| Symptôme | Que faire |
+## If something goes wrong during the demo
+
+| Symptom | What to do |
 |---|---|
-| Page blanche, « This page could not be found », erreur `ChunkLoadError` | Ancien serveur ou ancien build : `npm run demo` (sans `--fast`), puis recharger la page avec Ctrl+Shift+R. |
-| `EADDRINUSE`, port 3077 occupé | `npm run demo` libère le port tout seul. Sinon : `npm run demo -- --port 4000`. |
-| Les chiffres ne sont pas ceux de la démo, ou erreurs réseau | Un `.env.local` pointe vers une API : `npm run demo` force les données de démo, quel que soit `.env.local`. |
-| Je ne sais pas si le serveur tourne | Dans un autre terminal : `npm run demo -- --check`. |
-| Les décisions approuvées ont disparu | Normal : elles restent en mémoire, un rechargement remet la file à zéro (utile pour rejouer la démo). |
-| Fond de carte absent sur `/suppliers` | Les tuiles OpenStreetMap demandent Internet ; le reste de l'app fonctionne hors ligne. |
+| Blank page, "This page could not be found", `ChunkLoadError` | Old server or old build: `npm run demo` (without `--fast`), then reload with Ctrl+Shift+R. |
+| `EADDRINUSE`, port 3077 busy | `npm run demo` frees the port itself. Otherwise: `npm run demo -- --port 4000`. |
+| The figures are not the demo ones, or network errors | A `.env.local` points to an API: `npm run demo` forces the demo data whatever `.env.local` says. |
+| Not sure the server is running | In another terminal: `npm run demo -- --check`. |
+| Approved decisions disappeared | Expected: they live in memory, and a reload resets the queue (handy to replay the demo). |
+| No map background on `/suppliers` | OpenStreetMap tiles need the internet; the rest of the app works offline. |
 
-Avant de monter sur scène : `npm run demo`, ouvrir l'onglet, puis le laisser tourner. En secours : `npm run demo -- --fast`.
+Before going on stage: `npm run demo`, open the tab, and leave it running. Fallback: `npm run demo -- --fast`.
 
-## Le parcours (3 minutes)
+## The tour (3 minutes)
 
-1. **Grille** — « 3 of 19 ingredients need a decision ». Une ligne par ingrédient, une colonne par question
-   (stock & prix, fournisseurs, agents, action) ; orange = agir, jaune = surveiller. 826 k€ de coût de l'inaction,
-   575 k€ récupérables en renégociation.
-2. **Hazelnuts** (clic sur la ligne) — la même bande de cellules que dans la grille. Fournisseur le plus faible :
-   Karadeniz Fındık, note E.
-3. **Diagnosis** sur « Cover January hazelnuts from Tre Colline » — ce qui s'est passé, pourquoi c'est important,
-   à quel point on est sûrs ; les signaux marché trouvés par les agents ; ce qui sera commandé (3 propositions, 1,74 M€).
-4. **Approve** (bouton orange : c'est lui qui crée la commande) — l'onglet Decisions passe de 6 à 5.
-5. **Karadeniz Fındık** (ligne du comparatif fournisseurs) — fiche fournisseur : 60 % livré contre 95 % au contrat,
-   +6,1 % au-dessus du prix marché Eurostat, 388 k€ récupérables, leviers de négociation, fournisseur de repli,
-   brief à copier.
-6. **Un indicateur** (bloc « Indicators in its forecast ») — preuve d'utilité : estimation de récolte turque,
-   en avance de 2 mois, −3,1 points d'erreur de prévision, 3 validations sur 3.
-7. **Decisions** — la file complète, ce qui reste ouvert et ce qui a été décidé pendant la séance.
+1. **Landing** (`/`): "Forecast, then prescribe." The logo's three bars swing into a forecast fan; the figures count up
+   (246 experiments, 746 series, −33 % price error vs naive). Scroll: the 8-step pipeline, the cast, the honest results
+   (naive wins on demand).
+2. **Walkthrough** (`/how-it-works?autoplay=1`): eight scenes on a timeline, from data in to the signed order, with the
+   Langfuse traces piling up on the right. ←/→ to step, space to pause.
+3. **Control Tower grid** (`/control-tower`): "3 of 19 ingredients need a decision". One row per ingredient, one column per
+   question; Act (red-orange) means decide, Watch (amber) means keep an eye on it. Columns marked ◇ are illustrative concept
+   data.
+4. **Hazelnuts** (click the row): the same strip of cells as in the grid, the proposals, stock vs need.
+5. **Explanation** on a proposal: Mistral Large 4's reason and its Langfuse trace. **Approve**: the Decisions count drops by
+   one; **Order** writes it to the outbox (nothing is sent).
+6. **Experiments** (`/experiments`): the frozen variables per target, the 25 real experiments of the last demand run, each
+   with its trace.
+7. **Backtest** (`/backtest`): the holdout Mar → Aug 2026. Prices and volumes: a third less error than the seasonal naive.
+   Demand: the naive wins.
 
-Les fournisseurs sont des entreprises fictives ; leur comportement vient des vrais flux d'import Eurostat de leur pays.
-Les signaux, indicateurs et décisions de la Control Tower sont des maquettes (`lib/intel`).
+Suppliers are fictional companies; their behaviour comes from the real Eurostat import flows of their country. The Control
+Tower's signals, indicators, supplier scores and renegotiation figures are illustrative concept data (`lib/intel`).

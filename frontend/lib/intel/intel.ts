@@ -1,6 +1,7 @@
 // Mock "intelligence" layer behind the Control Tower (/control-tower): market signals picked up by the
 // agents, the indicators they turned into model variables (with proof of lift), supplier reliability
-// scorecards with renegotiation levers, and the decision queue. Illustrative values only (demo data),
+// scorecards with renegotiation levers, and the decision queue. ILLUSTRATIVE VALUES ONLY (concept data, also
+// shown in production): every screen that reads this file marks them with "◇ illustrative".
 // consistent with the story in lib/mocks (Turkish hazelnut collapse, Belgian cocoa shortfalls).
 // None of this is in the HTTP contract yet. Needed endpoints: /api/signals, /api/indicators,
 // /api/suppliers/scorecards, /api/decisions (plus a supplier company name in the master data).
@@ -974,12 +975,12 @@ export const VALUE = {
   signals_total: SIGNALS.length,
   indicators_kept: INDICATORS.filter((i) => i.status === "kept").length,
   indicators_found_by_agents: INDICATORS.filter((i) => i.found_by !== "Analyst" && i.status === "kept").length,
-  /** Holdout WAPE on demand: seasonal naive vs Timestral + agents (from the backtest mock). */
-  demand_wape_naive: 0.14,
-  demand_wape_agents: 0.061,
+  /** Holdout WAPE on demand, 2026-03..08 (reports/backtests.csv): the seasonal naive wins on demand. */
+  demand_wape_naive: 0.0278,
+  demand_wape_agents: 0.0635,
   /** Error reduction on supplier forecasts attributable to agent-found indicators (points of WAPE). */
   supply_wape_gain_pts: 0.058,
-  /** Back-tested value of the forecast on the Sep 2025 → Feb 2026 holdout. */
+  /** Illustrative: not back-tested (concept figure). */
   stockouts_avoided_eur: 410_000,
   overstock_avoided_eur: 96_000,
 };

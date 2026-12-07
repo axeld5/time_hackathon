@@ -14,9 +14,10 @@ import {
 } from "recharts";
 import { fmtDec1, fmtEur2, fmtInt, fmtNumber, fmtPct, fmtPeriod, fmtQty } from "@/lib/format";
 import type { MaterialPeriod, QuantilePoint } from "@/lib/types";
-import { ACT, CHART_HOVER, ChartLegend, DataTable, GRID, INK, PAPER, SERIES, WATCH, axisProps, makeTooltip, yAxisProps } from "./common";
+import { ACT, CHART_HOVER, ChartLegend, DataTable, GRID, INK, PAPER, SERIES, WATCH, axisProps, makeTooltip, yAxisProps, useChartAnimation } from "./common";
 
 export function MaterialFlowChart({ periods, unit, height = 320 }: { periods: MaterialPeriod[]; unit: string; height?: number }) {
+  const anim = useChartAnimation();
   const tooltip = makeTooltip<MaterialPeriod>((d) => [
     { label: "Need P50", value: fmtQty(d.need_p50, unit), color: INK },
     { label: "Need P90", value: fmtQty(d.need_p90, unit), color: INK, kind: "dash" },
@@ -57,10 +58,10 @@ export function MaterialFlowChart({ periods, unit, height = 320 }: { periods: Ma
                 label={{ value: "■ STOCK-OUT", position: "top", fill: ACT, fontSize: 11, fontFamily: "var(--font-geist-mono), monospace" }}
               />
             )}
-            <Bar dataKey="incoming" fill={WATCH} maxBarSize={28} isAnimationActive={false} />
-            <Line dataKey="need_p90" stroke={INK} strokeWidth={1.5} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
-            <Line dataKey="need_p50" stroke={INK} strokeWidth={1.5} dot={false} isAnimationActive={false} />
-            <Line dataKey="projected_stock" stroke={ACT} strokeWidth={2} dot={false} activeDot={{ r: 3.5, stroke: PAPER, strokeWidth: 2 }} isAnimationActive={false} />
+            <Bar dataKey="incoming" fill={WATCH} maxBarSize={28} {...anim} />
+            <Line dataKey="need_p90" stroke={INK} strokeWidth={1.5} strokeDasharray="4 4" dot={false} {...anim} />
+            <Line dataKey="need_p50" stroke={INK} strokeWidth={1.5} dot={false} {...anim} />
+            <Line dataKey="projected_stock" stroke={ACT} strokeWidth={2} dot={false} activeDot={{ r: 3.5, stroke: PAPER, strokeWidth: 2 }} {...anim} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>

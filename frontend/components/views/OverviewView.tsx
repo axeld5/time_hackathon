@@ -4,14 +4,15 @@ import Link from "next/link";
 import { ChannelStackChart, DemandTotalChart } from "@/components/charts/DemandCharts";
 import { Linkified, LiveSignalList } from "@/components/events";
 import { KpiTile } from "@/components/KpiTile";
-import { Card, ErrorState, Loading, PageHeader, RiskBadge } from "@/components/ui";
+import { SkeletonChart, SkeletonFigures, SkeletonRows } from "@/components/motion/Skeleton";
+import { Card, ErrorState, PageHeader, RiskBadge } from "@/components/ui";
 import { fmtDate, fmtEurCompact, fmtInt, fmtPct, fmtPeriod, fmtPeriodRange } from "@/lib/format";
 import { useDemand, useLiveSignals, useMaterialNames, useOverview } from "@/lib/hooks";
 
 const LINKS = [
   { href: "/procurement", title: "Review purchases", text: "Approve, modify or reject proposals before they are written to the outbox." },
   { href: "/suppliers", title: "Suppliers", text: "Import origins on a map, price trends, delays and fill rates." },
-  { href: "/backtest", title: "Backtest", text: "Frozen 6-month holdout (Christmas 2025): seasonal naive vs Timestral." },
+  { href: "/backtest", title: "Backtest", text: "Frozen 6-month holdout (Mar → Aug 2026): seasonal naive vs Timestral." },
   { href: "/experiments", title: "Vibe experiments", text: "Variables kept, dropped, or discovered by the H agent." },
 ];
 
@@ -43,33 +44,27 @@ export function OverviewView() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {k ? (
-          <>
-            <KpiTile
-              label="Forecast demand (horizon)"
-              value={`${fmtInt(k.demand_next_horizon_t)} t`}
-              detail={`P50, next ${data?.horizon_months ?? "—"} months`}
-            />
-            <KpiTile
-              label="Vs last year"
-              value={fmtPct(k.demand_vs_last_year_pct, true)}
-              detail="same months, last year"
-            />
-            <KpiTile label="Purchase budget" value={fmtEurCompact(k.purchase_budget_eur)} detail="materials, whole horizon" />
-            <KpiTile
-              label="Pending proposals"
-              value={fmtInt(k.proposals_pending)}
-              detail="to review →"
-              href="/procurement#proposals"
-              tone={k.proposals_pending > 0 ? "alert" : "default"}
-            />
-            <KpiTile label="Materials at risk" value={fmtInt(k.materials_at_risk)} detail="medium or high risk" href="/procurement" />
-          </>
-        ) : (
-          Array.from({ length: 5 }, (_, i) => <Loading key={i} height={92} label="" />)
-        )}
-      </div>
+      {k ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <KpiTile
+            label="Forecast demand (horizon)"
+            value={`${fmtInt(k.demand_next_horizon_t)} t`}
+            detail={`P50, next ${data?.horizon_months ?? "—"} months`}
+          />
+          <KpiTile label="Vs last year" value={fmtPct(k.demand_vs_last_year_pct, true)} detail="same months, last year" />
+          <KpiTile label="Purchase budget" value={fmtEurCompact(k.purchase_budget_eur)} detail="materials, whole horizon" />
+          <KpiTile
+            label="Pending proposals"
+            value={fmtInt(k.proposals_pending)}
+            detail="to review →"
+            href="/procurement#proposals"
+            tone={k.proposals_pending > 0 ? "alert" : "default"}
+          />
+          <KpiTile label="Materials at risk" value={fmtInt(k.materials_at_risk)} detail="medium or high risk" href="/procurement" />
+        </div>
+      ) : (
+        <SkeletonFigures count={5} />
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card
@@ -77,21 +72,21 @@ export function OverviewView() {
           title="Total forecast demand (t/month)"
           subtitle="Timestral forecast, sum of all channels, compared with the same months last year."
         >
-          {data ? <DemandTotalChart data={data.demand_total} /> : <Loading height={300} />}
+          {data ? <DemandTotalChart data={data.demand_total} /> : <SkeletonChart height={300} />}
         </Card>
 
         <div className="min-w-0 space-y-6">
           <Card title="Material risks" subtitle="From the supplier forecasts (price, fill rate, delays) and the external events applied to the plan.">
             {!data ? (
-              <Loading height={240} />
+              <SkeletonRows rows={3} />
             ) : data.risks.length === 0 ? (
               <p className="text-sm text-muted">No risk flagged.</p>
             ) : (
               <ul className="space-y-3">
                 {data.risks.map((r) => (
-                  <li key={r.material_id} className="rounded-lg border border-line p-3">
+                  <li key={r.material_id} className="border-t border-line pt-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Link href={`/procurement/${r.material_id}`} className="font-medium text-navy-800 hover:underline">
+                      <Link href={`/procurement/${r.material_id}`} className="font-medium text-ink hover:underline">
                         {materialName(r.material_id)}
                       </Link>
                       <RiskBadge level={r.level} />
@@ -111,7 +106,7 @@ export function OverviewView() {
             ) : live.data ? (
               <LiveSignalList signals={live.data} />
             ) : (
-              <Loading height={120} />
+              <SkeletonRows rows={2} />
             )}
           </Card>
         </div>
@@ -123,19 +118,18 @@ export function OverviewView() {
         ) : demand.data ? (
           <ChannelStackChart channels={demand.data.channels} />
         ) : (
-          <Loading height={280} />
+          <SkeletonChart height={280} />
         )}
       </Card>
 
-      <nav aria-label="Quick links" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <nav aria-label="Quick links" className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
         {LINKS.map((l) => (
-          <Link
-            key={l.href}
-            href={l.href}
-            className="group rounded-xl border border-line bg-surface p-4 shadow-sm transition-colors hover:border-caramel-300 hover:bg-caramel-50"
-          >
-            <p className="font-medium text-navy-900">
-              {l.title} <span aria-hidden className="text-caramel-700 transition-transform group-hover:translate-x-0.5">→</span>
+          <Link key={l.href} href={l.href} className="group border-t border-ink pt-3 transition-colors hover:bg-paper-2">
+            <p className="font-medium text-ink">
+              {l.title}{" "}
+              <span aria-hidden className="inline-block text-muted transition-transform group-hover:translate-x-1">
+                →
+              </span>
             </p>
             <p className="mt-1 text-sm text-muted">{l.text}</p>
           </Link>
