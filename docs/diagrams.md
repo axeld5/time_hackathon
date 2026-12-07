@@ -43,7 +43,7 @@ flowchart LR
         P_MODEL["Backtest, Experiments<br/>/backtest, /experiments"]
     end
 
-    MOCK["Mock mode<br/>no NEXT_PUBLIC_API_URL:<br/>in-memory data (lib/mocks)"]
+    MOCK["Mock mode<br/>no API_ORIGIN nor NEXT_PUBLIC_API_URL:<br/>in-memory data (lib/mocks)"]
 
     subgraph API["FastAPI (backend/biscuitpilot/api)"]
         R_CO["/api/companies/{id}/...<br/>plans, risks, proposals,<br/>decisions, purchase-orders"]
@@ -78,7 +78,7 @@ flowchart LR
 
 The pages call two route families through `frontend/lib/api.ts` and `frontend/lib/contract/client.ts`
 (company-scoped resources for the Control Tower, view endpoints for the other pages), FastAPI reads
-ClickHouse through the backend modules, and without `NEXT_PUBLIC_API_URL` the same pages run on mocks.
+ClickHouse through the backend modules, and without `API_ORIGIN` or `NEXT_PUBLIC_API_URL` the same pages run on mocks.
 
 ## 3. The agent loop
 

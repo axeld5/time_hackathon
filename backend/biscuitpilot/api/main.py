@@ -2,12 +2,15 @@
 FastAPI backend consumed by the Next.js frontend. Request and response models: api/schemas.py
 (the contract, exported to schemas/openapi.json by `bp openapi`).
 
-    bp serve [--port 8000] [--host 127.0.0.1]
+    bp serve [--port $PORT|8000] [--host 127.0.0.1] [--workers $WEB_CONCURRENCY|1]
     bp openapi [--check]        write schemas/openapi.json (--check: exit 1 if stale)
 
-Handlers are sync (FastAPI threadpool); chDB access is serialised by `db.LOCK`. While a job has
-released the DB for a subprocess (see jobs.py), DB-backed routes answer 503; /api/jobs/* never
-touches the DB so the frontend can keep polling.
+Handlers are sync (FastAPI threadpool). chDB access is serialised by `db.LOCK`; ClickHouse Cloud
+queries run in parallel. While a job has released the chDB directory for a subprocess (see jobs.py),
+DB-backed routes answer 503; /api/jobs/* never touches the DB so the frontend can keep polling.
+
+The dashboard routes share one cached `views.Snapshot` (views.SNAPSHOTS): a page load reads the
+database once. Every write request (any non-GET method) invalidates it.
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ import sys
 from contextlib import asynccontextmanager
 from datetime import date
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from .. import config, db, refdata
@@ -44,6 +47,17 @@ app = FastAPI(
     lifespan=lifespan,
     description="Forecast, then prescribe. " + config.DISCLAIMER + " Nothing is ordered without approval.",
 )
+
+
+@app.middleware("http")
+async def invalidate_snapshot_after_writes(request: Request, call_next):
+    try:
+        return await call_next(request)
+    finally:  # also when the handler raised: it may have written before failing
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            views.SNAPSHOTS.invalidate()  # non-blocking
+
+
 app.add_middleware(
     CORSMiddleware,
     # comma-separated UI origins (prod: the deployed frontend URL); *.vercel.app previews always allowed
@@ -68,34 +82,41 @@ dbr = APIRouter(prefix="/api", dependencies=[Depends(db_available)])
 # --------------------------------------------------------------------------- reads
 @dbr.get("/overview", response_model=s.Overview)
 def get_overview():
-    return views.clean(views.overview(views.Snapshot()))
+    return views.clean(views.overview(views.SNAPSHOTS.get()))
 
 
 @dbr.get("/demand", response_model=s.Demand)
 def get_demand():
-    return views.clean(views.demand(views.Snapshot()))
+    return views.clean(views.demand(views.SNAPSHOTS.get()))
 
 
 @dbr.get("/materials", response_model=list[s.MaterialSummary])
 def get_materials():
-    return views.clean(views.materials(views.Snapshot()))
+    return views.clean(views.materials(views.SNAPSHOTS.get()))
 
 
 @dbr.get("/materials/{material_id}", response_model=s.MaterialDetail)
 def get_material(material_id: str):
     if material_id not in refdata.materials_by_id():
         raise HTTPException(404, f"unknown material: {material_id}")
-    return views.clean(views.material_detail(views.Snapshot(), material_id))
+    return views.clean(views.material_detail(views.SNAPSHOTS.get(), material_id))
+
+
+@dbr.get("/live-signals", response_model=list[s.LiveSignal])
+def get_live_signals():
+    """Applied external events of every material, most recently announced first (replaces reading
+    /materials/{id} for each at-risk material)."""
+    return views.clean(views.live_signals(views.SNAPSHOTS.get()))
 
 
 @dbr.get("/suppliers", response_model=s.Suppliers)
 def get_suppliers():
-    return views.clean(views.suppliers(views.Snapshot()))
+    return views.clean(views.suppliers(views.SNAPSHOTS.get()))
 
 
 @dbr.get("/proposals", response_model=list[s.Proposal])
 def get_proposals(status: str = Query("all", pattern="^(pending|approved|rejected|modified|all)$")):
-    return views.clean(views.proposals(status))
+    return views.clean(views.proposals(views.SNAPSHOTS.get(), status))
 
 
 @dbr.get("/backtest", response_model=s.Backtest)
@@ -185,7 +206,7 @@ def health(response: Response):
     return {
         "status": "ok" if version is not None else "unavailable",
         "database": config.DATABASE,
-        "storage": db.STORAGE,
+        "storage": db.STORAGE.value,
         "db_released": released,
         "schema_version": version,
     }
@@ -227,18 +248,36 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] == "serve":
         argv = argv[1:]
     ap = argparse.ArgumentParser(prog="bp serve", description="Start the FastAPI backend")
-    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT") or 8000), help="default: $PORT, else 8000")
     ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=int(os.environ.get("WEB_CONCURRENCY") or 1),
+        help="uvicorn worker processes (default: $WEB_CONCURRENCY, else 1). Jobs live in one process: "
+        "with more than one, GET /api/jobs/{id} may land on a worker that does not know the job.",
+    )
     a = ap.parse_args(argv)
     import uvicorn
 
-    if db.STORAGE == "cloud":  # fail fast: a prod API without its database is useless
-        try:
-            db.migrate()
-        except Exception as e:  # noqa: BLE001
-            print(f"cannot reach ClickHouse Cloud ({type(e).__name__}: {e})", file=sys.stderr)
-            return 2
+    workers = max(1, a.workers)
+    match db.STORAGE:
+        case db.Storage.CLOUD:  # fail fast: a prod API without its database is useless
+            try:
+                db.migrate()
+            except Exception as e:  # noqa: BLE001
+                print(f"cannot reach ClickHouse Cloud ({type(e).__name__}: {e})", file=sys.stderr)
+                return 2
+        case db.Storage.LOCAL if workers > 1:
+            print("local chDB is held by one process: serving with 1 worker", file=sys.stderr)
+            workers = 1
 
-    print(f"Riskstral API on http://{a.host}:{a.port}/api  (database {config.DATABASE}, storage {db.STORAGE})")
-    uvicorn.run(app, host=a.host, port=a.port, log_level="info")
+    print(
+        f"Riskstral API on http://{a.host}:{a.port}/api  "
+        f"(database {config.DATABASE}, storage {db.STORAGE}, {workers} worker{'s' if workers > 1 else ''})"
+    )
+    if workers > 1:  # worker processes import the app themselves
+        uvicorn.run("biscuitpilot.api.main:app", host=a.host, port=a.port, workers=workers, log_level="info")
+    else:
+        uvicorn.run(app, host=a.host, port=a.port, log_level="info")
     return 0

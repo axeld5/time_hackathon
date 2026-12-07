@@ -1,4 +1,6 @@
 // Types mirroring the JSON contract in CONTRACTS.md ("API HTTP" section), monthly time step.
+// Checked against the generated contract by `make contract-frontend` (schemas/check/frontend-contract.ts):
+// a value the backend may send as null is typed `| null` here.
 // Dates are ISO `YYYY-MM-DD` strings; a period is the first day of its month (`YYYY-MM-01`).
 // Amounts in €, material quantities in the material's unit (kg), biscuit demand in tonnes (t).
 
@@ -42,7 +44,8 @@ export interface QuantilePoint {
 export interface OverviewKpis {
   /** Biscuit demand over the horizon, P50, in tonnes. */
   demand_next_horizon_t: number;
-  demand_vs_last_year_pct: number;
+  /** Null when last year's sales over the same months are unknown. */
+  demand_vs_last_year_pct: number | null;
   purchase_budget_eur: number;
   proposals_pending: number;
   materials_at_risk: number;
@@ -90,7 +93,10 @@ export interface MaterialSummary {
   need_horizon_p90: number;
   stock: number;
   on_order: number;
-  /** Months of P50 need covered by the current stock. */
+  /**
+   * Months of P50 need covered by the current stock. The API sends null when there is no need: still typed
+   * `number` until the screens that compare it (MaterialView, ProcurementView) handle null.
+   */
   cover_months: number;
   risk: RiskLevel;
   pending_proposals: number;
@@ -168,7 +174,7 @@ export interface Proposal {
   explanation: string;
   status: ProposalStatus;
   qty_override: number | null;
-  langfuse_url: string;
+  langfuse_url: string | null;
   /** A supplier of the material had its inputs adjusted by an external event (optional: older APIs omit it). */
   event_adjusted?: boolean;
   events?: ProposalEvent[];
@@ -177,9 +183,10 @@ export interface Proposal {
 // ---------------------------------------------------------------- GET /api/materials/{id}
 export interface MaterialDetail {
   material: MaterialSummary;
-  /** Per-month flows. The contract keeps the key name `weekly`; `monthly` is accepted as an alias. */
-  weekly: MaterialPeriod[];
+  /** Per-month flows (the API's key). */
   monthly?: MaterialPeriod[];
+  /** @deprecated Old name of `monthly`, still sent by the in-memory mocks; read `monthly ?? weekly`. */
+  weekly?: MaterialPeriod[];
   suppliers: SupplierForecast[];
   proposals: Proposal[];
   /** External events for this material, any status (optional: older APIs omit it). */
@@ -198,7 +205,8 @@ export interface SupplierSummary {
   lon: number;
   nominal_lead_days: number;
   price_trend_pct: number;
-  delay_days_p50: number;
+  /** Delivery delays have no public data: always null today. */
+  delay_days_p50: number | null;
   fill_rate_p50: number;
   risk: RiskLevel;
 }
@@ -226,9 +234,9 @@ export interface ExecuteResult {
 // ---------------------------------------------------------------- GET /api/backtest
 export interface BacktestMethodScore {
   method: BacktestMethod | string;
-  wape: number;
-  bias: number;
-  coverage: number;
+  wape: number | null;
+  bias: number | null;
+  coverage: number | null;
   /** Weighted quantile loss over P10/P50/P90 (ratio, lower is better). */
   wql: number | null;
   /** Mean absolute scaled error vs seasonal naive (< 1 beats it). */
@@ -263,7 +271,7 @@ export interface FrozenConfig {
   vars: string[];
   rationale: string;
   frozen_at: string;
-  langfuse_url: string;
+  langfuse_url: string | null;
 }
 
 export interface Experiment {
@@ -271,11 +279,12 @@ export interface Experiment {
   ts: string;
   fold: string;
   vars: string[];
+  /** The API sends null for a failed run: still typed `number` until ExperimentsView handles null. */
   wape: number;
   wql?: number | null;
   mase?: number | null;
   note: string;
-  langfuse_url: string;
+  langfuse_url: string | null;
 }
 
 export interface VariableInfo {
@@ -311,12 +320,24 @@ export interface Job {
   result: Record<string, unknown> | null;
 }
 
+// ---------------------------------------------------------------- GET /api/live-signals
+/** An applied event with its material, for the cross-material "Live signals" lists. */
+export interface LiveSignal extends MaterialEvent {
+  material_id: string;
+  material_name: string;
+}
+
 // ---------------------------------------------------------------- client interface (HTTP or mocks)
 export interface ApiClient {
   getOverview(): Promise<Overview>;
   getDemand(): Promise<Demand>;
   getMaterials(): Promise<MaterialSummary[]>;
   getMaterial(materialId: string): Promise<MaterialDetail>;
+  /**
+   * Applied external events across materials, most recently announced first (GET /api/live-signals).
+   * Optional so the in-memory mocks need no change: lib/api.ts derives it for them.
+   */
+  getLiveSignals?(): Promise<LiveSignal[]>;
   getSuppliers(): Promise<Suppliers>;
   getProposals(status?: ProposalStatusFilter): Promise<Proposal[]>;
   approveProposal(id: string, body: DecisionBody): Promise<Proposal>;

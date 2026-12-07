@@ -192,6 +192,14 @@ class MaterialEvent(Response):
     factor: float = Field(description="multiplier applied to availability (supply) or price")
 
 
+# --------------------------------------------------------------------------- GET /api/live-signals
+class LiveSignal(MaterialEvent):
+    """An applied event with the material it applies to (one row per material and event)."""
+
+    material_id: str
+    material_name: str
+
+
 class MaterialDetail(Response):
     material: MaterialSummary
     monthly: list[MaterialMonth]

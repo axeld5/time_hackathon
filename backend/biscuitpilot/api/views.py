@@ -28,14 +28,23 @@ need_horizon_p90 = sum of monthly P90 needs (conservative upper bound).
 
 from __future__ import annotations
 
+import contextvars
 import math
+import os
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import date
+from functools import cached_property
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from .. import config, db, refdata
-from ..prescribe import approvals, data, procurement
+from ..prescribe import approvals, bom, data, procurement
 from ..prescribe import events as events_mod
 from ..prescribe.needs import aggregate_demand, material_needs
 
@@ -111,40 +120,82 @@ def worst(*levels: str) -> str:
 
 
 # --------------------------------------------------------------------------- snapshot
+def parallel(tasks: dict[str, Callable[[], Any]]) -> dict[str, Any]:
+    """Run independent reads at once and return their results by name. On ClickHouse Cloud each is
+    its own HTTP request; on chDB they queue on db.LOCK (same result, no speed-up)."""
+    with ThreadPoolExecutor(max_workers=len(tasks), thread_name_prefix="snapshot") as pool:
+        # each task runs in a copy of the caller's context (db.fresh_reads() carries over)
+        futures = {k: pool.submit(contextvars.copy_context().run, fn) for k, fn in tasks.items()}
+        return {k: f.result() for k, f in futures.items()}
+
+
 class Snapshot:
-    """Everything the read endpoints need, loaded once per request."""
+    """Everything the dashboard read endpoints need, loaded at once (two parallel rounds of queries).
+
+    Read-only once built, so concurrent requests can share it (see SnapshotCache)."""
 
     def __init__(self, decision: date | None = None):
-        self.decision = decision or config.LIVE_DECISION
-        self.demand = data.latest_forecasts("demand", self.decision)
-        self.periods = (
-            sorted(p for p in self.demand["period"].unique() if p >= self.decision)[: config.HORIZON]
-            if len(self.demand)
-            else config.periods(self.decision, config.HORIZON)
+        self.decision = d = decision or config.LIVE_DECISION
+        raw = parallel(
+            {
+                "demand": lambda: data.latest_forecasts("demand", d),
+                "price": lambda: data.latest_forecasts("price", d),
+                "volume": lambda: data.latest_forecasts("volume", d),
+                "flow_stats": data.flow_stats,
+                "suppliers": refdata.suppliers,
+                "signals": events_mod.load_signals,
+                "bom": bom.load_edges,
+                "stock": data.current_stock,
+                "open_orders": data.open_orders,
+                "committed": data.committed_orders,
+                "proposals": lambda: approvals.proposals_df("all"),
+            }
         )
-        self.needs = material_needs(self.demand)
-        self.suppliers = procurement.load_supplier_inputs(self.decision, self.periods)
+        self.demand: pd.DataFrame = raw["demand"]
+        self.periods: list[date] = (
+            sorted(p for p in self.demand["period"].unique() if p >= d)[: config.HORIZON]
+            if len(self.demand)
+            else config.periods(d, config.HORIZON)
+        )
+        self._raw = {"demand": self.demand, "price": raw["price"], "volume": raw["volume"]}
+        self.needs = material_needs(self.demand, raw["bom"])
+        supplier_list: list[refdata.Supplier] = raw["suppliers"]
+        self.flow_stats: pd.DataFrame = raw["flow_stats"]
+        self.suppliers = procurement.load_supplier_inputs(
+            d, self.periods, price=raw["price"], vol=raw["volume"], stats=self.flow_stats, suppliers=supplier_list
+        )
         # same event-overlay scenario as `bp propose` (prescribe/events.py): risks use the adjusted inputs
-        self.events, self.events_by_supplier = events_mod.overlay_for(self.decision, self.periods, self.suppliers)
-        self.supplier_meta = refdata.suppliers_by_id()
+        self.events = events_mod.evaluate(raw["signals"], d, self.periods, supplier_list)
+        self.events_by_supplier = events_mod.apply_overlay(self.suppliers, self.events, self.periods)
+        self.supplier_meta = {s.supplier_id: s for s in supplier_list}
         self.materials_by_id = refdata.materials_by_id()
-        self.stock = data.current_stock()
-        self.open_orders = data.open_orders()
-        self.committed = data.committed_orders()
-        self.proposals = approvals.proposals_df("all")
-        self.flow_stats = data.flow_stats()
-        self._raw: dict[str, pd.DataFrame] = {}
-        self._flows: pd.DataFrame | None = None
+        self.stock: dict[str, float] = raw["stock"]
+        self.open_orders: pd.DataFrame = raw["open_orders"]
+        self.committed: pd.DataFrame = raw["committed"]
+        self.proposals: pd.DataFrame = raw["proposals"]
+        # observed values over the horizon (and a year earlier), for the actual / last-year lines
+        self._flows, self.sales, self.sales_last_year = pd.DataFrame(), {}, {}
+        self.sales_by_channel = pd.DataFrame()
+        if self.periods:
+            first, last, year = self.periods[0], self.periods[-1], config.PERIODS_PER_YEAR
+            act = parallel(
+                {
+                    "flows": lambda: data.flow_actuals(first, last),
+                    "sales": lambda: data.sales_total(first, last),
+                    "sales_last_year": lambda: data.sales_total(
+                        config.add_periods(first, -year), config.add_periods(last, -year)
+                    ),
+                    "sales_by_channel": lambda: data.sales_by_channel(first, last),
+                }
+            )
+            self._flows, self.sales = act["flows"], act["sales"]
+            self.sales_last_year, self.sales_by_channel = act["sales_last_year"], act["sales_by_channel"]
 
     def forecasts(self, target: str) -> pd.DataFrame:
-        if target not in self._raw:
-            self._raw[target] = data.latest_forecasts(target, self.decision)
         return self._raw[target]
 
     def flows(self) -> pd.DataFrame:
-        if self._flows is None and self.periods:
-            self._flows = data.flow_actuals(self.periods[0], self.periods[-1])
-        return self._flows if self._flows is not None else pd.DataFrame()
+        return self._flows
 
     def points(self, target: str, series_id: str, scale: float | None = None) -> list[dict]:
         """Forecast points of one supplier series straight from `forecasts` (+ actuals if published)."""
@@ -311,8 +362,13 @@ class Snapshot:
             "_messages": msgs,
         }
 
-    def materials(self) -> list[dict]:
+    @cached_property
+    def material_rows(self) -> list[dict]:
+        """material_status of every material, computed once per snapshot (do not mutate)."""
         return [self.material_status(m) for m in refdata.materials()]
+
+    def materials(self) -> list[dict]:
+        return self.material_rows
 
     def material_events(self, material_id: str) -> list[dict]:
         return events_mod.events_for_material(material_id, self.events, list(self.supplier_meta.values()))
@@ -322,16 +378,103 @@ def public(material_row: dict) -> dict:
     return {k: v for k, v in material_row.items() if not k.startswith("_")}
 
 
+# --------------------------------------------------------------------------- snapshot cache
+# Tables a Snapshot reads: any insert, merge or replace in them changes the data version.
+SNAPSHOT_TABLES = (
+    "forecasts",
+    "procurement_proposals",
+    "decisions",
+    "purchase_orders",
+    "external_signals",
+    "suppliers",
+    "supply_flows",
+    "material_stock",
+    "open_orders",
+    "sales",
+    "bom",
+)
+
+
+def data_version() -> tuple:
+    """Cheap fingerprint of the snapshot's tables (metadata only): number, rows and last modification of
+    their active parts. It changes on every write, whichever process or API replica made it."""
+    tables = ", ".join(f"'{t}'" for t in SNAPSHOT_TABLES)
+    df = db.query_df(
+        "SELECT count() AS parts, sum(rows) AS rows, max(modification_time) AS modified FROM system.parts "
+        f"WHERE database = {{d:String}} AND active AND table IN ({tables})",
+        {"d": config.DATABASE},
+    )
+    return tuple(str(v) for v in df.iloc[0]) if len(df) else ()
+
+
+@dataclass
+class _Cached:
+    snapshot: Snapshot
+    version: tuple
+    generation: int
+    built_at: float
+    checked_at: float
+
+
+class SnapshotCache:
+    """One shared Snapshot per (database, decision), so a page load's burst of requests reads the
+    database once.
+
+    - Within `fresh_s` of the last check, the cached snapshot is served as is.
+    - After that, one metadata query (`data_version`) decides: same version -> keep it; otherwise rebuild.
+    - `invalidate()` (every write route and job of this process) forces the next read to rebuild.
+    - `max_age_s` bounds the age of a snapshot whatever the version says.
+    Building holds the lock: concurrent requests wait for the one build instead of each running it.
+    `fresh_s` = 0 disables the cache (default on local chDB, where reads are in-process and fast).
+    Rebuilds read with db.fresh_reads(), so a write acknowledged just before is always included.
+    """
+
+    def __init__(self, fresh_s: float, max_age_s: float = 300.0):
+        self.fresh_s, self.max_age_s = fresh_s, max_age_s
+        self._entries: dict[tuple[str, date], _Cached] = {}
+        self._lock = threading.Lock()
+        self._generation = 0
+
+    def invalidate(self) -> None:
+        """Never blocks (it may run while a snapshot is being built): bumps a generation counter."""
+        self._generation += 1
+
+    def get(self, decision: date | None = None) -> Snapshot:
+        if self.fresh_s <= 0:
+            return Snapshot(decision)
+        key = (config.DATABASE, decision or config.LIVE_DECISION)
+        with self._lock:
+            now, generation = time.monotonic(), self._generation
+            hit = self._entries.get(key)
+            if hit and hit.generation == generation:
+                if now - hit.checked_at < self.fresh_s:
+                    return hit.snapshot
+                if now - hit.built_at < self.max_age_s and data_version() == hit.version:
+                    hit.checked_at = now
+                    return hit.snapshot
+            with db.fresh_reads():
+                version = data_version()
+                snap = Snapshot(decision)
+            self._entries[key] = _Cached(snap, version, generation, built_at=now, checked_at=now)
+            return snap
+
+
+def _default_fresh_s() -> float:
+    match db.STORAGE:
+        case db.Storage.CLOUD:
+            return float(os.environ.get("BP_SNAPSHOT_FRESH_S", 5))
+        case db.Storage.LOCAL:
+            return float(os.environ.get("BP_SNAPSHOT_FRESH_S", 0))
+
+
+SNAPSHOTS = SnapshotCache(_default_fresh_s())
+
+
 # --------------------------------------------------------------------------- endpoints
 def overview(snap: Snapshot) -> dict:
     total = aggregate_demand(snap.demand)
     year = config.PERIODS_PER_YEAR
-    ly = (
-        data.sales_total(config.add_periods(snap.periods[0], -year), config.add_periods(snap.periods[-1], -year))
-        if snap.periods
-        else {}
-    )
-    act = data.sales_total(snap.periods[0], snap.periods[-1]) if snap.periods else {}
+    ly, act = snap.sales_last_year, snap.sales
     series, ly_sum, p50_sum = [], 0.0, 0.0
     for r in total.itertuples():
         last = ly.get(config.add_periods(r.period, -year))
@@ -386,7 +529,7 @@ def overview(snap: Snapshot) -> dict:
 
 
 def demand(snap: Snapshot) -> dict:
-    act = data.sales_by_channel(snap.periods[0], snap.periods[-1]) if snap.periods else pd.DataFrame()
+    act = snap.sales_by_channel
     out = []
     for ch, name in config.CHANNELS.items():
         a = {} if act.empty else dict(act.loc[act["channel_id"] == ch, ["period", "t"]].itertuples(index=False))
@@ -436,7 +579,7 @@ def material_detail(snap: Snapshot, material_id: str) -> dict | None:
                 "import_volume_t": snap.points("volume", s.supplier_id),
             }
         )
-    proposals = [approvals.to_api(r) for r in mp.to_dict("records")] if len(mp) else []
+    proposals = [approvals.to_api(r, snap.supplier_meta) for r in mp.to_dict("records")] if len(mp) else []
     return {
         "material": public(status),
         "monthly": monthly,
@@ -450,9 +593,23 @@ def suppliers(snap: Snapshot) -> dict:
     return {"site": _site(), "suppliers": snap.supplier_rows()}
 
 
-def proposals(status: str = "all") -> list[dict]:
-    df = approvals.proposals_df(status or "all")
-    return [approvals.to_api(r) for r in df.to_dict("records")] if len(df) else []
+def proposals(snap: Snapshot, status: str = "all") -> list[dict]:
+    """Proposals of the latest run (the snapshot's), optionally one status only."""
+    df = snap.proposals
+    if len(df) and status != "all":
+        df = df[df["status"] == status]
+    return [approvals.to_api(r, snap.supplier_meta) for r in df.to_dict("records")] if len(df) else []
+
+
+def live_signals(snap: Snapshot) -> list[dict]:
+    """Applied external events across materials, most recently announced first (GET /api/live-signals)."""
+    out = [
+        {**e, "material_id": m.material_id, "material_name": m.name}
+        for m in refdata.materials()
+        for e in snap.material_events(m.material_id)
+        if e["status"] == "applied"
+    ]
+    return sorted(out, key=lambda e: str(e["announced_on"]), reverse=True)
 
 
 # --------------------------------------------------------------------------- backtest / experiments

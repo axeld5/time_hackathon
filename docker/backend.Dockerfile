@@ -2,6 +2,7 @@
 # Riskstral API. Build from the repo root:  docker build -f docker/backend.Dockerfile .
 # No BuildKit cache mounts: Railway rejects them without its own id; the dependency layer is cached anyway.
 # Prod defaults to ClickHouse Cloud (BP_STORAGE=cloud): `bp serve` refuses to start without its settings.
+# `bp serve` listens on $PORT (default 8000; Railway sets it) with $WEB_CONCURRENCY workers (default 1).
 
 FROM python:3.12-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
@@ -29,5 +30,5 @@ RUN mkdir -p /app/backend/data /app/.cache/huggingface && chown -R bp /app/backe
 USER bp
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD python -c "import sys, urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/api/health').status != 200)"
-CMD ["bp", "serve", "--host", "0.0.0.0", "--port", "8000"]
+  CMD python -c "import os, sys, urllib.request; url = 'http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/api/health'; sys.exit(urllib.request.urlopen(url).status != 200)"
+CMD ["bp", "serve", "--host", "0.0.0.0"]

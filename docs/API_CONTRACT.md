@@ -94,6 +94,16 @@ A decision on an executed proposal returns 409. Order creation for a proposal aw
 
 These endpoints retrieve completed results. Forecasting, tuning and discovery execute through separate backend workflows.
 
+## Dashboard routes
+
+The legacy dashboard routes (`/api/overview`, `/api/demand`, `/api/materials`, `/api/materials/{material_id}`, `/api/suppliers`, `/api/proposals`, `/api/backtest`, `/api/experiments`) stay until the frontend has moved to the company-scoped routes. Their models are in [`api/schemas.py`](../backend/biscuitpilot/api/schemas.py).
+
+| Method | Path | Purpose and parameters | Success |
+| --- | --- | --- | --- |
+| GET | `/api/live-signals` | List the external events applied to the live plan, one item per material and event, most recently announced first. Each item is a material event (signal, effect, months, factor, `status` = `applied`) with its `material_id` and `material_name`. Replaces reading `/api/materials/{material_id}` for every at-risk material. | 200 list, empty when no event applies |
+
+The overview, demand, materials, suppliers, proposals and live-signals routes read one shared snapshot of the live plan. The API rebuilds it after any write it serves, and within seconds of a write made elsewhere (another API process, or a `bp` command on the same database).
+
 ## Service status and HTTP behavior
 
 | Method | Path | Purpose and parameters | Success |
@@ -105,3 +115,4 @@ These endpoints retrieve completed results. Forecasting, tuning and discovery ex
 - `from` is inclusive and `to` is exclusive. Period granularity and units follow the backend models and stored series.
 - Return 422 for invalid request values, 409 for conflicting state and 503 for temporary service unavailability.
 - POST creates the resource named by the collection URL. The created resource is retrievable at the URL returned in `Location`.
+- Read-your-writes: the response of a POST, and any read after it, show the write, whichever database replica answers.

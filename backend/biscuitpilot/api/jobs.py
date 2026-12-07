@@ -12,6 +12,8 @@ that needs the DB (e.g. Vibe calling `bp experiment`) fails with "Cannot lock fi
 `db_released()` frees it for the duration of such a step: it takes `db.LOCK` (other threads' queries
 wait), closes the session (`db.close()`) and sets `DB_RELEASED` so read endpoints answer 503 fast
 instead of queueing; the next query after the block reopens the session lazily.
+With ClickHouse Cloud there is nothing to release (every process opens its own connection), so it does
+nothing and the API keeps answering while the job runs.
 """
 
 from __future__ import annotations
@@ -33,13 +35,17 @@ DB_RELEASED = threading.Event()
 
 @contextmanager
 def db_released():
-    with db.LOCK:
-        db.close()
-        DB_RELEASED.set()
-        try:
+    match db.STORAGE:
+        case db.Storage.CLOUD:
             yield
-        finally:
-            DB_RELEASED.clear()
+        case db.Storage.LOCAL:
+            with db.LOCK:
+                db.close()
+                DB_RELEASED.set()
+                try:
+                    yield
+                finally:
+                    DB_RELEASED.clear()
 
 
 class HookUnavailable(RuntimeError):
@@ -93,6 +99,10 @@ def submit(kind: str, fn: Callable, *args, **kwargs) -> str:
             with _JOBS_LOCK:
                 job["status"] = "failed"
                 job["result"] = {"error": str(e)}
+        finally:
+            from . import views  # a job writes (configs, forecasts, proposals): re-read the dashboards
+
+            views.SNAPSHOTS.invalidate()
 
     threading.Thread(target=run, name=job_id, daemon=True).start()
     return job_id

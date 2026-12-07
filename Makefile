@@ -8,13 +8,16 @@ BP      := uv run --project backend bp
 IN_BACK := cd backend &&
 API_URL ?= http://127.0.0.1:8000
 ARGS    ?=
+CLOUD   := BP_STORAGE=cloud
+# `make prod-check` target (read-only GETs): the prod API by default
+BASE    ?= https://riskstral-api-production.up.railway.app
 # last commit of main that versioned the data files (real_data/*.csv); they stay in git history
 DATA_REF  ?= 195b38adead7f1f4840d1ca3b3feb482b9e6e3a9
 DATA_DIR  ?= analysis/eurostat_exploration
 
 .PHONY: help install lint format test check schema schema-check contract-frontend \
-        db-migrate db-status load pipeline push-cloud-dry push-cloud pull-cloud data-snapshot serve frontend-dev dev \
-        docker-build up down clean
+        db-migrate db-status load pipeline pipeline-cloud cloud push-cloud-dry push-cloud pull-cloud data-snapshot \
+        serve serve-cloud prod-check frontend-dev dev docker-build up down clean
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -61,19 +64,28 @@ db-migrate: ## Apply pending migrations to local chDB (ARGS=--cloud for ClickHou
 db-status: ## Schema version and row counts (ARGS=--cloud to compare with ClickHouse Cloud)
 	$(BP) db status $(ARGS)
 
-# ---------------------------------------------------------------- data and pipeline (local chDB)
-load: ## Load the real public data (Eurostat, FRED) then generate the synthetic company layer
+# ---------------------------------------------------------------- data and pipeline
+# ClickHouse Cloud is the single shared database: the *-cloud targets write to it (BP_DATABASE, default
+# biscuitpilot = prod; BP_DATABASE=biscuitpilot_staging to rehearse). Local chDB is for dev and tests.
+load: ## Load the real public data (Eurostat, FRED) then generate the synthetic company layer (local chDB)
 	$(BP) load-eurostat $(ARGS)
 	$(BP) generate
 
-pipeline: ## Live forecast + purchase proposals (tune and backtest stay manual: LLM cost, holdout runs once)
+pipeline: ## Live forecast + purchase proposals on local chDB (dev)
 	$(BP) forecast
 	$(BP) propose $(ARGS)
+
+pipeline-cloud: ## Live forecast + purchase proposals on ClickHouse Cloud: planning sees prod decisions and orders
+	$(CLOUD) $(BP) forecast
+	$(CLOUD) $(BP) propose $(ARGS)
+
+cloud: ## Any bp command on ClickHouse Cloud, e.g. make cloud ARGS="approve list" or ARGS="propose --no-llm"
+	$(CLOUD) $(BP) $(ARGS)
 
 push-cloud-dry: ## Show what `make push-cloud` would write
 	$(BP) db push --dry-run $(ARGS)
 
-push-cloud: ## Publish the local database to ClickHouse Cloud (prod); approvals/POs are never touched
+push-cloud: ## Copy local chDB to ClickHouse Cloud (bootstrap / staging only); decisions and POs are never touched
 	$(BP) db push $(ARGS)
 
 pull-cloud: ## Copy ClickHouse Cloud into the local database (dev setup: real data without the public APIs)
@@ -87,14 +99,20 @@ data-snapshot: ## Restore the data CSVs removed from git (real_data/*.csv at DAT
 	done
 
 # ---------------------------------------------------------------- run
-serve: ## API on http://127.0.0.1:8000/api
+serve: ## API on http://127.0.0.1:8000/api (local chDB)
 	$(BP) serve $(ARGS)
 
-frontend-dev: ## Next.js dev server on :3000, against API_URL (default the local API)
-	NEXT_PUBLIC_API_URL=$(API_URL) npm --prefix frontend run dev
+serve-cloud: ## API on http://127.0.0.1:8000/api, reading ClickHouse Cloud (ARGS="--port 8010" etc.)
+	$(CLOUD) $(BP) serve $(ARGS)
+
+prod-check: ## Read-only smoke + latency check of a deployed API: make prod-check BASE=<url> (default: prod)
+	python3 scripts/prod_check.py --base $(BASE) $(ARGS)
+
+frontend-dev: ## Next.js dev server on :3000; its /api proxies to API_URL (default the local API)
+	API_ORIGIN=$(API_URL) npm --prefix frontend run dev
 
 dev: ## API + frontend together (Ctrl-C stops both)
-	@trap 'kill 0' EXIT; $(BP) serve & NEXT_PUBLIC_API_URL=$(API_URL) npm --prefix frontend run dev; wait
+	@trap 'kill 0' EXIT; $(BP) serve & API_ORIGIN=$(API_URL) npm --prefix frontend run dev; wait
 
 # ---------------------------------------------------------------- docker
 docker-build: ## Build the backend and frontend images

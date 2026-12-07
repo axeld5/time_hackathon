@@ -11,8 +11,10 @@
                                                 copy ClickHouse Cloud into the local database (dev setup:
                                                 the real data without the public APIs; no data is committed)
 
-Dev runs the pipeline on local chDB; prod (the API in front of the UI) reads ClickHouse Cloud. `push`
-publishes what was computed locally, table by table, following PUSH_POLICY:
+ClickHouse Cloud is the single shared database: the writers (`bp forecast`, `bp propose`, ...) run
+against it with BP_STORAGE=cloud (`make pipeline-cloud`). `push` is for bootstrapping a Cloud database
+and for staging rehearsals (`--database biscuitpilot_staging`); local chDB is for dev and tests.
+`push` copies table by table, in PUSH_POLICY order, following each table's policy:
 
 - `replace`: the cloud table becomes a copy of the local one. The rows go to `<table>__staging`, then
   `EXCHANGE TABLES` swaps it in, so the API never reads a half-loaded table. Reference data, the real
@@ -24,6 +26,8 @@ publishes what was computed locally, table by table, following PUSH_POLICY:
   only; a push must never overwrite them.
 
 Every table of the schema must have a policy (a test checks it): a new table needs a decision here.
+Order matters: `plans` is pushed after the proposals and plan results it publishes, so the API never
+lists a plan whose rows are not there yet.
 `pull` applies the same policies in the other direction: prod decisions (`skip`) stay in prod.
 """
 
@@ -33,51 +37,60 @@ import argparse
 import sys
 import tempfile
 import uuid
+from enum import StrEnum
 from pathlib import Path
 
 import pandas as pd
 
 from . import config, db
 
-PUSH_POLICY: dict[str, str] = {
+
+class Policy(StrEnum):
+    REPLACE = "replace"
+    APPEND = "append"
+    SKIP = "skip"
+
+
+# in push order
+PUSH_POLICY: dict[str, Policy] = {
     # reference + master data
-    "companies": "replace",
-    "sites": "replace",
-    "channels": "replace",
-    "materials": "replace",
-    "items": "replace",
-    "bom": "replace",
-    "suppliers": "replace",
+    "companies": Policy.REPLACE,
+    "sites": Policy.REPLACE,
+    "channels": Policy.REPLACE,
+    "materials": Policy.REPLACE,
+    "items": Policy.REPLACE,
+    "bom": Policy.REPLACE,
+    "suppliers": Policy.REPLACE,
     # REAL public data
-    "real_indices": "replace",
-    "supply_flows": "replace",
-    "period_features": "replace",
+    "real_indices": Policy.REPLACE,
+    "supply_flows": Policy.REPLACE,
+    "period_features": Policy.REPLACE,
     # SYNTHETIC company layer
-    "sales": "replace",
-    "material_stock": "replace",
-    "open_orders": "replace",
+    "sales": Policy.REPLACE,
+    "material_stock": Policy.REPLACE,
+    "open_orders": Policy.REPLACE,
     # runs and their outputs
-    "forecast_experiments": "append",
-    "tuning_runs": "append",
-    "frozen_configs": "append",
-    "forecasts": "append",
-    "backtests": "append",
-    "procurement_proposals": "append",
-    # published plans (bp propose) and their persisted results
-    "plans": "append",
-    "plan_requirements": "append",
-    "plan_inventory_projections": "append",
-    "plan_risks": "append",
-    "external_signals": "append",
+    "forecast_experiments": Policy.APPEND,
+    "tuning_runs": Policy.APPEND,
+    "frozen_configs": Policy.APPEND,
+    "forecasts": Policy.APPEND,
+    "backtests": Policy.APPEND,
+    "procurement_proposals": Policy.APPEND,
+    # published plans (bp propose): their persisted results first, the plan itself last
+    "plan_requirements": Policy.APPEND,
+    "plan_inventory_projections": Policy.APPEND,
+    "plan_risks": Policy.APPEND,
+    "plans": Policy.APPEND,
+    "external_signals": Policy.APPEND,
     # candidate covariates (rebuilt by bp load-eurostat), screening runs, H web-agent audit trail
-    "catalogue": "replace",
-    "screening": "append",
-    "agent_calls": "append",
-    "fetched_series": "append",
+    "catalogue": Policy.REPLACE,
+    "screening": Policy.APPEND,
+    "agent_calls": Policy.APPEND,
+    "fetched_series": Policy.APPEND,
     # written in prod only
-    "approvals": "skip",
-    "decisions": "skip",
-    "purchase_orders": "skip",
+    "approvals": Policy.SKIP,
+    "decisions": Policy.SKIP,
+    "purchase_orders": Policy.SKIP,
 }
 
 APPEND_KEYS: dict[str, tuple[str, ...]] = {
@@ -158,6 +171,7 @@ def push(
     unknown = [t for t in names if t not in PUSH_POLICY]
     if unknown:
         raise ValueError(f"no push policy for {', '.join(unknown)}: add them to dbadmin.PUSH_POLICY")
+    names = [t for t in PUSH_POLICY if t in names]  # dependency order, not alphabetical
     if not dry_run:
         applied = db.migrate(target_db, target)
         if applied:
@@ -165,12 +179,12 @@ def push(
     report = []
     for name in names:
         policy = PUSH_POLICY[name]
-        if policy == "skip":
+        if policy is Policy.SKIP:
             report.append({"table": name, "policy": policy, "source_rows": None, "written": 0})
             continue
         df = read_table(source, source_db, name)
         source_rows = written = len(df)
-        if policy == "append" and not dry_run and len(df):
+        if policy is Policy.APPEND and not dry_run and len(df):
             keys = APPEND_KEYS[name]
             have = target.query_df(f"SELECT {', '.join(keys)} FROM {target_db}.{name}")
             if len(have):
@@ -180,7 +194,7 @@ def push(
             written = len(df)
             if written:
                 target.insert_df(f"{target_db}.{name}", df)
-        elif policy == "replace" and not dry_run:
+        elif policy is Policy.REPLACE and not dry_run:
             staging = f"{target_db}.{name}__staging"
             target.command(f"DROP TABLE IF EXISTS {staging}")
             target.command(f"CREATE TABLE {staging} AS {target_db}.{name}")

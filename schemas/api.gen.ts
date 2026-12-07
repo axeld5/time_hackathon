@@ -608,6 +608,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live-signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Live Signals
+         * @description Applied external events of every material, most recently announced first (replaces reading
+         *     /materials/{id} for each at-risk material).
+         */
+        get: operations["get_live_signals_api_live_signals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials": {
         parameters: {
             query?: never;
@@ -1573,6 +1594,68 @@ export interface components {
         JobRef: {
             /** Job Id */
             job_id: string;
+        };
+        /**
+         * LiveSignal
+         * @description An applied event with the material it applies to (one row per material and event).
+         */
+        LiveSignal: {
+            /**
+             * Announced On
+             * Format: date
+             */
+            announced_on: string;
+            /** Description */
+            description: string;
+            /**
+             * Effect
+             * @enum {string}
+             */
+            effect: "supply" | "price" | "none";
+            /**
+             * End Period
+             * Format: date
+             */
+            end_period: string;
+            /**
+             * Factor
+             * @description multiplier applied to availability (supply) or price
+             */
+            factor: number;
+            /** Magnitude */
+            magnitude: number;
+            /** Material Id */
+            material_id: string;
+            /** Material Name */
+            material_name: string;
+            /**
+             * Months
+             * @description horizon months covered by the event
+             */
+            months: string[];
+            /** Name */
+            name: string;
+            /** Signal Id */
+            signal_id: string;
+            /** Source Url */
+            source_url: string;
+            /**
+             * Start Period
+             * Format: date
+             */
+            start_period: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "applied" | "not_verified" | "announced_after_decision" | "outside_horizon" | "no_effect" | "no_supplier";
+            /** Supplier Ids */
+            supplier_ids: string[];
+            /**
+             * Verification Status
+             * @enum {string}
+             */
+            verification_status: "verified" | "unverified";
         };
         /** MaterialDetail */
         MaterialDetail: {
@@ -3568,6 +3651,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_live_signals_api_live_signals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveSignal"][];
                 };
             };
         };

@@ -3,8 +3,14 @@ The only gateway to the data: ClickHouse clients, schema migrations and the quer
 
 Storage (`BP_STORAGE`):
 - `local` (default, dev and tests): embedded chDB, files in `BP_CHDB_PATH` (backend/data/chdb/).
-- `cloud` (prod): ClickHouse Cloud, from CLICKHOUSE_HOST / CLICKHOUSE_PORT / CLICKHOUSE_USER / CLICKHOUSE_PASSWORD.
+- `cloud` (prod, the single shared database): ClickHouse Cloud, from CLICKHOUSE_HOST / CLICKHOUSE_PORT /
+  CLICKHOUSE_USER / CLICKHOUSE_PASSWORD. Writers (`bp forecast`, `bp propose`, ...) run against it too.
 Same SQL in both. `local_client()` / `cloud_client()` give a specific one (`bp db push` copies local -> cloud).
+
+Concurrency: chDB is not thread-safe, so `LOCK` serialises the local client. The cloud client is
+session-less and thread-safe: no lock, queries run in parallel (the API loads a snapshot concurrently).
+Read-your-writes: ClickHouse Cloud replicas catch up asynchronously, so a read right after a write may
+miss it. `with fresh_reads():` makes the reads inside it wait for every acknowledged insert.
 
 Schema: numbered SQL files in `biscuitpilot/migrations/` (`NNNN_name.sql`, `{DB}` = target database),
 applied in order by `migrate()` and recorded with their checksum in `<db>.schema_migrations`. An applied
@@ -24,8 +30,12 @@ import os
 import re
 import tempfile
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 
@@ -35,9 +45,18 @@ import pandas as pd
 from . import config
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
-STORAGE = os.environ.get("BP_STORAGE", "local")  # 'local' (chDB) | 'cloud' (ClickHouse Cloud)
-if STORAGE not in ("local", "cloud"):
-    raise RuntimeError(f"BP_STORAGE must be 'local' or 'cloud', not {STORAGE!r}")
+
+
+class Storage(StrEnum):
+    LOCAL = "local"  # embedded chDB
+    CLOUD = "cloud"  # ClickHouse Cloud
+
+
+try:
+    STORAGE = Storage(os.environ.get("BP_STORAGE", Storage.LOCAL))
+except ValueError:
+    raise RuntimeError(f"BP_STORAGE must be 'local' or 'cloud', not {os.environ['BP_STORAGE']!r}") from None
+CLOUD_POOL_SIZE = 32  # HTTP connections kept to ClickHouse Cloud (concurrent snapshot queries x requests)
 CHDB_PATH = Path(os.environ.get("BP_CHDB_PATH", config.DATA_DIR / "chdb"))
 
 
@@ -62,7 +81,7 @@ class LocalClient:
         with LOCK:
             self._s.close()
 
-    def command(self, sql: str, parameters: dict | None = None):
+    def command(self, sql: str, parameters: dict | None = None, settings: dict | None = None):
         with LOCK:
             res = self._s.query(sql, "CSV", params=parameters or None)
         text = str(res).strip()
@@ -73,7 +92,7 @@ class LocalClient:
         except ValueError:
             return text.strip('"')
 
-    def query_df(self, sql: str, parameters: dict | None = None) -> pd.DataFrame:
+    def query_df(self, sql: str, parameters: dict | None = None, settings: dict | None = None) -> pd.DataFrame:
         with LOCK:
             df = self._s.query(sql, "DataFrame", params=parameters or None)
         return df if isinstance(df, pd.DataFrame) else pd.DataFrame()
@@ -101,9 +120,35 @@ class LocalClient:
 
 
 def client():
-    """The client of the active storage (`BP_STORAGE`)."""
-    with LOCK:
-        return local_client() if STORAGE == "local" else cloud_client()
+    """The client of the active storage (`BP_STORAGE`). Only the local one needs the lock."""
+    match STORAGE:
+        case Storage.LOCAL:
+            with LOCK:
+                return local_client()
+        case Storage.CLOUD:
+            return cloud_client()
+
+
+_FRESH_READS: ContextVar[bool] = ContextVar("bp_fresh_reads", default=False)
+
+
+@contextmanager
+def fresh_reads() -> Iterator[None]:
+    """Reads inside see every insert acknowledged before them (ClickHouse Cloud: on any replica).
+
+    Use around write-then-read paths (a decision, then the proposal it changed). No-op on chDB.
+    """
+    token = _FRESH_READS.set(True)
+    try:
+        yield
+    finally:
+        _FRESH_READS.reset(token)
+
+
+def _read_settings() -> dict | None:
+    if STORAGE is Storage.CLOUD and _FRESH_READS.get():
+        return {"select_sequential_consistency": 1}
+    return None
 
 
 def close() -> None:
@@ -130,6 +175,8 @@ def cloud_client():
     missing = [k for k in ("CLICKHOUSE_HOST", "CLICKHOUSE_PASSWORD") if not os.environ.get(k)]
     if missing:
         raise RuntimeError(f"Missing {', '.join(missing)} in .env (needed for ClickHouse Cloud)")
+    from clickhouse_connect.driver import httputil
+
     return clickhouse_connect.get_client(
         host=os.environ["CLICKHOUSE_HOST"],
         # 443 and 8443 both serve HTTPS on ClickHouse Cloud; 443 also passes networks that block 8443
@@ -142,6 +189,7 @@ def cloud_client():
         # No ClickHouse session: the API's worker threads share this client, and a session admits one
         # query at a time ("concurrent queries within the same session"). Nothing here uses session state.
         autogenerate_session_id=False,
+        pool_mgr=httputil.get_pool_manager(maxsize=CLOUD_POOL_SIZE),
     )
 
 
@@ -283,11 +331,15 @@ def query_df(sql: str, parameters: dict | None = None) -> pd.DataFrame:
 
     Date/DateTime columns come back as naive datetime64 (UTC). Use `.dt.date` for periods.
     """
-    return client().query_df(sql.replace("{db}", config.DATABASE), parameters=parameters or {})
+    return client().query_df(
+        sql.replace("{db}", config.DATABASE), parameters=parameters or {}, settings=_read_settings()
+    )
 
 
 def command(sql: str, parameters: dict | None = None):
-    return client().command(sql.replace("{db}", config.DATABASE), parameters=parameters or {})
+    return client().command(
+        sql.replace("{db}", config.DATABASE), parameters=parameters or {}, settings=_read_settings()
+    )
 
 
 def insert_df(name: str, df: pd.DataFrame, database: str | None = None) -> None:
