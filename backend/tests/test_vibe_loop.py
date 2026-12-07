@@ -44,8 +44,11 @@ def fake_vibe(tmp_path, monkeypatch):
     return log
 
 
+SESSION = {"BP_AGENT": "vibe", "BP_SESSION_ID": "tune-test-wrapper"}
+
+
 def _wrapper_env(url: str) -> dict:
-    return {**os.environ, "BP_WORKER_URL": url, "BP_AGENT": "vibe", "BP_SESSION_ID": "tune-test-wrapper"}
+    return {**os.environ, "BP_WORKER_URL": url, **SESSION}
 
 
 def _post(url: str, argv: list[str], env: dict) -> dict:
@@ -60,9 +63,10 @@ def _post(url: str, argv: list[str], env: dict) -> dict:
 def test_wrapper_goes_through_the_worker(served):
     run.ensure_workspace()
     wrapper = config.AGENT_WORKSPACE / "bp"
+    session_url = served.register(SESSION)
     before = served.health()["requests"]
     r = subprocess.run(
-        [str(wrapper), "vars", "--target", "price"], capture_output=True, text=True, env=_wrapper_env(served.url)
+        [str(wrapper), "vars", "--target", "price"], capture_output=True, text=True, env=_wrapper_env(session_url)
     )
     assert r.returncode == 0, r.stdout + r.stderr
     res = output.parse(r.stdout)
@@ -71,7 +75,7 @@ def test_wrapper_goes_through_the_worker(served):
         [str(wrapper), "experiment", "--target", "demand", "--vars", "working_days_fr", "--note", "via worker"],
         capture_output=True,
         text=True,
-        env=_wrapper_env(served.url),
+        env=_wrapper_env(session_url),
     )
     res = output.parse(r.stdout)
     assert r.returncode == 0 and res["vars"] == ["working_days_fr"] and len(res["per_fold"]) == 3
@@ -88,17 +92,56 @@ def test_worker_refuses_holdout_commands(served):
         [str(config.AGENT_WORKSPACE / "bp"), "eval", "--target", "demand"],
         capture_output=True,
         text=True,
-        env=_wrapper_env(served.url),
+        env=_wrapper_env(served.register(SESSION)),
     )
     assert r.returncode == 2 and "only" in r.stdout
+
+
+def test_session_settings_come_from_the_worker_not_the_agent(served):
+    """A tune worker serves only registered sessions, with their own settings: the agent's shell cannot lower
+    the margin, pose as a human or use `--override`."""
+    res = _post(served.url, ["vars", "--target", "demand"], {"BP_AGENT": "human"})  # unregistered: refused
+    assert res["returncode"] == 2 and "registered" in output.parse(res["stdout"])["error"]
+    url = served.register({"BP_AGENT": "vibe", "BP_SESSION_ID": "tune-test-spoof", "BP_MIN_GAIN": "10"})
+    assert cli.main(["experiment", "--target", "volume", "--vars", "weekdays", "--note", "x"]) == 0
+    spoof = {"BP_AGENT": "human", "BP_MIN_GAIN": "-100"}  # ignored for a registered session
+    freeze = ["freeze", "--target", "volume", "--vars", "weekdays", "--why", "kept weekdays"]
+    err = output.parse(_post(url, freeze, spoof)["stdout"])
+    assert err["type"] == "MarginError" and "min gain 10" in err["error"] and "--override" not in err["error"]
+    for extra in (["--override", "agent says so"], ["--overr", "abbreviated"], ["--min-gain", "-1"]):
+        res = _post(url, [*freeze, *extra], spoof)
+        assert res["returncode"] == 1 and "human reviewers" in output.parse(res["stdout"])["error"]
+    served.unregister(url)
+    res = _post(url, ["vars", "--target", "demand"], {})
+    assert res["returncode"] == 2 and "unknown" in output.parse(res["stdout"])["error"]
+
+
+def test_standalone_worker_serves_the_callers_settings(loaded_db):
+    w = worker.Worker().start(preload=False)
+    try:
+        res = _post(w.url, ["vars", "--target", "demand"], {"BP_AGENT": "human"})
+        assert res["returncode"] == 0 and output.parse(res["stdout"])["event"] == "result"
+    finally:
+        w.stop()
+
+
+def test_vibe_gets_no_secrets(monkeypatch):
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-lf-test")
+    monkeypatch.setenv("CLICKHOUSE_PASSWORD", "pw")
+    monkeypatch.setenv("HAI_API_KEY", "h")
+    monkeypatch.setenv("MISTRAL_API_KEY", "m")
+    env = tracing.agent_env({"BP_WORKER_URL": "http://127.0.0.1:1/s/x"})
+    assert env["MISTRAL_API_KEY"] == "m" and env["BP_WORKER_URL"].endswith("/s/x") and "PATH" in env
+    assert not {"LANGFUSE_SECRET_KEY", "CLICKHOUSE_PASSWORD", "HAI_API_KEY"} & set(env)
 
 
 def test_worker_serves_parallel_sessions_with_their_own_settings(served):
     """Several sessions at once on one database client: no lock error, each request keeps its BP_AGENT."""
     agents = ["agent-a", "agent-b", "agent-c"]
+    urls = {a: served.register({"BP_AGENT": a, "BP_SESSION_ID": f"s-{a}"}) for a in agents}
     argv = ["experiment", "--target", "volume", "--vars", "weekdays", "--note", "parallel"]
     with ThreadPoolExecutor(max_workers=3) as pool:
-        results = list(pool.map(lambda a: _post(served.url, argv, {"BP_AGENT": a, "BP_SESSION_ID": f"s-{a}"}), agents))
+        results = list(pool.map(lambda a: _post(urls[a], argv, {"BP_AGENT": "spoofed"}), agents))
     df = cli.experiments_df("volume")
     for agent, res in zip(agents, results):
         assert res["returncode"] == 0, res["stdout"] + res["stderr"]
@@ -142,6 +185,23 @@ def test_memo_caches_reads_inside_active_only(loaded_db, monkeypatch):
         features.available_variables("price", d)
         assert len(calls) == 2 * n
     assert memo.stats()["entries"] == 0
+
+
+def test_memo_does_not_store_a_read_that_straddles_a_clear():
+    """A read started before `memo.clear()` (new data written by discover / fetch-series meanwhile) is not
+    cached after it."""
+    seen = []
+
+    @memo.memoized
+    def read(x):
+        seen.append(x)
+        if len(seen) == 1:
+            memo.clear()  # another thread wrote new inputs while this read was running
+        return len(seen)
+
+    with memo.active():
+        assert read(1) == 1 and read(1) == 2  # the stale first value was dropped
+        assert read(1) == 2  # the fresh one is cached
 
 
 def test_batched_folds_match_single_predictions(loaded_db):
@@ -239,10 +299,15 @@ def test_agent_side_holdout_guards_are_unchanged():
         {"tool": "bash", "input": {"command": "curl -s http://127.0.0.1:8765/run"}},
         {"tool": "bash", "input": {"command": "cat ../../reports/leaderboard.md"}},
         {"tool": "bash", "input": {"command": "./bp ablate --target demand --vars a,b"}},
+        {"tool": "bash", "input": {"command": "cd ../../reports; cat variables.md"}},
+        {"tool": "bash", "input": {"command": "python3 -c 'import urllib.request as u; print(1)'"}},
+        {"tool": "bash", "input": {"command": "printenv | grep KEY"}},
+        {"tool": "bash", "input": {"command": './bp experiment --target demand --vars "" --note "baseline..."'}},
     ]
     w = run.audit(calls)
-    assert {x["violation"] for x in w} >= {"holdout eval", "direct worker access"}
-    assert all(x["call"] != 3 for x in w)
+    assert {x["violation"] for x in w} >= {"holdout eval", "direct worker access", "outside the workspace", "secrets"}
+    flagged = {x["call"] for x in w}
+    assert {0, 1, 2, 4, 5, 6} <= flagged and not {3, 7} & flagged
 
 
 # --------------------------------------------------------------------------- leaderboard + API
@@ -322,6 +387,17 @@ def test_tune_end_to_end_with_a_fake_vibe(loaded_db, fake_vibe, capsys, monkeypa
         {"s": summary["session_id"]},
     )
     assert len(ev) == 3 and set(ev["source"]) == {"auto"}
+
+
+def test_tune_keeps_the_run_when_the_holdout_eval_fails(loaded_db, fake_vibe, capsys, monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("model download failed")
+
+    monkeypatch.setattr(holdout, "run", broken)
+    argv = ["tune", "--target", "price", "--max-turns", "4", "--eval-model", "28M", "--no-report", "--quiet"]
+    assert run.main(argv) == 1
+    summary = output.lines(capsys.readouterr().out)[-1]
+    assert summary["frozen"]["vars"] == [] and "model download failed" in summary["holdout_error"]
 
 
 def test_loop_end_to_end_in_parallel_on_one_worker(loaded_db, fake_vibe, capsys):

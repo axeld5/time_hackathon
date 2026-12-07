@@ -475,6 +475,9 @@ def freeze(
     min_gain: float | None = None,
     override: str = "",
 ) -> dict:
+    agent = _agent() == "vibe"
+    if agent and (override.strip() or min_gain is not None):
+        raise ValueError("--override and --min-gain are for human reviewers: freeze a set that passes the margin rule")
     metric = resolve_metric(target, metric)
     min_gain = resolve_min_gain(metric, min_gain)
     if not why.strip():
@@ -490,8 +493,8 @@ def freeze(
         raise MarginError(
             f"margin rule ({metric}, min gain {min_gain}) fails: "
             + "; ".join(i.detail for i in issues)
-            + ". Run `bp ablate --vars ...`, drop what does not pass, or freeze anyway with "
-            '--override "<reason>" (recorded in the rationale).'
+            + ". Run `bp ablate --vars ...` and drop what does not pass"
+            + ("." if agent else ', or freeze anyway with --override "<reason>" (recorded in the rationale).')
         )
     rationale = why
     if issues:

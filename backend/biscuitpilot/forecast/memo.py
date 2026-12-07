@@ -32,6 +32,7 @@ from .. import config
 @dataclass
 class _Store:
     depth: int = 0
+    generation: int = 0  # bumped by clear(): a read that started before a clear() is not stored after it
     values: dict[tuple, Any] = field(default_factory=dict)
     hits: int = 0
     misses: int = 0
@@ -67,10 +68,12 @@ def memoized(fn: Callable) -> Callable:
             if key in _STORE.values:
                 _STORE.hits += 1
                 return copy.deepcopy(_STORE.values[key])
+            generation = _STORE.generation
         value = fn(*args)
         with _STORE.lock:
             _STORE.misses += 1
-            _STORE.values[key] = value
+            if _STORE.generation == generation and _STORE.depth:  # else new data was written meanwhile
+                _STORE.values[key] = value
         return copy.deepcopy(value)
 
     return wrapper
@@ -87,12 +90,14 @@ def active() -> Iterator[None]:
         with _STORE.lock:
             _STORE.depth -= 1
             if not _STORE.depth:
+                _STORE.generation += 1
                 _STORE.values.clear()
 
 
 def clear() -> None:
     """Drop every cached value (new data was written: a signal, a fetched series)."""
     with _STORE.lock:
+        _STORE.generation += 1
         _STORE.values.clear()
 
 

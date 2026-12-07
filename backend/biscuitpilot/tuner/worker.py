@@ -9,10 +9,14 @@ that writes `tuning_runs` and the holdout evals and the server answering Vibe sh
 nothing fights over the chDB directory any more, and several Vibe sessions (one per target) share one model.
 
 Protocol (localhost HTTP, JSON):
-- `POST /run {"argv": ["experiment", "--target", ...], "env": {"BP_SESSION_ID": ...}}` runs one command
+- `POST /s/<token>/run {"argv": ["experiment", "--target", ...]}` runs one command of a registered session
   in-process and answers `{"returncode", "stdout", "stderr", "elapsed_s"}`; stdout follows the JSON-lines
-  contract of tuner/output.py. `env` carries the caller's tracing.REQUEST_ENV_KEYS (session, agent, metric,
-  margin), applied to that request only.
+  contract of tuner/output.py. `bp tune` registers each Vibe session (`register()`) with its
+  tracing.REQUEST_ENV_KEYS (session, agent, metric, margin) and gives Vibe the session URL as BP_WORKER_URL:
+  those settings come from the worker, never from the agent's shell (which could set BP_MIN_GAIN=0 or
+  BP_AGENT=human), and are applied to that request only.
+- `POST /run {"argv": [...], "env": {"BP_SESSION_ID": ...}}`: the same with the caller's settings, served only
+  by a standalone `bp worker` (a human); `bp tune` / `bp loop` workers refuse it.
 - `GET /health` answers the pid, model, uptime, request count and cache statistics.
 
 Only the agent workspace's commands are served (ALLOWED): never `eval` or `backtest`, so the holdout stays
@@ -28,9 +32,11 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,6 +48,7 @@ from . import output
 
 ALLOWED = ("vars", "search-vars", "experiment", "ablate", "history", "freeze", "fetch-series", "discover")
 WEB_AGENT = ("fetch-series", "discover")  # long network waits: not serialised; they write new inputs
+SESSION_PATH = re.compile(r"^/s/([0-9a-f]{32})/run$")
 
 
 class _ThreadStream(io.TextIOBase):
@@ -84,8 +91,10 @@ def dispatch(argv: list[str]) -> int:
 
 
 class Worker:
-    def __init__(self, port: int = 0, model: str = config.TIMESTRAL_TUNING_MODEL):
+    def __init__(self, port: int = 0, model: str = config.TIMESTRAL_TUNING_MODEL, open_access: bool = True):
         self.model = model
+        self.open_access = open_access  # serve `POST /run` with the caller's own settings (standalone only)
+        self.sessions: dict[str, dict[str, str]] = {}  # token -> the session's BP_* settings
         self.started = time.monotonic()
         self.requests = 0
         self.serial = threading.Lock()
@@ -113,7 +122,8 @@ class Worker:
                         self._send(404, {"error": f"unknown path {self.path}"})
 
             def do_POST(self) -> None:
-                if self.path != "/run":
+                session = SESSION_PATH.match(self.path)
+                if self.path != "/run" and session is None:
                     self._send(404, {"error": f"unknown path {self.path}"})
                     return
                 try:
@@ -122,6 +132,14 @@ class Worker:
                     env = {str(k): str(v) for k, v in (req.get("env") or {}).items()}
                 except (ValueError, TypeError) as e:
                     self._send(400, {"error": f"bad request: {e}"})
+                    return
+                if session is not None:  # the registered settings, whatever the caller sent
+                    env = worker.sessions.get(session.group(1))
+                    if env is None:
+                        self._send(200, _refusal("unknown or finished tuning session"))
+                        return
+                elif not worker.open_access:
+                    self._send(200, _refusal("this worker only serves its registered tuning sessions"))
                     return
                 self._send(200, worker.run(argv, env))
 
@@ -144,14 +162,22 @@ class Worker:
             "memo": memo.stats(),
         }
 
+    def register(self, env: dict[str, str]) -> str:
+        """A session URL (BP_WORKER_URL of one Vibe run) whose requests run with these BP_* settings."""
+        token = uuid.uuid4().hex
+        self.sessions[token] = {k: str(v) for k, v in env.items() if k in tracing.REQUEST_ENV_KEYS and v}
+        return f"{self.url}/s/{token}"
+
+    def unregister(self, session_url: str) -> None:
+        self.sessions.pop(session_url.rstrip("/").rsplit("/", 1)[-1], None)
+
     def run(self, argv: list[str], env: dict[str, str]) -> dict:
         """Run one allowed command with its own stdout/stderr and BP_* settings."""
         t0 = time.monotonic()
         self.requests += 1
         cmd = argv[0] if argv else ""
         if cmd not in ALLOWED:
-            line = json.dumps({"event": "error", "error": f"only `bp {'|'.join(ALLOWED)}` are served here"})
-            return {"returncode": 2, "stdout": line + "\n", "stderr": "", "elapsed_s": 0.0}
+            return _refusal(f"only `bp {'|'.join(ALLOWED)}` are served here")
         out, err = _routed_streams()
         with out.capture() as o, err.capture() as e, tracing.request_env(env):
             if cmd in WEB_AGENT:
@@ -179,6 +205,11 @@ class Worker:
         if self._thread:
             self._thread.join(timeout=5)
         self._stack.close()
+
+
+def _refusal(message: str) -> dict:
+    line = json.dumps({"event": "error", "error": message})
+    return {"returncode": 2, "stdout": line + "\n", "stderr": "", "elapsed_s": 0.0}
 
 
 _STREAM_LOCK = threading.Lock()
@@ -213,8 +244,9 @@ def _safe_dispatch(argv: list[str]) -> int:
 
 @contextmanager
 def serving(port: int = 0, model: str = config.TIMESTRAL_TUNING_MODEL, preload: bool = True) -> Iterator[Worker]:
-    """A worker in a thread of this process for the duration of the block (`bp tune`, `bp loop`)."""
-    w = Worker(port, model).start(preload)
+    """A worker in a thread of this process for the duration of the block (`bp tune`, `bp loop`): it serves
+    only the sessions registered with `register()`."""
+    w = Worker(port, model, open_access=False).start(preload)
     try:
         yield w
     finally:

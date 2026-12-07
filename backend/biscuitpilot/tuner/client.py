@@ -3,6 +3,8 @@ Thin client of `bp worker`, run by the agent workspace's `./bp` wrapper when BP_
 
 Standard library only (run with `python -I -S`): it starts in ~20 ms, sends the command line and the BP_*
 request settings to the worker, prints the worker's stdout / stderr as they are and exits with its code.
+Inside `bp tune` / `bp loop`, BP_WORKER_URL is a session URL and the worker uses that session's registered
+settings instead of the ones sent here (the agent's shell cannot change them).
 Never imports biscuitpilot (that would cost the torch / pandas start the worker exists to avoid).
 """
 

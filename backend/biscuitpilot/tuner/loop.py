@@ -10,7 +10,7 @@
 3. After each freeze, the holdout eval of the frozen set (inside `tune`, Timestral-209M by default).
 4. `variables-report` (reports/variables.md) and `leaderboard` (reports/leaderboard.md, .csv) once.
 
-Prints one JSON summary line; exit code 0 when every target froze a set.
+Prints one JSON summary line; exit code 0 when every target froze a set and got its holdout eval.
 """
 
 from __future__ import annotations
@@ -71,9 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         if args.parallel:
             with ThreadPoolExecutor(max_workers=len(opts)) as pool:
-                results = list(pool.map(lambda o: _safe_tune(o, w.url), opts))
+                results = list(pool.map(lambda o: _safe_tune(o, w), opts))
         else:
-            results = [_safe_tune(o, w.url) for o in opts]
+            results = [_safe_tune(o, w) for o in opts]
 
     from ..forecast import report
 
@@ -99,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
                     "margin_flags",
                     "langfuse_url",
                     "error",
+                    "holdout_error",
                 )
             }
             | {"frozen_vars": (r.get("frozen") or {}).get("vars")}
@@ -108,12 +109,12 @@ def main(argv: list[str] | None = None) -> int:
         "leaderboard": {k: str(v) for k, v in board.items()},
     }
     print(json.dumps(summary, ensure_ascii=False, default=str))
-    return 0 if all(r.get("frozen") for r in results) else 1
+    return 0 if all(r.get("frozen") and not r.get("holdout_error") for r in results) else 1
 
 
-def _safe_tune(opts: run.TuneOptions, worker_url: str) -> dict:
+def _safe_tune(opts: run.TuneOptions, w: worker.Worker) -> dict:
     """`run.tune`, with a crash turned into a summary (the other targets go on)."""
     try:
-        return run.tune(opts, worker_url)
+        return run.tune(opts, w)
     except Exception as e:  # noqa: BLE001 - one target failing must not lose the others' results
         return {"target": opts.target, "error": f"{type(e).__name__}: {e}"}

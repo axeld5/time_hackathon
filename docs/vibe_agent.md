@@ -104,14 +104,16 @@ Status after the tuning-loop PR (`feat/vibe-loop`, section 5): the first two row
 The one-run backtest rule ended with the hackathon, so the 2026-03 holdout window became the loop's
 evaluation set: the agent tunes on the 3 validation folds, the code scores its freeze on the holdout, and the
 leaderboard compares runs. The agent never sees the holdout: no `./bp` command reads it, the worker refuses
-`eval`/`backtest`, and the post-run audit flags `bp eval`, `reports/`, `curl` and direct worker access.
+`eval`/`backtest`, Vibe's shell gets no Langfuse, ClickHouse or H credentials (the holdout scores are posted to
+Langfuse), and the post-run audit flags `bp eval`, `holdout`, `reports`, paths outside the workspace, `curl`,
+Python network imports, environment dumps and direct worker access.
 
 | Piece | What it does |
 |---|---|
 | `bp worker` | One process per loop holding Timestral, the database client and the input caches. The agent's `./bp` is a stdlib client posting to it (about 0.05 s per call instead of 1.5–3 s of process start-up and model load). Parallel targets share it; database access is serialised. |
 | caches + batching | Feature reads (`forecast/memo.py`) are cached for the worker's lifetime; the 3 folds of an experiment are predicted in one batch when their shapes match. |
 | `./bp ablate` | Scores a set and each drop-one subset in one call (reusing past experiments), one table with gain, per-fold gain and a keep/drop verdict. |
-| margin rule | `bp freeze` refuses a set that does not beat history only by the margin on every fold, or (2+ variables) whose drop-one gains are under the margin or not positive on every fold. `--override "<reason>"` is for humans and is written in the rationale. |
+| margin rule | `bp freeze` refuses a set that does not beat history only by the margin on every fold, or (2+ variables) whose drop-one gains are under the margin or not positive on every fold. `--override "<reason>"` is for humans and is written in the rationale; in a tuning session the worker holds the session's metric, margin and agent name (the agent's shell cannot change them) and `freeze` refuses `--override` / `--min-gain`. |
 | `bp eval` | Holdout score (Timestral-209M by default) of a set: the frozen set, history only and seasonal naive, stored in `holdout_evals`. `bp tune` runs it after each freeze and posts Langfuse scores. `bp eval --backfill FILE` recorded and scored the 11 runs of 2026-12-05. |
 | `bp loop` | Re-screens stale targets, tunes each target (one after the other or `--parallel`) on one worker, then writes `reports/variables.md` and the leaderboard. |
 | `bp leaderboard` | `reports/leaderboard.md` / `.csv`, also `GET /api/companies/{id}/tuning-runs`: per run, validation vs holdout, baselines, turns, time, cost, exit reason, margin flags, trace. |

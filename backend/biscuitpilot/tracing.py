@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -152,6 +153,19 @@ def run_cost(export: dict) -> float | None:
     return cost and cost["total"]
 
 
+# What Vibe's shell must not inherit: the tuner agent reads the holdout nowhere, so it gets no Langfuse keys (the
+# holdout scores are posted on its traces), no ClickHouse Cloud credentials and no H key. Vibe itself only needs
+# MISTRAL_API_KEY; the `./bp` tools run in the worker (tune / loop process), which keeps the full environment.
+AGENT_ENV_DENY = re.compile(r"^(LANGFUSE_|CLICKHOUSE_|HAI_)|KEY|SECRET|PASSWORD|TOKEN|CREDENTIAL", re.I)
+AGENT_ENV_ALLOW = frozenset({"MISTRAL_API_KEY"})
+
+
+def agent_env(extra: dict | None = None) -> dict[str, str]:
+    """The environment of an agent subprocess: os.environ without secrets (AGENT_ENV_DENY), plus `extra`."""
+    base = {k: v for k, v in os.environ.items() if k in AGENT_ENV_ALLOW or not AGENT_ENV_DENY.search(k)}
+    return {**base, **{k: str(v) for k, v in (extra or {}).items()}}
+
+
 @dataclass(frozen=True)
 class VibeLimits:
     """Run budget passed to `vibe` (None = no limit)."""
@@ -212,7 +226,7 @@ def vibe_run(
     cmd = vibe_command(prompt_file, system_file, workdir, out_dir, limits)
     prefix = f"[{label}] " if label else ""
     started = time.monotonic()
-    run_env = {**os.environ, **(env or {})}
+    run_env = agent_env(env)
     tool_calls: list[dict] = []
     answer = ""
     with propagate_attributes(

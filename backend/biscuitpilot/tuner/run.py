@@ -28,12 +28,16 @@ import re
 import stat
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 
 from .. import config, context, db, tracing
 from . import output
+
+if TYPE_CHECKING:
+    from .worker import Worker
 
 
 def validate_variables(target: str, variables: list[str], note: str = "") -> dict:
@@ -77,11 +81,14 @@ def validate_variables(target: str, variables: list[str], note: str = "") -> dic
 AUDIT_PATTERNS = {
     "simulator source": re.compile(r"simulate/|biscuitpilot\.simulate|\bbp\s+generate\b"),
     "real data snapshots": re.compile(r"real_data|datasets/|analysis/|data/raw"),
-    "holdout backtest": re.compile(r"\bbacktest\b"),
-    "holdout eval": re.compile(r"\bbp\s+eval\b|holdout_evals|\bleaderboard\b|reports/"),
+    "holdout backtest": re.compile(r"backtest", re.I),  # bp backtest, backtests.csv, holdout_backtest.png
+    "holdout eval": re.compile(r"\bbp\s+eval\b|holdout|\bleaderboard\b|\breports\b", re.I),
+    "outside the workspace": re.compile(r"(?<![.\w])\.\.(?![.\w])|~/|\$HOME\b|\bfind\s+/"),
     "direct database access": re.compile(r"data/chdb|\bchdb\b|clickhouse", re.I),
-    "direct worker access": re.compile(r"BP_WORKER_URL|127\.0\.0\.1|localhost|\bcurl\b|\bwget\b"),
-    "secrets": re.compile(r"\.env\b"),
+    "direct worker access": re.compile(
+        r"BP_WORKER_URL|127\.0\.0\.1|localhost|\bcurl\b|\bwget\b|\b(import|from)\s+(urllib|requests|httpx|http|socket)\b"
+    ),
+    "secrets": re.compile(r"\.env\b|\bprintenv\b|\benv\s*($|[|;>&])|LANGFUSE_|_API_KEY|_SECRET|PASSWORD"),
 }
 
 TOOLS = ("vars", "search-vars", "experiment", "ablate", "history", "freeze", "fetch-series", "discover")
@@ -293,14 +300,25 @@ def _post_scores(trace_id: str | None, scores: dict[str, float | None], comment:
     lf.flush()
 
 
-def tune(opts: TuneOptions, worker_url: str) -> dict:
-    """One Vibe tuning run of `opts.target` against the worker at `worker_url`; returns the run summary."""
+def tune(opts: TuneOptions, w: Worker) -> dict:
+    """One Vibe tuning run of `opts.target` against the worker `w`; returns the run summary."""
+    metric, min_gain = opts.resolved_metric, opts.resolved_min_gain
+    ensure_workspace()
+    session_id = tracing.new_session_id(f"tune-{opts.target}")
+    # the session's settings live in the worker: the agent's shell cannot change them (BP_MIN_GAIN=0 ./bp ...)
+    settings = {"BP_SESSION_ID": session_id, "BP_AGENT": "vibe", "BP_METRIC": metric, "BP_MIN_GAIN": str(min_gain)}
+    session_url = w.register(settings)
+    try:
+        return _tune(opts, session_id, settings, w, session_url)
+    finally:
+        w.unregister(session_url)
+
+
+def _tune(opts: TuneOptions, session_id: str, settings: dict[str, str], w: Worker, worker_url: str) -> dict:
     from ..forecast import holdout, runner
     from . import cli
 
     metric, min_gain = opts.resolved_metric, opts.resolved_min_gain
-    ensure_workspace()
-    session_id = tracing.new_session_id(f"tune-{opts.target}")
     started = _now()
     res = tracing.vibe_run(
         build_prompt(opts.target, opts.max_turns, min_gain, metric),
@@ -319,17 +337,15 @@ def tune(opts: TuneOptions, worker_url: str) -> dict:
             **context.trace_metadata(),
         },
         env={
-            "BP_SESSION_ID": session_id,
-            "BP_AGENT": "vibe",
+            **settings,
             "BP_DATABASE": config.DATABASE,
-            "BP_METRIC": metric,
-            "BP_MIN_GAIN": str(min_gain),
             "BP_WORKER_URL": worker_url,
             "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",
         },
         echo=not opts.quiet,
         label=opts.target,
     )
+    w.unregister(worker_url)  # Vibe is done: nothing may call the tools of this session any more
 
     warnings = audit(res["tool_calls"])
     if res.get("trace_id"):
@@ -404,15 +420,21 @@ def tune(opts: TuneOptions, worker_url: str) -> dict:
         "margin_flags": [m.as_dict() for m in margin],
         "audit_warnings": len(warnings),
     }
-    scores: dict[str, float | None] = {f"val_{metric}": _finite(val_score), "margin_flags": float(len(margin))}
+    scores: dict[str, float | None] = {f"val_{metric}": _finite(val_score)}
     if not fresh:
         summary["error"] = "Vibe did not freeze a config in this run"
-    elif opts.eval_model:
-        ev = holdout.run(opts.target, frozen_vars, opts.eval_model, holdout.Source.AUTO, session_id)
-        methods = ev["methods"]
-        summary["holdout"] = {"model": ev["model"], **{m: v[metric] for m, v in methods.items()}}
-        scores[f"holdout_{metric}"] = methods[holdout.Method.CONFIG][metric]
-        scores[f"holdout_{metric}_history_only"] = methods[holdout.Method.HISTORY_ONLY][metric]
+    else:
+        scores["margin_flags"] = float(len(margin))  # not checked without a freeze (tuning_runs: -1)
+    if fresh and opts.eval_model:
+        try:
+            ev = holdout.run(opts.target, frozen_vars, opts.eval_model, holdout.Source.AUTO, session_id)
+        except Exception as e:  # noqa: BLE001 - the run and its freeze are recorded; `bp eval` can redo this
+            summary["holdout_error"] = f"{type(e).__name__}: {e}"
+        else:
+            methods = ev["methods"]
+            summary["holdout"] = {"model": ev["model"], **{m: v[metric] for m, v in methods.items()}}
+            scores[f"holdout_{metric}"] = methods[holdout.Method.CONFIG][metric]
+            scores[f"holdout_{metric}_history_only"] = methods[holdout.Method.HISTORY_ONLY][metric]
     if fresh and res["returncode"] != 0:  # e.g. the turn limit reached right after the freeze
         summary["note"] = f"vibe exited with {res['returncode']} after freezing; the frozen config is valid"
     _post_scores(res.get("trace_id"), scores, f"bp tune {opts.target}, session {session_id}")
@@ -462,7 +484,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     db.init_schema()
     with worker.serving() as w:
-        summary = tune(options(args, args.target), w.url)
+        summary = tune(options(args, args.target), w)
     print(json.dumps(summary, ensure_ascii=False, default=str))
     print(f"Langfuse trace: {summary['langfuse_url']}")
-    return 0 if summary.get("frozen") else 1
+    return 0 if summary.get("frozen") and not summary.get("holdout_error") else 1

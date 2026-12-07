@@ -109,8 +109,8 @@ Freezes the final variable set. It must be a set you already evaluated with `./b
 - the set must beat the history-only baseline by at least the margin on EVERY validation fold;
 - with 2 or more variables, each one needs a drop-one result (`./bp ablate`) showing that dropping it costs
   at least the margin on the mean and loses on every fold.
-When it refuses, drop the failing variables, evaluate the smaller set, and freeze that. (`--override
-"<reason>"` exists for human reviewers; an override is recorded and counted against the run.)
+When it refuses, drop the failing variables, evaluate the smaller set, and freeze that. The margin is set for
+your run: it cannot be lowered or overridden from here.
 
 ## Rules
 - Only use `./bp`. Do not read or modify files outside this directory, and do not query databases or open
