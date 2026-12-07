@@ -1,6 +1,7 @@
 // Mock "intelligence" layer behind the Control Tower (/control-tower): market signals picked up by the
 // agents, the indicators they turned into model variables (with proof of lift), supplier reliability
-// scorecards with renegotiation levers, and the decision queue. Illustrative values only (demo data),
+// scorecards with renegotiation levers, and the decision queue. ILLUSTRATIVE VALUES ONLY (concept data, also
+// shown in production): every screen that reads this file marks them with "◇ illustrative".
 // consistent with the story in lib/mocks (Turkish hazelnut collapse, Belgian cocoa shortfalls).
 // None of this is in the HTTP contract yet. Needed endpoints: /api/signals, /api/indicators,
 // /api/suppliers/scorecards, /api/decisions (plus a supplier company name in the master data).
@@ -858,7 +859,7 @@ export const DECISIONS: Decision[] = [
     signals: ["sig-tr-crop", "sig-tr-strike", "sig-it-harvest"],
     indicators: ["tr_hazelnut_crop_estimate", "black_sea_frost_days", "tr_port_strike"],
     suppliers: ["hazelnuts__TR", "hazelnuts__IT", "hazelnuts__GE"],
-    proposals: ["prop-2026m12-001", "prop-2026m12-002", "prop-2026m12-003"],
+    proposals: ["prop-2026m11-001", "prop-2026m11-002", "prop-2026m11-003"],
     confidence: "high",
   },
   {
@@ -896,7 +897,7 @@ export const DECISIONS: Decision[] = [
     signals: ["sig-cocoa-futures", "sig-be-maint", "sig-ci-rain"],
     indicators: ["ice_cocoa_front_month", "be_processor_maintenance", "cocoa_drought_ivory_coast"],
     suppliers: ["fat_reduced_cocoa__NL", "fat_reduced_cocoa__DE", "fat_reduced_cocoa__BE"],
-    proposals: ["prop-2026m12-004", "prop-2026m12-005"],
+    proposals: ["prop-2026m11-004", "prop-2026m11-005"],
     confidence: "medium",
   },
   {
@@ -934,7 +935,7 @@ export const DECISIONS: Decision[] = [
     signals: ["sig-eudr"],
     indicators: [],
     suppliers: ["palm_oil__NL", "palm_oil__ES"],
-    proposals: ["prop-2026m12-008"],
+    proposals: ["prop-2026m11-008"],
     confidence: "high",
   },
   {
@@ -953,7 +954,7 @@ export const DECISIONS: Decision[] = [
     signals: [],
     indicators: [],
     suppliers: ["wheat_flour__DE", "sugar__DE", "palm_oil__NL", "skimmed_milk_powder__GB"],
-    proposals: ["prop-2026m12-006", "prop-2026m12-007", "prop-2026m12-008", "prop-2026m12-009"],
+    proposals: ["prop-2026m11-006", "prop-2026m11-007", "prop-2026m11-008", "prop-2026m11-009"],
     confidence: "high",
   },
 ];
@@ -974,12 +975,12 @@ export const VALUE = {
   signals_total: SIGNALS.length,
   indicators_kept: INDICATORS.filter((i) => i.status === "kept").length,
   indicators_found_by_agents: INDICATORS.filter((i) => i.found_by !== "Analyst" && i.status === "kept").length,
-  /** Holdout WAPE on demand: seasonal naive vs Timestral + agents (from the backtest mock). */
-  demand_wape_naive: 0.14,
-  demand_wape_agents: 0.061,
+  /** Holdout WAPE on demand, 2026-03..08 (reports/backtests.csv): the seasonal naive wins on demand. */
+  demand_wape_naive: 0.0278,
+  demand_wape_agents: 0.0635,
   /** Error reduction on supplier forecasts attributable to agent-found indicators (points of WAPE). */
   supply_wape_gain_pts: 0.058,
-  /** Back-tested value of the forecast on the Sep 2025 → Feb 2026 holdout. */
+  /** Illustrative: not back-tested (concept figure). */
   stockouts_avoided_eur: 410_000,
   overstock_avoided_eur: 96_000,
 };

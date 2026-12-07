@@ -71,7 +71,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
   };
 
   return (
-    <article className="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 shadow-sm" aria-labelledby={`${ids}-t`}>
+    <article className="flex min-w-0 flex-col border border-line bg-surface p-4" aria-labelledby={`${ids}-t`}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 id={`${ids}-t`} className="font-semibold text-ink">
@@ -91,7 +91,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
           </div>
         </div>
         <div className="text-right">
-          <p className="tabular text-lg font-semibold text-navy-900">{fmtQty(effectiveQty, p.unit)}</p>
+          <p className="tabular text-lg font-semibold text-ink">{fmtQty(effectiveQty, p.unit)}</p>
           {p.status === "modified" && p.qty_override != null && (
             <p className="tabular text-xs text-muted line-through">{fmtQty(p.qty, p.unit)}</p>
           )}
@@ -119,8 +119,8 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
         </div>
       </dl>
 
-      <div className="mt-3 rounded-lg bg-caramel-50 p-3 text-sm">
-        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-caramel-700">Explanation (Mistral Large 4)</p>
+      <div className="mt-3 bg-paper-2 p-3 text-sm">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-2">Explanation (Mistral Large 4)</p>
         <p className="text-ink">{p.explanation}</p>
         {p.event_adjusted && <ProposalEvents events={p.events ?? []} />}
         <div className="mt-2">
@@ -129,13 +129,13 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 rounded-md bg-crit-bg px-3 py-2 text-sm text-crit-ink">
+        <p role="alert" className="mt-3 bg-crit-bg px-3 py-2 text-sm text-act">
           {error}
         </p>
       )}
 
       {mode === "modify" && (
-        <div className="mt-3 space-y-2 rounded-lg border border-line p-3">
+        <div className="mt-3 space-y-2 border border-line p-3">
           <label className="block text-sm">
             <span className="text-muted">New quantity ({unitLabel(p.unit)})</span>
             <input
@@ -145,12 +145,12 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
               step="any"
               value={qty}
               onChange={(e) => setQty(e.target.value)}
-              className="tabular mt-1 w-full rounded-md border border-line px-2 py-1.5"
+              className="tabular mt-1 w-full border border-line px-2 py-1.5"
             />
           </label>
           <label className="block text-sm">
             <span className="text-muted">Comment (optional)</span>
-            <input value={comment} onChange={(e) => setComment(e.target.value)} className="mt-1 w-full rounded-md border border-line px-2 py-1.5" />
+            <input value={comment} onChange={(e) => setComment(e.target.value)} className="mt-1 w-full border border-line px-2 py-1.5" />
           </label>
           <div className="flex flex-wrap gap-2">
             <Button onClick={modify} disabled={busy}>
@@ -164,7 +164,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
       )}
 
       {mode === "reject" && (
-        <div className="mt-3 space-y-2 rounded-lg border border-crit-ink/25 p-3">
+        <div className="mt-3 space-y-2 border border-act/25 p-3">
           <label className="block text-sm">
             <span className="text-muted">Reason for rejection</span>
             <textarea
@@ -172,7 +172,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="E.g. stock already sufficient, origin to avoid…"
-              className="mt-1 w-full rounded-md border border-line px-2 py-1.5"
+              className="mt-1 w-full border border-line px-2 py-1.5"
             />
           </label>
           <div className="flex flex-wrap gap-2">
@@ -206,7 +206,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
           </Button>
         )}
         {poId && (
-          <p className="text-sm text-good-ink">
+          <p className="text-sm text-ink">
             <span aria-hidden>✓</span> Written to the outbox — <span className="tabular font-medium">{poId}</span>
           </p>
         )}
@@ -225,7 +225,7 @@ export function ProposalCard({ proposal, decidedBy, showMaterial = true }: { pro
             {fmtQty(effectiveQty, p.unit)} of {p.material_name.toLowerCase()} from {p.supplier_name}, delivery expected in {fmtPeriod(p.delivery_period)} (
             {fmtEur(effectiveCost)}).
           </p>
-          <p className="mt-2 font-medium text-navy-900">No order is sent: this writes to the outbox.</p>
+          <p className="mt-2 font-medium text-ink">No order is sent: this writes to the outbox.</p>
         </ConfirmDialog>
       )}
     </article>
@@ -262,7 +262,7 @@ export function ConfirmDialog({
         e.preventDefault();
         onCancel();
       }}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-5 text-sm text-ink shadow-xl backdrop:bg-scrim/50"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] border border-line bg-surface p-5 text-sm text-ink backdrop:bg-scrim/50"
     >
       <h2 id={id} className="mb-2 text-base font-semibold">
         {title}

@@ -41,7 +41,7 @@ export function ProcurementView() {
                 {materials.data.map((m) => (
                   <tr key={m.material_id} className="border-b border-line last:border-0 hover:bg-bg/60">
                     <th scope="row" className="px-4 py-2.5 font-medium sm:pl-0">
-                      <Link href={`/procurement/${m.material_id}`} className="text-navy-800 hover:underline">
+                      <Link href={`/procurement/${m.material_id}`} className="text-ink hover:underline">
                         {m.name}
                       </Link>
                     </th>
@@ -49,7 +49,7 @@ export function ProcurementView() {
                     <td className="px-3 py-2.5 text-right text-muted">{fmtQty(m.need_horizon_p90, m.unit)}</td>
                     <td className="px-3 py-2.5 text-right">{fmtQty(m.stock, m.unit)}</td>
                     <td className="px-3 py-2.5 text-right">{fmtQty(m.on_order, m.unit)}</td>
-                    <td className={`px-3 py-2.5 text-right ${m.cover_months < 1 ? "font-semibold text-crit-ink" : ""}`}>
+                    <td className={`px-3 py-2.5 text-right ${m.cover_months != null && m.cover_months < 1 ? "font-semibold text-act" : ""}`}>
                       {fmtMonths(m.cover_months)}
                     </td>
                     <td className="px-3 py-2.5">
@@ -57,7 +57,7 @@ export function ProcurementView() {
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       {m.pending_proposals > 0 ? (
-                        <Link href={`/procurement/${m.material_id}#proposals`} className="font-medium text-caramel-700 hover:underline">
+                        <Link href={`/procurement/${m.material_id}#proposals`} className="font-medium text-ink-2 hover:underline">
                           {m.pending_proposals} pending
                         </Link>
                       ) : (

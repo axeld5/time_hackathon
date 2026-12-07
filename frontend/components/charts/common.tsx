@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { fmtCompact, fmtPeriod } from "@/lib/format";
+import { useReducedMotion } from "@/lib/motion";
 
 /** Riskstral: series are a neutral ink ramp; risk colours (ACT, WATCH) are reserved for risk. */
 export const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"] as const;
@@ -24,6 +25,12 @@ export const METHOD_COLOR: Record<string, string> = {
   timestral_vibe: SERIES[2],
   timestral_enriched: SERIES[0],
 };
+
+/** Entrance animation for the key charts (series draw in once); off with prefers-reduced-motion. */
+export function useChartAnimation(delay = 0) {
+  const reduced = useReducedMotion();
+  return { isAnimationActive: !reduced, animationBegin: delay, animationDuration: 900, animationEasing: "ease-out" } as const;
+}
 
 export const axisProps = {
   tick: TICK,
@@ -71,7 +78,7 @@ export function ChartLegend({ items }: { items: LegendItem[] }) {
               type="button"
               aria-pressed={it.active !== false}
               onClick={it.onToggle}
-              className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 hover:bg-bg aria-[pressed=false]:opacity-45"
+              className="inline-flex items-center gap-1.5 border border-line px-2 py-0.5 hover:bg-bg aria-[pressed=false]:opacity-45"
             >
               <Swatch color={it.color} kind={it.kind} />
               <span>{it.label}</span>
@@ -141,7 +148,7 @@ export function DataTable({
   return (
     <details className="mt-2 text-xs text-muted">
       <summary className="cursor-pointer select-none font-mono text-[12px] underline underline-offset-2 hover:text-ink">Show data (table)</summary>
-      <div className="mt-2 max-h-64 overflow-auto rounded-md border border-line">
+      <div className="mt-2 max-h-64 overflow-auto border border-line">
         <table className="tabular w-full text-left">
           <caption className="sr-only">{caption}</caption>
           <thead className="sticky top-0 bg-bg text-ink">

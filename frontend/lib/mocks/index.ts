@@ -4,6 +4,7 @@
 import {
   AS_OF,
   DISCLAIMER,
+  HOLDOUT_DECISION,
   HORIZON_MONTHS,
   LIVE_DECISION,
   MATERIALS,
@@ -135,7 +136,7 @@ function proposal(
   const unit = priceAt(supplierSeries[supplier_id], delivery_period);
   const qty = roundQty(avgNeed(material_id, "need_p90") * monthsOfNeed);
   return {
-    proposal_id: `prop-2026m12-${String(n).padStart(3, "0")}`,
+    proposal_id: `prop-2026m11-${String(n).padStart(3, "0")}`,
     material_id,
     material_name: m.name,
     unit: m.unit,
@@ -491,7 +492,7 @@ export const mockApi: ApiClient = {
         `Fold ${folds[0]}: WAPE ${PCT(after + 0.004)}.`,
         `Fold ${folds[1]}: WAPE ${PCT(after - 0.003)}.`,
         `Fold ${folds[2]}: WAPE ${PCT(after - 0.001)}.`,
-        "Holdout (decision 2025-09-01) not accessed: assert_tuning_allowed guard active.",
+        `Holdout (decision ${HOLDOUT_DECISION}) not accessed: assert_tuning_allowed guard active.`,
         delta < 0
           ? `Result: WAPE ${PCT(after)} vs ${PCT(ref)} → variable kept.`
           : `Result: WAPE ${PCT(after)} vs ${PCT(ref)} → variable dropped again.`,
@@ -525,12 +526,12 @@ export const mockApi: ApiClient = {
       "discover",
       [
         `H agent: request “${query}”.`,
-        "Opening the browser, searching “Turkey hazelnut harvest frost 2025”.",
-        "Reading: Giresun hazelnut board statement, 2025 crop down about 40%.",
-        "Searching “port strike notice January 2027”: notices found for Marseille-Fos and Le Havre.",
-        "Searching “Festival de Cornouaille 2027 dates”: 21–26 July 2027, Quimper.",
-        "Searching “cocoa 2026/27 season rainfall”: rainfall deficit in Ivory Coast.",
-        "Saving the signals to external_signals (announcement date before the decision month).",
+        "Opening the browser, searching “Turkey hazelnut frost April 2025”.",
+        "Reading: April 2025 frost damage in the Black Sea orchards (announced 2025-08-10).",
+        "Searching “Georgia hazelnut crop 2026”: crop damage reported, announced 2026-10-29.",
+        "Searching “cocoa price record 2025”: record cocoa prices, announced 2025-02-06.",
+        "bp verify-signals: source dates checked against the announcement (more than 45 days apart = rejected).",
+        "Saving the verified signals to external_signals (announcement date before the decision month).",
       ],
       () => {
         const added: string[] = [];
@@ -542,7 +543,7 @@ export const mockApi: ApiClient = {
           }
         }
         return {
-          signals: ["turkey_hazelnut_frost_2025", "port_strikes", "festival_cornouaille", ...added],
+          signals: ["turkey_april_frost_hazelnut_crop_damage", "cocoa_price_record_surge", ...added],
           new_variables: added,
           langfuse_url: trace("h-agent-discover"),
         };

@@ -85,3 +85,28 @@ The light theme predates these targets. Ink, ink-2 and muted pass. `--muted-2` t
 - `components/ThemeToggle.tsx` is the button in the top bar. It flips the attribute and stores the choice, which then wins over the operating system. While nothing is stored, the page follows a change of the system setting live.
 - The switch is animated with the View Transitions API: the new theme is revealed in a circle that grows from the toggle over 450 ms. Without `document.startViewTransition`, or with `prefers-reduced-motion: reduce`, the theme switches instantly. There is no global colour transition.
 - The `theme-color` meta tag cannot read CSS variables. It repeats the two `--paper` values in `app/layout.tsx` and follows the operating system, not the stored choice.
+
+## Motion
+
+Motion makes the product feel alive without adding colour. Ink, rules, type and scale move; a colour never changes
+meaning while it animates. Every animation stops under `prefers-reduced-motion: reduce`: CSS animations are switched off in
+the reduced-motion block of `globals.css`, and the JavaScript ones read `useReducedMotion()` (`lib/motion.ts`) and show
+their final state at once.
+
+| Where | What | How |
+|---|---|---|
+| Every route | The old page leaves in 140 ms, the new one rises 14 px with a short blur in 420 ms. The header stays put. | React `<ViewTransition>` in each `page.tsx` (`components/motion/PageTransition.tsx`), classes `.page-enter` / `.page-exit`. `<Link>` navigations animate; browser back/forward does not. |
+| Theme toggle | The new theme is revealed in a circle from the toggle (450 ms). | View Transitions API, `ThemeToggle.tsx`. |
+| Key figures | Count up from zero when they come into view (1.1 s, ease-out). | `CountUp` (`components/motion/CountUp.tsx`); `KpiTile` and the Control Tower headline use it for string values. The server renders the final value. |
+| Key charts | Series draw in once (900 ms). | `useChartAnimation()` in `components/charts/common.tsx`: overview demand, backtest bars and holdout, experiment timeline, material flow. Other charts stay still. |
+| Control Tower grid | Cells appear in a diagonal stagger (35 ms a step). | `.cell-reveal` with an inline `animation-delay`. |
+| Loading | Placeholders shaped like the content (figures, chart, rows, heat grid) with a slow sheen. | `components/motion/Skeleton.tsx`, `.skeleton`. |
+| Landing | Logo bars swing into a forecast fan; the fan, the stock line and the Act marker draw in; the pipeline packet runs along its rule; holdout bars grow when scrolled into view; the stack strip scrolls. | `components/landing/*`, `.hero-*`, `.draw`, `.packet`, `.grow-x`, `.marquee`. |
+| `/how-it-works` | Each scene is a pure function of its clock `t`, so pause, seek (`?at=`) and reduced motion are exact. | `components/story/*`, `useClock()`. |
+
+Rules of thumb:
+
+- Ease out for entrances (`--ease-out`), ease in-out for things that travel (`--ease-in-out`). Exits are faster than entrances.
+- Move 14–24 px at most. Prefer opacity, a short blur or a drawn stroke to large movements.
+- A pulsing square (`.beat`) marks a live risk or a running job. It always sits next to a label.
+- No animated colour shifts, no shadows, no rounded corners, even mid-animation.

@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { HoldoutChart, WapeBars } from "@/components/charts/EvalCharts";
 import { METHOD_COLOR } from "@/components/charts/common";
-import { Card, ErrorState, Loading, Note, PageHeader, Tabs } from "@/components/ui";
+import { SkeletonChart } from "@/components/motion/Skeleton";
+import { Card, ErrorState, Note, PageHeader, Tabs } from "@/components/ui";
 import { USE_MOCKS } from "@/lib/api";
-import { asRatio, fmtDec1, fmtDec2, fmtEur2, fmtInt, fmtPct, fmtPeriod, fmtPeriodRange, fmtRatioPct } from "@/lib/format";
+import { asRatio, fmtDec1, fmtDec2, fmtEur2, fmtInt, fmtPeriod, fmtPeriodRange, fmtRatioPct } from "@/lib/format";
 import { useBacktest } from "@/lib/hooks";
 import { METHOD_LABEL, TARGET_DESCRIPTION, TARGET_LABEL } from "@/lib/reference";
 import type { BacktestMethod, Target } from "@/lib/types";
@@ -14,14 +15,14 @@ const VALUE_FMT: Record<string, (v: number | null) => string> = {
   demand: (v) => (v == null ? "—" : `${fmtInt(v)} t`),
   price: (v) => fmtEur2(v),
   delay: (v) => (v == null ? "—" : `${fmtDec1(v)} days`),
-  volume: (v) => (v == null ? "—" : fmtPct(v * 100)),
+  volume: (v) => (v == null ? "—" : `${fmtInt(v)} t`),
 };
 
 const SERIES_NOTE: Record<string, string> = {
   demand: "Total monthly demand (t, all channels).",
-  price: "Aggregated price of the supplier series.",
+  price: "Mean import unit value over the import flows (€/kg).",
   delay: "Aggregated average supplier delay (days).",
-  volume: "Aggregated supplier fill rate.",
+  volume: "Total import volume over the import flows (t).",
 };
 
 /** Highlights the Christmas season (November to December) found in the series, derived from the dates only. */
@@ -53,8 +54,9 @@ export function BacktestView() {
         subtitle="Frozen evaluation on a holdout the tuner never saw: evidence that the variables chosen by Mistral Vibe improve the out-of-sample forecast."
       >
         {USE_MOCKS && (
-          <span className="rounded-full bg-caramel-100 px-2 py-0.5 text-xs font-medium text-caramel-700 ring-1 ring-inset ring-caramel-700/25">
-            Illustrative scores (mock)
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.05em] text-muted">
+            <span aria-hidden className="inline-block h-2 w-2 bg-watch" />
+            Real WAPEs, illustrative series (demo data)
           </span>
         )}
       </PageHeader>
@@ -63,13 +65,13 @@ export function BacktestView() {
         <strong>Protocol.</strong> Decision in {fmtPeriod(t?.decision_period)}, horizon of {t?.series.length || "—"} months
         {firstPeriod && lastPeriod ? ` (${fmtPeriodRange(firstPeriod, lastPeriod)})` : ""}. Mistral Vibe tuned the variables on earlier
         validation folds only; any attempt to use the holdout during tuning raises an error
-        (<code className="text-xs">HoldoutAccessError</code>). The holdout is scored once, after the configuration is frozen.
+        (<code className="font-mono text-[12px]">HoldoutAccessError</code>). The holdout is scored once, after the configuration is frozen.
       </Note>
 
       {error ? (
         <ErrorState error={error} onRetry={() => mutate()} />
       ) : !data || !t ? (
-        <Loading height={420} />
+        <SkeletonChart height={420} label="Loading the backtest" />
       ) : (
         <>
           <Tabs
@@ -88,7 +90,7 @@ export function BacktestView() {
               <WapeBars methods={methods} />
               {gain != null && (
                 <p className="mt-3 text-sm text-ink">
-                  Timestral + Vibe: <strong>{fmtDec1(gain)} pp</strong> lower WAPE than the seasonal naive
+                  Timestral + Vibe: <strong>{fmtDec1(Math.abs(gain))} pp</strong> {gain >= 0 ? "lower" : "higher"} WAPE than the seasonal naive
                   {enriched ? (
                     <>
                       ; with the H agent&apos;s signals: <strong>{fmtRatioPct(enriched.wape)}</strong>.
@@ -104,7 +106,7 @@ export function BacktestView() {
               <div className="-mx-4 overflow-x-auto sm:mx-0">
                 <table className="tabular w-full min-w-[640px] text-left text-sm">
                   <thead>
-                    <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                    <tr className="label border-b border-line">
                       <th scope="col" className="px-4 py-2 font-medium sm:pl-0">Method</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">WAPE</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">WQL</th>
@@ -119,7 +121,7 @@ export function BacktestView() {
                       <tr key={m.method} className="border-b border-line align-top last:border-0">
                         <th scope="row" className="px-4 py-2.5 font-medium sm:pl-0">
                           <span className="flex items-center gap-2">
-                            <span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: METHOD_COLOR[m.method] }} />
+                            <span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0" style={{ background: METHOD_COLOR[m.method] }} />
                             {METHOD_LABEL[m.method as BacktestMethod] ?? m.method}
                           </span>
                         </th>

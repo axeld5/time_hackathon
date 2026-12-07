@@ -8,11 +8,14 @@
 // Data: the latest published plan of the company API (docs/API_CONTRACT.md): inventory projections,
 // risks and proposals computed and stored by the backend. Levels come from the backend's risks, never
 // from thresholds in the browser. Columns the backend does not produce yet (paid vs market, indicators,
-// supplier grades, renegotiation decisions) keep the concept data of lib/intel and are marked "demo".
+// supplier grades, renegotiation decisions) keep the concept data of lib/intel and are marked "illustrative"
+// (an open diamond and an italic value), in mock mode and in production alike.
 
 import { useMemo, useState, type ReactNode } from "react";
 import { MaterialFlowChart } from "@/components/charts/SupplyCharts";
 import { LiveSignalList } from "@/components/events";
+import { CountUp } from "@/components/motion/CountUp";
+import { SkeletonGrid, SkeletonRows } from "@/components/motion/Skeleton";
 import { cx, ErrorState } from "@/components/ui";
 import { usePlanData, type PlanData } from "@/lib/contract/hooks";
 import { useLiveSignals } from "@/lib/hooks";
@@ -149,8 +152,14 @@ const CELL: Record<Level, string> = {
   na: "bg-transparent text-muted-2 outline outline-1 -outline-offset-1 outline-line",
 };
 
+/** Marks a concept value from lib/intel: illustrative, not computed by the backend. */
 function Demo() {
-  return <span className="ml-1 font-mono text-[9px] uppercase tracking-[0.05em] text-muted-2">demo</span>;
+  return (
+    <span title="Illustrative: concept data, not computed by the backend yet" className="ml-1 font-mono text-[10px] text-muted-2">
+      <span aria-hidden>◇</span>
+      <span className="sr-only">(illustrative)</span>
+    </span>
+  );
 }
 
 export function ControlTower() {
@@ -208,7 +217,7 @@ function Tower() {
       ) : noPlan ? (
         <p className="font-mono text-[12px] text-muted">No published plan yet: run `bp propose` on the backend.</p>
       ) : !data || !rows.length ? (
-        <p className="font-mono text-[12px] text-muted">Loading…</p>
+        <SkeletonGrid />
       ) : screen === "grid" ? (
         <Grid data={data} rows={rows} supplierName={supplierName} onOpen={openMaterial} onDecisions={() => setScreen("decisions")} />
       ) : screen === "material" && current ? (
@@ -268,7 +277,7 @@ function Headline({ label, title, figures }: { label: string; title: ReactNode; 
             <>
               <span className="figure flex items-center gap-1.5 text-[22px] text-ink">
                 {f.act && <Square level="act" />}
-                {f.value}
+                {typeof f.value === "string" || typeof f.value === "number" ? <CountUp value={f.value} delay={i * 90} /> : f.value}
               </span>
               <span className={cx("block text-[11.5px] text-muted", f.onClick && "underline underline-offset-2")}>{f.label}</span>
             </>
@@ -313,7 +322,7 @@ function Grid({
           { value: high, label: "high risks in the plan", act: high > 0 },
           { value: fmtEurCompact(open.reduce((a, p) => a + effCost(p), 0)), label: "purchases awaiting approval" },
           { value: open.length, label: "decisions waiting →", onClick: onDecisions },
-          { value: fmtEurCompact(VALUE.renego_potential_eur), label: <>recoverable by renegotiation<Demo /></> },
+          { value: <span className="italic text-ink-2">{fmtEurCompact(VALUE.renego_potential_eur)}</span>, label: <>recoverable by renegotiation, illustrative<Demo /></> },
         ]}
       />
       <div className="-mx-1 overflow-x-auto px-1">
@@ -338,16 +347,20 @@ function Grid({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {rows.map((r, ri) => (
               <tr key={r.id} onClick={() => onOpen(r.id)} className="group cursor-pointer">
-                <td className="border-b border-line px-2 py-1.5 group-hover:bg-paper-2">
+                <td className="cell-reveal border-b border-line px-2 py-1.5 group-hover:bg-paper-2" style={{ animationDelay: `${ri * 35}ms` }}>
                   <span className="flex items-center gap-2">
                     <Square level={r.overall} />
                     <span className="text-[13px] font-medium text-ink group-hover:underline">{r.name}</span>
                   </span>
                 </td>
                 {cells(r, supplierName).map((c, i) => (
-                  <td key={i} className={cx("max-w-[180px] truncate whitespace-nowrap px-2 py-1.5 font-mono tabular group-hover:brightness-[0.97]", CELL[c.lvl], COLS[i].demo && "italic")}>
+                  <td
+                    key={i}
+                    className={cx("cell-reveal max-w-[180px] truncate whitespace-nowrap px-2 py-1.5 font-mono tabular group-hover:brightness-[0.97]", CELL[c.lvl], COLS[i].demo && "italic")}
+                    style={{ animationDelay: `${(ri + i) * 35 + 120}ms` }}
+                  >
                     {c.content}
                   </td>
                 ))}
@@ -358,7 +371,7 @@ function Grid({
       </div>
       <p className="mt-3 max-w-5xl font-mono text-[10.5px] leading-relaxed text-muted">
         Plan {data.plan.plan_id}, published {fmtPeriod(data.plan.decision_period)}. Levels are the plan&apos;s risks computed by the backend: cover = projected stock after the first month (shortage, unmet need); price outlook = supplier price
-        forecast rising &gt; 15 %; weakest supplier = lowest forecast availability; market signals = verified events applied to the plan. Columns marked demo (paid vs market, indicators) are concept data, not computed yet.
+        forecast rising &gt; 15 %; weakest supplier = lowest forecast availability; market signals = verified events applied to the plan. Columns marked ◇ (paid vs market, indicators) and the renegotiation figure are illustrative concept data, not computed by the backend yet.
       </p>
       <Section
         className="mt-6 max-w-3xl"
@@ -370,7 +383,7 @@ function Grid({
         ) : live.data ? (
           <LiveSignalList signals={live.data} />
         ) : (
-          <p className="font-mono text-[12px] text-muted">Loading…</p>
+          <SkeletonRows rows={3} label="Loading live signals" />
         )}
       </Section>
     </div>
@@ -589,7 +602,7 @@ function DecisionsScreen({ data, who, onDrill, onMaterial }: { data: PlanData; w
         ))}
       </Section>
       {concept.length > 0 && (
-        <Section label={<>Supplier actions · concept<Demo /></>} aside="kept in this browser, nothing is sent" className="mt-8">
+        <Section label={<>Supplier actions · illustrative concept<Demo /></>} aside="kept in this browser, nothing is sent" className="mt-8">
           {concept.map((d) => (
             <ConceptDecisionRow key={d.id} decision={d} onDrill={onDrill} onMaterial={onMaterial} />
           ))}

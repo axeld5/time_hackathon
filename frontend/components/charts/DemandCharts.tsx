@@ -3,7 +3,7 @@
 import { Area, AreaChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { fmtInt, fmtPeriod, fmtQty } from "@/lib/format";
 import type { ChannelDemand, DemandTotalPoint } from "@/lib/types";
-import { ChartLegend, DataTable, GRID, HALO, INK, PAPER, SERIES, axisProps, makeTooltip, yAxisProps } from "./common";
+import { ChartLegend, DataTable, GRID, HALO, INK, PAPER, SERIES, axisProps, makeTooltip, yAxisProps, useChartAnimation } from "./common";
 
 type TotalRow = DemandTotalPoint & { band: [number, number] };
 
@@ -15,6 +15,7 @@ const totalTooltip = makeTooltip<TotalRow>((d) => [
 ]);
 
 export function DemandTotalChart({ data, height = 300 }: { data: DemandTotalPoint[]; height?: number }) {
+  const anim = useChartAnimation();
   const rows: TotalRow[] = data.map((d) => ({ ...d, band: [d.p10, d.p90] }));
   const hasActual = data.some((d) => d.actual != null);
   const hasLastYear = data.some((d) => d.last_year != null);
@@ -35,12 +36,12 @@ export function DemandTotalChart({ data, height = 300 }: { data: DemandTotalPoin
             <XAxis dataKey="period" {...axisProps} tickFormatter={fmtPeriod} minTickGap={16} />
             <YAxis {...yAxisProps} />
             <Tooltip content={totalTooltip} cursor={{ stroke: INK, strokeWidth: 1 }} />
-            <Area dataKey="band" stroke="none" fill={SERIES[0]} fillOpacity={0.14} isAnimationActive={false} activeDot={false} />
+            <Area dataKey="band" stroke="none" fill={SERIES[0]} fillOpacity={0.14} {...anim} activeDot={false} />
             {hasLastYear && (
-              <Line dataKey="last_year" stroke={SERIES[1]} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+              <Line dataKey="last_year" stroke={SERIES[1]} strokeWidth={2} strokeDasharray="5 4" dot={false} {...anim} />
             )}
-            <Line dataKey="p50" stroke={SERIES[0]} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: HALO, strokeWidth: 2 }} isAnimationActive={false} />
-            {hasActual && <Line dataKey="actual" stroke={INK} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls={false} />}
+            <Line dataKey="p50" stroke={SERIES[0]} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: HALO, strokeWidth: 2 }} {...anim} />
+            {hasActual && <Line dataKey="actual" stroke={INK} strokeWidth={2} dot={false} {...anim} connectNulls={false} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

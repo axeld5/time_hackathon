@@ -67,7 +67,7 @@ export default function SupplierMap({
   ];
   const ordered = [...origins].sort((a, b) => RISK_RADIUS[a.risk] - RISK_RADIUS[b.risk]);
   return (
-    <div style={{ height }} className="overflow-hidden rounded-lg border border-line">
+    <div style={{ height }} className="overflow-hidden border border-line">
       <MapContainer
         key={view}
         bounds={bounds}

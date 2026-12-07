@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
 done
 
 URL="http://localhost:$PORT"
-ROUTES="/control-tower / /procurement /procurement/hazelnuts /suppliers /backtest /experiments"
+ROUTES="/ /how-it-works /control-tower /overview /procurement /procurement/hazelnuts /suppliers /backtest /experiments"
 
 check() {
   local fail=0 code

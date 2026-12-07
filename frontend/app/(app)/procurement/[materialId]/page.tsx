@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Loading } from "@/components/ui";
+import { PageTransition } from "@/components/motion/PageTransition";
+import { SkeletonChart } from "@/components/motion/Skeleton";
 import { MaterialView } from "@/components/views/MaterialView";
 import { MATERIAL_IDS } from "@/lib/reference";
 
@@ -20,8 +21,10 @@ async function MaterialFromParams({ params }: { params: Props["params"] }) {
 
 export default function Page({ params }: Props) {
   return (
-    <Suspense fallback={<Loading height={360} />}>
-      <MaterialFromParams params={params} />
-    </Suspense>
+    <PageTransition>
+      <Suspense fallback={<SkeletonChart height={360} label="Loading the material" />}>
+        <MaterialFromParams params={params} />
+      </Suspense>
+    </PageTransition>
   );
 }

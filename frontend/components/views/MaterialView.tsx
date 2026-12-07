@@ -18,7 +18,7 @@ function SupplierPanel({ s, unit }: { s: SupplierForecast; unit: string }) {
   const trend = p0 && pN ? (pN / p0 - 1) * 100 : null;
   const fill = s.fill_rate[0]?.p50;
   return (
-    <div className="rounded-lg border border-line p-3">
+    <div className="border border-line p-3">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-medium text-ink">
           {s.name}
@@ -77,7 +77,8 @@ export function MaterialView({ materialId }: { materialId: string }) {
               label="Cover"
               value={fmtMonths(data.material.cover_months)}
               detail="of P50 need covered by stock"
-              tone={data.material.cover_months < 1 ? "alert" : "default"}
+              // cover_months can be null (no need over the horizon): no alert then.
+              tone={data.material.cover_months != null && data.material.cover_months < 1 ? "alert" : "default"}
             />
             <KpiTile
               label="Need over the horizon"

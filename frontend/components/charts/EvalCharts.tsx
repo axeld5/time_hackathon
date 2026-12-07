@@ -20,11 +20,12 @@ import {
 import { asRatio, fmtDateTime, fmtNumber, fmtPct, fmtPeriod, fmtRatioPct } from "@/lib/format";
 import { METHOD_LABEL } from "@/lib/reference";
 import type { BacktestMethod, BacktestMethodScore, BacktestPoint, Experiment } from "@/lib/types";
-import { CHART_HOVER, CHRISTMAS_FILL, ChartLegend, DataTable, GRID, HALO, INK, METHOD_COLOR, NEUTRAL, SERIES, axisProps, makeTooltip, yAxisProps } from "./common";
+import { CHART_HOVER, CHRISTMAS_FILL, ChartLegend, DataTable, GRID, HALO, INK, METHOD_COLOR, NEUTRAL, SERIES, axisProps, makeTooltip, yAxisProps, useChartAnimation } from "./common";
 
 const methodLabel = (m: string) => METHOD_LABEL[m as BacktestMethod] ?? m;
 
 export function WapeBars({ methods, height }: { methods: BacktestMethodScore[]; height?: number }) {
+  const anim = useChartAnimation();
   const rows = methods.map((m) => ({ ...m, label: methodLabel(m.method), pct: (asRatio(m.wape) ?? 0) * 100 }));
   const tooltip = makeTooltip<(typeof rows)[number]>(
     (d) => [
@@ -42,7 +43,7 @@ export function WapeBars({ methods, height }: { methods: BacktestMethodScore[]; 
           <XAxis type="number" {...axisProps} tickFormatter={(v: number) => `${v}%`} domain={[0, "auto"]} />
           <YAxis type="category" dataKey="label" tick={{ fill: INK, fontSize: 12 }} tickLine={false} axisLine={false} width={170} />
           <Tooltip content={tooltip} cursor={{ fill: CHART_HOVER }} />
-          <Bar dataKey="pct" maxBarSize={24} isAnimationActive={false}>
+          <Bar dataKey="pct" maxBarSize={24} {...anim}>
             {rows.map((r) => (
               <Cell key={r.method} fill={METHOD_COLOR[r.method] ?? NEUTRAL} />
             ))}
@@ -67,6 +68,7 @@ export function HoldoutChart({
   highlight?: { x1: string; x2: string; label: string };
   height?: number;
 }) {
+  const anim = useChartAnimation();
   const [visible, setVisible] = useState<Record<string, boolean>>({
     seasonal_naive: true,
     timestral_history_only: true,
@@ -118,7 +120,7 @@ export function HoldoutChart({
                 label={{ value: highlight.label, position: "insideTop", fill: INK, fontSize: 11, fontFamily: "var(--font-geist-mono), monospace" }}
               />
             )}
-            {hasBand && <Area dataKey="band" stroke="none" fill={SERIES[0]} fillOpacity={0.1} isAnimationActive={false} activeDot={false} />}
+            {hasBand && <Area dataKey="band" stroke="none" fill={SERIES[0]} fillOpacity={0.1} {...anim} activeDot={false} />}
             {METHODS.map((m) =>
               visible[m] ? (
                 <Line
@@ -128,11 +130,11 @@ export function HoldoutChart({
                   strokeWidth={m === "timestral_enriched" ? 2.25 : 1.75}
                   strokeDasharray={m === "seasonal_naive" ? "5 4" : undefined}
                   dot={false}
-                  isAnimationActive={false}
+                  {...anim}
                 />
               ) : null,
             )}
-            <Line dataKey="actual" stroke={INK} strokeWidth={2.5} dot={{ r: 2.5, fill: INK, stroke: HALO, strokeWidth: 1 }} isAnimationActive={false} />
+            <Line dataKey="actual" stroke={INK} strokeWidth={2.5} dot={{ r: 2.5, fill: INK, stroke: HALO, strokeWidth: 1 }} {...anim} />
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -146,13 +148,18 @@ export function HoldoutChart({
 }
 
 export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { experiments: Experiment[]; frozenVars?: string[]; height?: number }) {
+  const anim = useChartAnimation();
   const frozenKey = frozenVars ? [...frozenVars].sort().join("|") : null;
-  const rows = experiments.map((e, i) => ({
-    ...e,
-    idx: `#${i + 1}`,
-    pct: (asRatio(e.wape) ?? 0) * 100,
-    frozen: frozenKey != null && [...e.vars].sort().join("|") === frozenKey,
-  }));
+  const rows = experiments.map((e, i) => {
+    // A run without a score (null or NaN WAPE) leaves a gap instead of a point at 0 %.
+    const ratio = asRatio(e.wape);
+    return {
+      ...e,
+      idx: `#${i + 1}`,
+      pct: ratio == null ? null : ratio * 100,
+      frozen: frozenKey != null && [...e.vars].sort().join("|") === frozenKey,
+    };
+  });
   const tooltip = makeTooltip<(typeof rows)[number]>(
     (d) => [
       { label: "WAPE (validation)", value: fmtPct(d.pct) },
@@ -174,9 +181,10 @@ export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { 
             dataKey="pct"
             stroke={SERIES[0]}
             strokeWidth={2}
-            isAnimationActive={false}
+            {...anim}
             dot={(p: { cx?: number; cy?: number; index?: number }) => {
               const r = rows[p.index ?? 0];
+              if (r?.pct == null || p.cx == null || p.cy == null) return <g key={`dot-${p.index}`} />;
               return (
                 <circle
                   key={`dot-${p.index}`}

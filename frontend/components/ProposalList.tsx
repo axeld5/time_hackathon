@@ -23,7 +23,7 @@ export function DeciderInput({ value, onChange }: { value: string; onChange: (v:
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-44 rounded-md border border-line bg-surface px-2 py-1.5"
+        className="w-44 border border-line bg-surface px-2 py-1.5"
         aria-describedby="decider-help"
       />
       <span id="decider-help" className="sr-only">
@@ -52,7 +52,7 @@ export function ProposalList({ proposals, showMaterial = true }: { proposals: Pr
         is ordered without human approval.
       </p>
       {shown.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line p-6 text-center text-sm text-muted">No proposals in this view.</p>
+        <p className="border border-dashed border-line p-6 text-center text-sm text-muted">No proposals in this view.</p>
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
           {shown.map((p) => (

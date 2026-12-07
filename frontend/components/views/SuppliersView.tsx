@@ -52,14 +52,14 @@ export function SuppliersView() {
             {data ? <SupplierMap site={data.site} suppliers={data.suppliers} view={view} materialName={materialName} /> : <Loading height={440} />}
             <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted" aria-label="Map legend">
               <li className="flex items-center gap-1.5">
-                <span aria-hidden className="inline-block h-3 w-3 rounded-full border-2 border-halo bg-navy-900 shadow" />
+                <span aria-hidden className="inline-block h-3 w-3 border-2 border-halo bg-ink" />
                 Production site ({data?.site.city ?? "Quimper"})
               </li>
               {(["high", "medium", "low"] as RiskLevel[]).map((r) => (
                 <li key={r} className="flex items-center gap-1.5">
                   <span
                     aria-hidden
-                    className="inline-block rounded-full border-2 border-halo shadow"
+                    className="inline-block border-2 border-halo"
                     style={{ background: RISK_COLOR[r], width: r === "high" ? 16 : r === "medium" ? 13 : 10, height: r === "high" ? 16 : r === "medium" ? 13 : 10 }}
                   />
                   {RISK_LABEL[r]} risk
@@ -91,18 +91,18 @@ export function SuppliersView() {
                       <tr key={s.supplier_id} className="border-b border-line last:border-0">
                         <th scope="row" className="px-4 py-2.5 font-medium sm:pl-0">{s.name}</th>
                         <td className="px-3 py-2.5">
-                          <Link href={`/procurement/${s.material_id}`} className="text-navy-800 hover:underline">
+                          <Link href={`/procurement/${s.material_id}`} className="text-ink hover:underline">
                             {materialName(s.material_id)}
                           </Link>
                         </td>
                         <td className="px-3 py-2.5 text-muted">{s.country ? `${countryName(s.country)} (${s.country})` : s.city}</td>
                         <td className="px-3 py-2.5 text-right">{s.nominal_lead_days} days</td>
-                        <td className={`px-3 py-2.5 text-right ${s.price_trend_pct >= 20 ? "font-semibold text-crit-ink" : ""}`}>
+                        <td className={`px-3 py-2.5 text-right ${s.price_trend_pct >= 20 ? "font-semibold text-act" : ""}`}>
                           <span aria-hidden>{s.price_trend_pct > 0.5 ? "↗ " : s.price_trend_pct < -0.5 ? "↘ " : "→ "}</span>
                           {fmtPct(s.price_trend_pct, true)}
                         </td>
                         <td className="px-3 py-2.5 text-right">{fmtDays(s.delay_days_p50)}</td>
-                        <td className={`px-3 py-2.5 text-right ${s.fill_rate_p50 < 0.8 ? "font-semibold text-crit-ink" : ""}`}>{fmtPct(s.fill_rate_p50 * 100)}</td>
+                        <td className={`px-3 py-2.5 text-right ${s.fill_rate_p50 < 0.8 ? "font-semibold text-act" : ""}`}>{fmtPct(s.fill_rate_p50 * 100)}</td>
                         <td className="px-3 py-2.5">
                           <RiskBadge level={s.risk} prefix="" />
                         </td>
