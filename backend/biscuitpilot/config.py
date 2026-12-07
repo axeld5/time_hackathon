@@ -19,6 +19,7 @@ The use case is inspired by the Biscuiterie de Quimper; no figure comes from the
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -32,6 +33,17 @@ DATA_DIR = BACKEND_DIR / "data"  # local cache (gitignored)
 AGENT_WORKSPACE = BACKEND_DIR / "agent_workspace"
 
 
+def env_value(raw: str) -> str:
+    """Value of a .env line: quotes removed; an unquoted value ends at an inline ` # comment`
+    (`KEY=   # note` is empty, `KEY=#abc` is `#abc`)."""
+    v = raw.strip()
+    if v[:1] in ('"', "'"):
+        end = v.find(v[0], 1)
+        return v[1:end] if end > 0 else v[1:]
+    # split before stripping, so a comment right after `=` and a blank is still a comment
+    return re.split(r"\s+#", raw.rstrip(), maxsplit=1)[0].strip()
+
+
 def load_env() -> None:
     """Load KEY=VALUE pairs from the repo-root .env (or $BP_ENV_FILE) without overriding the env."""
     path = Path(os.environ.get("BP_ENV_FILE", REPO_ROOT / ".env"))
@@ -41,7 +53,7 @@ def load_env() -> None:
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+            os.environ.setdefault(k.strip(), env_value(v))
 
 
 load_env()

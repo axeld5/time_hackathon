@@ -45,16 +45,17 @@ def aggregate_demand(demand_forecast: pd.DataFrame) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
-def material_needs(demand_forecast: pd.DataFrame) -> pd.DataFrame:
+def material_needs(demand_forecast: pd.DataFrame, edges: pd.DataFrame | None = None) -> pd.DataFrame:
     """Demand forecast per channel -> needs per period & material.
 
     Input: columns series_id (channel), period, p10, p50, p90 (tonnes of finished product).
+    `edges`: the BOM (bom.load_edges(), read here when not given).
     Output: columns period, material_id, need_p50, need_p90 (material unit, kg).
     """
     total = aggregate_demand(demand_forecast)
     if total.empty:
         return pd.DataFrame(columns=["period", "material_id", "need_p50", "need_p90"])
-    edges = bom.load_edges()
+    edges = bom.load_edges() if edges is None else edges
     root = config.PRODUCT_ID  # demand is forecast for the finished good
     p50 = bom.explode({root: total["p50"].to_numpy()}, edges)
     p90 = bom.explode({root: total["p90"].to_numpy()}, edges)

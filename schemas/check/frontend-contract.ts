@@ -16,6 +16,7 @@ export const overview: F.Overview = api<S["Overview"]>();
 export const demand: F.Demand = api<S["Demand"]>();
 export const materials: F.MaterialSummary[] = api<S["MaterialSummary"][]>();
 export const material: F.MaterialDetail = api<S["MaterialDetail"]>();
+export const liveSignals: F.LiveSignal[] = api<S["LiveSignal"][]>();
 export const suppliers: F.Suppliers = api<S["Suppliers"]>();
 export const proposals: F.Proposal[] = api<S["Proposal"][]>();
 export const executed: F.ExecuteResult = api<S["ExecuteResult"]>();

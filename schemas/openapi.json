@@ -2200,6 +2200,125 @@
         "title": "JobRef",
         "type": "object"
       },
+      "LiveSignal": {
+        "additionalProperties": false,
+        "description": "An applied event with the material it applies to (one row per material and event).",
+        "properties": {
+          "announced_on": {
+            "format": "date",
+            "title": "Announced On",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "effect": {
+            "enum": [
+              "supply",
+              "price",
+              "none"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "end_period": {
+            "format": "date",
+            "title": "End Period",
+            "type": "string"
+          },
+          "factor": {
+            "description": "multiplier applied to availability (supply) or price",
+            "title": "Factor",
+            "type": "number"
+          },
+          "magnitude": {
+            "title": "Magnitude",
+            "type": "number"
+          },
+          "material_id": {
+            "title": "Material Id",
+            "type": "string"
+          },
+          "material_name": {
+            "title": "Material Name",
+            "type": "string"
+          },
+          "months": {
+            "description": "horizon months covered by the event",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "signal_id": {
+            "title": "Signal Id",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "start_period": {
+            "format": "date",
+            "title": "Start Period",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "not_verified",
+              "announced_after_decision",
+              "outside_horizon",
+              "no_effect",
+              "no_supplier"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supplier Ids",
+            "type": "array"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal_id",
+          "name",
+          "source_url",
+          "announced_on",
+          "effect",
+          "magnitude",
+          "start_period",
+          "end_period",
+          "description",
+          "verification_status",
+          "status",
+          "supplier_ids",
+          "months",
+          "factor",
+          "material_id",
+          "material_name"
+        ],
+        "title": "LiveSignal",
+        "type": "object"
+      },
       "MaterialDetail": {
         "additionalProperties": false,
         "properties": {
@@ -6954,6 +7073,29 @@
           }
         },
         "summary": "Get Job"
+      }
+    },
+    "/api/live-signals": {
+      "get": {
+        "description": "Applied external events of every material, most recently announced first (replaces reading\n/materials/{id} for each at-risk material).",
+        "operationId": "get_live_signals_api_live_signals_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LiveSignal"
+                  },
+                  "title": "Response Get Live Signals Api Live Signals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Live Signals"
       }
     },
     "/api/materials": {

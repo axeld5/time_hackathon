@@ -1,7 +1,7 @@
 // Client of the company-scoped API (docs/API_CONTRACT.md, /api/companies/{company_id}/...).
-// Same switch as lib/api.ts: the HTTP client when NEXT_PUBLIC_API_URL is set, the in-memory mock otherwise.
+// Same switch and the same fetch as lib/api.ts (proxy, direct URL or in-memory mock; ApiError on any failure).
 
-import { API_BASE, ApiError, USE_MOCKS } from "../api";
+import { apiFetch, USE_MOCKS } from "../api";
 import { contractMock } from "./mock";
 import type {
   CatalogProduct,
@@ -30,21 +30,7 @@ export interface ContractClient {
   order(companyId: string, proposalId: string): Promise<PurchaseOrder>;
 }
 
-async function call<T>(path: string, init?: { method?: string; json?: unknown }): Promise<T> {
-  const res = await fetch(`${API_BASE}/api${path}`, {
-    method: init?.method ?? "GET",
-    headers: { Accept: "application/json", ...(init?.json !== undefined ? { "Content-Type": "application/json" } : {}) },
-    body: init?.json !== undefined ? JSON.stringify(init.json) : undefined,
-    cache: "no-store",
-  });
-  const text = await res.text();
-  const body: unknown = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    const detail = body && typeof body === "object" && "detail" in body ? JSON.stringify((body as { detail: unknown }).detail) : res.statusText;
-    throw new ApiError(`${res.status} ${detail}`, res.status, body);
-  }
-  return body as T;
-}
+const call = apiFetch;
 
 /** Read a whole collection, following `next_cursor` (pages of 200, the contract's maximum). */
 async function all<T>(path: string, params: Record<string, string> = {}): Promise<T[]> {

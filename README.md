@@ -334,6 +334,8 @@ uv run pytest -q
 ```bash
 cd frontend && npm install
 npm run demo                      # offline demo on sample data: http://localhost:3077/control-tower
-NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 npm run dev   # against the backend
+API_ORIGIN=http://127.0.0.1:8000 npm run dev            # against the backend, through the UI's /api proxy
 ```
+The browser calls the UI's own `/api`, which `frontend/app/api/[...path]/route.ts` forwards to `API_ORIGIN` (no
+CORS). `NEXT_PUBLIC_API_URL` (the browser calls the API directly) still works when `API_ORIGIN` is not set.
 See [`frontend/README.md`](frontend/README.md) and [`frontend/DEMO.md`](frontend/DEMO.md).

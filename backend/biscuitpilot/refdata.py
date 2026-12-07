@@ -124,10 +124,8 @@ def suppliers() -> list[Supplier]:
     """Suppliers of the active database, ordered by material (master-data order) then supplier id."""
     from . import db
 
-    try:
-        df = db.query_df(f"SELECT {', '.join(SUPPLIER_COLUMNS)} FROM {{db}}.suppliers FINAL")
-    except Exception:  # noqa: BLE001 - table missing: no suppliers yet
-        return []
+    # no try/except: a failing read must surface, not look like "no suppliers" (an empty plan)
+    df = db.query_df(f"SELECT {', '.join(SUPPLIER_COLUMNS)} FROM {{db}}.suppliers FINAL")
     order = {m.material_id: i for i, m in enumerate(materials())}
     rows = sorted(df.to_dict("records"), key=lambda r: (order.get(r["material_id"], 99), r["supplier_id"]))
     return [

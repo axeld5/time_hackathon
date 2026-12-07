@@ -1,17 +1,21 @@
 # syntax=docker/dockerfile:1
 # Riskstral UI (Next.js, `next start`). Build from the repo root:
-#   docker build -f docker/frontend.Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.example.com .
-# NEXT_PUBLIC_* values are baked in at build time: the API URL must be reachable from the user's browser.
-# Kept outside frontend/ (owned by the frontend team) and needs no change to their config.
+#   docker build -f docker/frontend.Dockerfile --build-arg API_ORIGIN=http://backend:8000 .
+# The browser calls the UI's own /api, which the Next server proxies to API_ORIGIN (frontend/app/api/).
+# API_ORIGIN at build time switches the bundle to the proxy; at run time it says where the API is, so the
+# same image can point at another API. NEXT_PUBLIC_API_URL (browser calls the API directly, CORS) and
+# NEXT_PUBLIC_USE_MOCKS=1 (no API) still work.
 
 FROM node:22-slim AS build
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY frontend/ ./
+ARG API_ORIGIN=
 ARG NEXT_PUBLIC_API_URL=
 ARG NEXT_PUBLIC_USE_MOCKS=
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
+ENV API_ORIGIN=$API_ORIGIN \
+    NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
     NEXT_PUBLIC_USE_MOCKS=$NEXT_PUBLIC_USE_MOCKS \
     NEXT_TELEMETRY_DISABLED=1
 RUN npm run build

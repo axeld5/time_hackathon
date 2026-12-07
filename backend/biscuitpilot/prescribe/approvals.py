@@ -10,6 +10,11 @@ Human-in-the-loop gate. Nothing reaches the `purchase_orders` outbox without a h
       `purchase_orders` row (status 'outbox', qty = qty_override if modified). Idempotent: the PO id
       is derived from the proposal id and a second call returns the existing PO. Nothing is sent.
 
+Read-after-write: on ClickHouse Cloud a read may hit a replica that has not seen the insert yet, so
+every read of the decision state (`get_row`, `proposals_df`) runs inside `db.fresh_reads()`: the row
+`decide` returns shows the new state, an `execute` right after an approval sees that approval, and so
+does any GET after the POST, whichever API process or database replica serves it.
+
 Every decision / execution is recorded as a Langfuse span (who, what), attached to the trace of the
 proposal's explanation when there is one (so the trace shows LLM reasoning + human decision).
 
@@ -103,14 +108,16 @@ def proposals_df(status: str = "all", material_id: str | None = None, all_runs: 
         + (" WHERE " + " AND ".join(where) if where else "")
         + " ORDER BY p.order_period, p.material_id, p.supplier_id"
     )
-    df = _norm(db.query_df(sql, params))
+    with db.fresh_reads():  # decisions and orders written a moment ago (see the module docstring)
+        df = _norm(db.query_df(sql, params))
     if len(df) and status and status != "all":
         df = df[df["status"] == status]
     return df
 
 
 def get_row(proposal_id: str) -> dict:
-    df = _norm(db.query_df(_SELECT + " WHERE p.proposal_id = {pid:String}", {"pid": proposal_id}))
+    with db.fresh_reads():  # decisions and orders written a moment ago (see the module docstring)
+        df = _norm(db.query_df(_SELECT + " WHERE p.proposal_id = {pid:String}", {"pid": proposal_id}))
     if df.empty:
         raise ProposalNotFound(proposal_id)
     return df.iloc[0].to_dict()
@@ -127,10 +134,11 @@ def _num(x):
     return None if x is None or (isinstance(x, float) and pd.isna(x)) else float(x)
 
 
-def to_api(row: dict) -> dict:
-    """Row -> `Proposal` JSON (api/schemas.py)."""
+def to_api(row: dict, suppliers: dict[str, refdata.Supplier] | None = None) -> dict:
+    """Row -> `Proposal` JSON (api/schemas.py). Pass `suppliers` (refdata.suppliers_by_id()) when
+    converting many rows: otherwise each row reads the suppliers table."""
     m = refdata.materials_by_id().get(row["material_id"])
-    s = refdata.suppliers_by_id().get(row["supplier_id"])
+    s = (suppliers if suppliers is not None else refdata.suppliers_by_id()).get(row["supplier_id"])
     return {
         "proposal_id": row["proposal_id"],
         "material_id": row["material_id"],
@@ -173,6 +181,14 @@ def get_proposal(proposal_id: str) -> dict:
     return to_api(get_row(proposal_id))
 
 
+def to_api_rows(df: pd.DataFrame) -> list[dict]:
+    """Every row of a proposals frame -> `Proposal` JSON (one suppliers read)."""
+    if df.empty:
+        return []
+    suppliers = refdata.suppliers_by_id()
+    return [to_api(r, suppliers) for r in df.to_dict("records")]
+
+
 # --------------------------------------------------------------------------- tracing
 def _trace_span(name: str, row: dict, input: dict, output: dict) -> None:
     """Record a human action as a Langfuse span on the proposal's trace (or a new one)."""
@@ -213,7 +229,7 @@ def decide(
         qty_override = float(qty_override)
     else:
         qty_override = None
-    row = get_row(proposal_id)
+    row = get_row(proposal_id)  # fresh: an order placed a moment ago must block this decision
     if row.get("po_id"):
         raise AlreadyExecutedError(f"proposal {proposal_id} already executed ({row['po_id']})")
     now = datetime.now(timezone.utc)
@@ -264,7 +280,7 @@ def po_id_for(proposal_id: str) -> str:
 
 
 def execute(proposal_id: str) -> dict:
-    row = get_row(proposal_id)
+    row = get_row(proposal_id)  # fresh: the approval may have been written a moment ago, by another API replica
     if row.get("po_id"):
         return {"po_id": row["po_id"], "status": "outbox", "proposal_id": proposal_id, "created": False}
     if row["status"] not in ("approved", "modified"):
