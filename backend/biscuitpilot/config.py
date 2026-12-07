@@ -34,12 +34,14 @@ AGENT_WORKSPACE = BACKEND_DIR / "agent_workspace"
 
 
 def env_value(raw: str) -> str:
-    """Value of a .env line: quotes removed; an unquoted value ends at an inline ` # comment`."""
+    """Value of a .env line: quotes removed; an unquoted value ends at an inline ` # comment`
+    (`KEY=   # note` is empty, `KEY=#abc` is `#abc`)."""
     v = raw.strip()
     if v[:1] in ('"', "'"):
         end = v.find(v[0], 1)
         return v[1:end] if end > 0 else v[1:]
-    return re.split(r"\s+#", v, maxsplit=1)[0].strip()
+    # split before stripping, so a comment right after `=` and a blank is still a comment
+    return re.split(r"\s+#", raw.rstrip(), maxsplit=1)[0].strip()
 
 
 def load_env() -> None:

@@ -11,8 +11,9 @@ Human-in-the-loop gate. Nothing reaches the `purchase_orders` outbox without a h
       is derived from the proposal id and a second call returns the existing PO. Nothing is sent.
 
 Read-after-write: on ClickHouse Cloud a read may hit a replica that has not seen the insert yet, so
-`decide` and `execute` read inside `db.fresh_reads()` (the row they return shows the new state, and an
-`execute` right after an approval sees that approval).
+every read of the decision state (`get_row`, `proposals_df`) runs inside `db.fresh_reads()`: the row
+`decide` returns shows the new state, an `execute` right after an approval sees that approval, and so
+does any GET after the POST, whichever API process or database replica serves it.
 
 Every decision / execution is recorded as a Langfuse span (who, what), attached to the trace of the
 proposal's explanation when there is one (so the trace shows LLM reasoning + human decision).
@@ -107,14 +108,16 @@ def proposals_df(status: str = "all", material_id: str | None = None, all_runs: 
         + (" WHERE " + " AND ".join(where) if where else "")
         + " ORDER BY p.order_period, p.material_id, p.supplier_id"
     )
-    df = _norm(db.query_df(sql, params))
+    with db.fresh_reads():  # decisions and orders written a moment ago (see the module docstring)
+        df = _norm(db.query_df(sql, params))
     if len(df) and status and status != "all":
         df = df[df["status"] == status]
     return df
 
 
 def get_row(proposal_id: str) -> dict:
-    df = _norm(db.query_df(_SELECT + " WHERE p.proposal_id = {pid:String}", {"pid": proposal_id}))
+    with db.fresh_reads():  # decisions and orders written a moment ago (see the module docstring)
+        df = _norm(db.query_df(_SELECT + " WHERE p.proposal_id = {pid:String}", {"pid": proposal_id}))
     if df.empty:
         raise ProposalNotFound(proposal_id)
     return df.iloc[0].to_dict()
@@ -226,8 +229,7 @@ def decide(
         qty_override = float(qty_override)
     else:
         qty_override = None
-    with db.fresh_reads():  # an order placed a moment ago must block this decision
-        row = get_row(proposal_id)
+    row = get_row(proposal_id)  # fresh: an order placed a moment ago must block this decision
     if row.get("po_id"):
         raise AlreadyExecutedError(f"proposal {proposal_id} already executed ({row['po_id']})")
     now = datetime.now(timezone.utc)
@@ -270,8 +272,7 @@ def decide(
         },
         output={"status": status},
     )
-    with db.fresh_reads():
-        return get_proposal(proposal_id)
+    return get_proposal(proposal_id)
 
 
 def po_id_for(proposal_id: str) -> str:
@@ -279,8 +280,7 @@ def po_id_for(proposal_id: str) -> str:
 
 
 def execute(proposal_id: str) -> dict:
-    with db.fresh_reads():  # the approval may have been written a moment ago, by another API replica
-        row = get_row(proposal_id)
+    row = get_row(proposal_id)  # fresh: the approval may have been written a moment ago, by another API replica
     if row.get("po_id"):
         return {"po_id": row["po_id"], "status": "outbox", "proposal_id": proposal_id, "created": False}
     if row["status"] not in ("approved", "modified"):

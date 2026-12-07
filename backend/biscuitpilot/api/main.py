@@ -51,10 +51,11 @@ app = FastAPI(
 
 @app.middleware("http")
 async def invalidate_snapshot_after_writes(request: Request, call_next):
-    response = await call_next(request)
-    if request.method not in ("GET", "HEAD", "OPTIONS"):
-        views.SNAPSHOTS.invalidate()  # non-blocking
-    return response
+    try:
+        return await call_next(request)
+    finally:  # also when the handler raised: it may have written before failing
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            views.SNAPSHOTS.invalidate()  # non-blocking
 
 
 app.add_middleware(

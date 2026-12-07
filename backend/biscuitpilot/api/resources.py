@@ -900,11 +900,12 @@ def get_proposal(company_id: Company, proposal_id: str):
 
 
 def _decisions(proposal_id: str) -> list[dict]:
-    df = _df(
-        "SELECT decision_id, proposal_id, status, qty_override, decided_by, comment, decided_at FROM {db}.decisions "
-        "WHERE proposal_id = {p:String} ORDER BY decided_at, decision_id",
-        {"p": proposal_id},
-    )
+    with db.fresh_reads():  # a decision POSTed a moment ago, whichever replica answers
+        df = _df(
+            "SELECT decision_id, proposal_id, status, qty_override, decided_by, comment, decided_at "
+            "FROM {db}.decisions WHERE proposal_id = {p:String} ORDER BY decided_at, decision_id",
+            {"p": proposal_id},
+        )
     return [_decision(r) for r in df.to_dict("records")]
 
 
@@ -923,8 +924,7 @@ def create_decision(company_id: Company, proposal_id: str, body: s.DecisionCreat
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    with db.fresh_reads():  # the decision just written, whichever replica answers
-        latest = _decisions(proposal_id)[-1]
+    latest = _decisions(proposal_id)[-1]  # fresh: includes the decision just written
     response.headers["Location"] = (
         f"/api/companies/{company_id}/proposals/{proposal_id}/decisions/{latest['decision_id']}"
     )
@@ -957,12 +957,13 @@ def _purchase_orders(
         if v:
             where.append(f"{col} = {{{col}:String}}")
             params[col] = v
-    df = _df(
-        "SELECT * FROM {db}.purchase_orders FINAL"
-        + (" WHERE " + " AND ".join(where) if where else "")
-        + " ORDER BY created_at, po_id",
-        params,
-    )
+    with db.fresh_reads():  # an order POSTed a moment ago, whichever replica answers
+        df = _df(
+            "SELECT * FROM {db}.purchase_orders FINAL"
+            + (" WHERE " + " AND ".join(where) if where else "")
+            + " ORDER BY created_at, po_id",
+            params,
+        )
     mats = refdata.materials_by_id()
     return clean(
         [
@@ -1009,8 +1010,7 @@ def create_purchase_order(company_id: Company, body: s.PurchaseOrderCreate):
         raise HTTPException(422, f"unknown proposal: {body.proposal_id}") from None
     except approvals.NotApprovedError as e:
         raise HTTPException(409, str(e)) from e
-    with db.fresh_reads():  # the order just written, whichever replica answers
-        po = _purchase_orders(purchase_order_id=res["po_id"])[0]
+    po = _purchase_orders(purchase_order_id=res["po_id"])[0]  # fresh: includes the order just written
     location = f"/api/companies/{company_id}/purchase-orders/{po['purchase_order_id']}"
     return JSONResponse(po, status_code=201 if res.get("created") else 200, headers={"Location": location})
 

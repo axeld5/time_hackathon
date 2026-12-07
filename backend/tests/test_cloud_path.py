@@ -34,6 +34,10 @@ def client(fixture_db):
         ('"quoted # not a comment"', "quoted # not a comment"),
         ("'single'", "single"),
         ("pa#ss", "pa#ss"),  # no blank before '#': part of the value
+        ("#pass", "#pass"),
+        ("   # optional, unset", ""),  # only a comment after the '='
+        ("https://example.org/a#frag", "https://example.org/a#frag"),
+        ('"https://example.org/a #x"  # note', "https://example.org/a #x"),
         ("", ""),
     ],
 )
@@ -202,6 +206,33 @@ def test_fresh_reads_only_on_cloud_and_carried_into_snapshot_threads(monkeypatch
     with db.fresh_reads():
         assert views.parallel({"s": db._read_settings})["s"] == {"select_sequential_consistency": 1}
     assert db._read_settings() is None
+
+
+def test_reads_of_decisions_and_orders_are_fresh_on_cloud(client, monkeypatch):
+    """Any GET after a decision or an order sees it (docs/API_CONTRACT.md, read-your-writes), not only
+    the POST's own response: the company-scoped proposal, decision and order reads wait for the inserts."""
+    local = db.local_client()
+    seen: list[tuple[str, dict | None]] = []
+
+    class Recording:
+        def __getattr__(self, name):
+            return getattr(local, name)
+
+        def query_df(self, sql, parameters=None, settings=None):
+            seen.append((sql, settings))
+            return local.query_df(sql, parameters, settings)
+
+    monkeypatch.setattr(db, "STORAGE", db.Storage.CLOUD)
+    monkeypatch.setattr(db, "cloud_client", lambda: Recording())
+    c = client.get("/api/companies").json()["items"][0]["company_id"]
+    plan_id = client.get(f"/api/companies/{c}/plans").json()["items"][0]["plan_id"]
+    items = client.get(f"/api/companies/{c}/proposals", params={"plan_id": plan_id}).json()["items"]
+    pid = items[0]["proposal_id"]
+    for path in (f"/proposals/{pid}", f"/proposals/{pid}/decisions", "/purchase-orders"):
+        assert client.get(f"/api/companies/{c}{path}").status_code == 200
+    reads = [st for sql, st in seen if ".decisions" in sql or ".purchase_orders" in sql]
+    assert len(reads) >= 4
+    assert all(st == {"select_sequential_consistency": 1} for st in reads)
 
 
 def test_supplier_read_errors_surface(monkeypatch):
