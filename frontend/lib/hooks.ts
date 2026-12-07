@@ -14,10 +14,12 @@ const MAX_RETRIES = 4;
 export const getOptions: SWRConfiguration = {
   revalidateOnFocus: false,
   shouldRetryOnError: true,
-  onErrorRetry: (err, _key, _config, revalidate, { retryCount }) => {
+  onErrorRetry: (err, _key, _config, revalidate, revalidateOpts) => {
+    const { retryCount } = revalidateOpts;
     if (!isRetryable(err) || retryCount > MAX_RETRIES) return;
     const delay = 500 * 2 ** (retryCount - 1) * (0.75 + Math.random() / 2);
-    setTimeout(() => revalidate({ retryCount }), delay);
+    // pass SWR's options through as they are (retryCount and dedupe: a retry joins a request in flight)
+    setTimeout(() => revalidate(revalidateOpts), delay);
   },
 };
 const opts = getOptions;

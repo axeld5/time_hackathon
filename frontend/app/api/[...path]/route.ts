@@ -15,7 +15,12 @@ async function forward(request: Request, ctx: RouteContext<"/api/[...path]">): P
   if (!base) return Response.json({ detail: "API_ORIGIN is not set on the UI server" }, { status: 503 });
   const { path } = await ctx.params;
   if (path.some((seg) => seg === "." || seg === "..")) return Response.json({ detail: "bad path" }, { status: 400 });
-  const url = new URL(`${base}/api/${path.map(encodeURIComponent).join("/")}`);
+  let url: URL;
+  try {
+    url = new URL(`${base}/api/${path.map(encodeURIComponent).join("/")}`);
+  } catch {
+    return Response.json({ detail: "API_ORIGIN is not a valid URL (e.g. https://api.example.com)" }, { status: 503 });
+  }
   url.search = new URL(request.url).search;
 
   const hasBody = !["GET", "HEAD"].includes(request.method);
