@@ -1,4 +1,4 @@
-# The Vibe tuning agent: approach, effort and what to improve
+# The Vibe tuning agent: approach, effort, what to improve, and the tuning loop
 
 Riskstral lets an LLM agent decide **which covariates Timestral reads** for each forecast target. This page
 explains how that agent works, how variables were tried on 2026-12-05, how much time and tokens it took, and
@@ -92,3 +92,67 @@ price 21.6 % (history only 21.8 %), volume 27.1 % (unchanged).
 | Results changed between runs on the same data (demand: German index, then working days, then both) | Low reproducibility | Fix the agent's temperature, run 2–3 seeds and freeze only variables chosen consistently |
 | Tokens are recorded but not costed; only one Langfuse score (`tuner_audit_clean`) | No cost per run; accuracy not visible in Langfuse | Post the validation and backtest metrics and the token cost as Langfuse scores on each tuning trace |
 | The run order is fixed by a script | The agent cannot decide to re-screen, fetch data or skip a target | A planner agent that reads the reports and decides the next step, within the same guards |
+
+Status after the tuning-loop PR (`feat/vibe-loop`, section 5): the first two rows (margin enforced by
+`bp freeze`; ablate and freeze in separate turns, through the prompt and `bp ablate`), the 28M/209M transfer row
+(every freeze is now scored with 209M on the holdout and compared on the leaderboard) and the cost/score row
+(Langfuse scores `val_<metric>`, `holdout_<metric>`, `margin_flags`, plus cost, turns and exit reason on
+`tuning_runs`) are **done**. The others are still open.
+
+## 5. The tuning loop (after the hackathon)
+
+The one-run backtest rule ended with the hackathon, so the 2026-03 holdout window became the loop's
+evaluation set: the agent tunes on the 3 validation folds, the code scores its freeze on the holdout, and the
+leaderboard compares runs. The agent never sees the holdout: no `./bp` command reads it, the worker refuses
+`eval`/`backtest`, Vibe's shell gets no Langfuse, ClickHouse or H credentials (the holdout scores are posted to
+Langfuse), and the post-run audit flags `bp eval`, `holdout`, `reports`, paths outside the workspace, `curl`,
+Python network imports, environment dumps and direct worker access.
+
+| Piece | What it does |
+|---|---|
+| `bp worker` | One process per loop holding Timestral, the database client and the input caches. The agent's `./bp` is a stdlib client posting to it (about 0.05 s per call instead of 1.5–3 s of process start-up and model load). Parallel targets share it; database access is serialised. |
+| caches + batching | Feature reads (`forecast/memo.py`) are cached for the worker's lifetime; the 3 folds of an experiment are predicted in one batch when their shapes match. |
+| `./bp ablate` | Scores a set and each drop-one subset in one call (reusing past experiments), one table with gain, per-fold gain and a keep/drop verdict. |
+| margin rule | `bp freeze` refuses a set that does not beat history only by the margin on every fold, or (2+ variables) whose drop-one gains are under the margin or not positive on every fold. `--override "<reason>"` is for humans and is written in the rationale; in a tuning session the worker holds the session's metric, margin and agent name (the agent's shell cannot change them) and `freeze` refuses `--override` / `--min-gain`. |
+| `bp eval` | Holdout score (Timestral-209M by default) of a set: the frozen set, history only and seasonal naive, stored in `holdout_evals`. `bp tune` runs it after each freeze and posts Langfuse scores. `bp eval --backfill FILE` recorded and scored the 11 runs of 2026-12-05. |
+| `bp loop` | Re-screens stale targets, tunes each target (one after the other or `--parallel`) on one worker, then writes `reports/variables.md` and the leaderboard. |
+| `bp leaderboard` | `reports/leaderboard.md` / `.csv`, also `GET /api/companies/{id}/tuning-runs`: per run, validation vs holdout, baselines, turns, time, cost, exit reason, margin flags, trace. |
+| prompts | The role and rules go in Vibe's system prompt, the task in the prompt file; `--enabled-tools bash`, `--time-limit`, `--max-price` are passed through. Every `./bp` command prints JSON lines (`event` = `result`, `error` or `progress`; the last line is the answer). |
+
+First leaderboard (backfill, 209M on the holdout, each run's own metric, lower is better): on demand the
+covariates chosen with the 2015 history did **not** transfer (working days + German index 0.0635, working days
+0.0648 vs history only 0.0543); the 2023-history German index run did (0.0567 vs 0.0732). On price the 5
+catalogue variables held a small gain (0.2162 vs 0.2184). On volume `matched_sector_fr` (MASE, 2023 history) is
+slightly worse than history only (0.9025 vs 0.8971). Seasonal naive beats Timestral on demand (0.0278).
+
+## 6. How to run the loop at noon (8 Dec)
+
+The loop spends Mistral tokens: run it only from noon on 2026-12-08 (Europe/Paris). Each 2026-12-05 run
+cost $0.03–0.07, so the price cap is a safety net, not a budget.
+
+Once, before:
+```sh
+cd backend && uv sync && cd ..   # Python deps; `vibe --version` must say 3.2.1 (MISTRAL_API_KEY in .env)
+make db-migrate                  # applies 0007_tuning_eval to the local chDB (never `ARGS=--cloud` without approval)
+make leaderboard                 # sanity check: the 11 backfilled runs, no LLM
+```
+
+The run, from the repo root:
+```sh
+make loop
+# = uv run --project backend bp loop --targets demand,price,volume --parallel \
+#       --max-turns 45 --time-limit 1500 --max-price 1
+```
+
+- `--parallel`: the three Vibe sessions run at once on one worker (about 25 min instead of 75).
+- `--max-turns 45` / `--time-limit 1500` (25 min) / `--max-price 1` (USD per target): Vibe stops on whichever
+  comes first; the prompt asks the agent to freeze a few turns before the turn limit.
+- Holdout eval with 209M after each freeze (`--eval-model 28M` is faster, `none` skips it).
+- Add `--skip-screen` to skip the deterministic re-screening; `--metric` / `--min-gain` to override the
+  per-target criterion.
+- One target only: `make loop LOOP_ARGS="--targets price --max-turns 45 --time-limit 1500 --max-price 1"`.
+
+After: the last output line is a JSON summary (per target: frozen set, validation and holdout scores, cost,
+exit reason, trace URL); read `reports/leaderboard.md`, check the Langfuse session of each run, then commit
+the regenerated reports. Results are in the local chDB only: pushing them to ClickHouse Cloud (and applying
+migration 0007 there) needs approval.

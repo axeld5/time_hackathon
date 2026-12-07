@@ -29,7 +29,6 @@ import argparse
 import hashlib
 import io
 import json
-import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -539,7 +538,7 @@ def fetch(
 ) -> dict:
     log = (lambda *a: print(*a, flush=True)) if echo else (lambda *a: None)
     lf = tracing.langfuse()
-    sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("fetch")
+    sid = tracing.env("BP_SESSION_ID") or tracing.new_session_id("fetch")
     task = build_task(query)
     out: dict = {}
     with tracing.session(

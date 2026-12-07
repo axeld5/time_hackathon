@@ -2,15 +2,16 @@
 Frozen backtest on the untouched final holdout: decision config.HOLDOUT_DECISION, config.HORIZON periods
 (2026-03..2026-08: the last 6 months observed for every target), final Timestral model.
 
-    bp backtest [--target T] [--model M] [--decision YYYY-MM] [--force] [--no-report]
+    bp backtest [--target T] [--model M] [--decision YYYY-MM] [--no-report]
 
 `--decision` (default: the holdout) must pass `folds.assert_backtest_allowed`: the holdout, or a window
 overlapping no validation fold and no holdout window; in every case at least SEASON_LENGTH periods of
 published context per target.
 
-Run counter: each (target, window, context start) is backtested ONCE. A second run of the same window with
-the same context (`history_start`) is refused unless --force (re-tuning does not unlock it); the number of
-runs of each window is printed and shown in reports/variables.md.
+Run counter: the hackathon rule "each window is backtested once" ended with the competition (2026-12-05); the
+holdout is now the evaluation set of the tuning loop (`bp eval`, forecast/holdout.py). Re-runs are allowed;
+every run stays in `backtests` (and reports/backtests.csv) and the number of runs of each window is printed and
+shown in reports/variables.md. `--force` is accepted and ignored.
 
 Methods compared (per target, requires a frozen config from `bp freeze` / `bp tune`):
 - seasonal_naive          : same month last year (point forecast, P10 = P50 = P90)
@@ -179,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="first month of the backtest window, YYYY-MM (default: the holdout, config.HOLDOUT_DECISION)",
     )
-    p.add_argument("--force", action="store_true", help="re-run although this frozen config was already backtested")
+    p.add_argument("--force", action="store_true", help="ignored: re-runs are allowed since the hackathon ended")
     p.add_argument("--no-report", action="store_true", help="do not regenerate reports/variables.md")
     args = p.parse_args(argv)
     try:
@@ -203,19 +204,6 @@ def main(argv: list[str] | None = None) -> int:
     if not cfgs:
         print(json.dumps({"error": "no frozen config for any target: run `bp tune` first"}))
         return 1
-    for t in cfgs:
-        n = window_runs(t, decision, config.HISTORY_START)
-        if n and not args.force:
-            print(
-                json.dumps(
-                    {
-                        "error": f"{t}: window {decision} was already backtested {n} time(s) with the context "
-                        f"from {config.HISTORY_START}. A test window is run once; pass --force to "
-                        "re-run (the report counts every run)."
-                    }
-                )
-            )
-            return 1
 
     run_id = f"bt-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
     lf = tracing.langfuse()

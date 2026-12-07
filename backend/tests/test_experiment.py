@@ -28,7 +28,8 @@ def test_freeze_requires_an_experiment_then_history(loaded_db, capsys):
     assert "no experiment" in capsys.readouterr().out
     assert cli.main(["experiment", "--target", "demand", "--vars", "working_days_fr", "--note", "h"]) == 0
     capsys.readouterr()
-    assert cli.main(["freeze", "--target", "demand", "--vars", "working_days_fr", "--why", "kept working days"]) == 0
+    freeze = ["freeze", "--target", "demand", "--vars", "working_days_fr", "--why", "kept working days"]
+    assert cli.main([*freeze, "--override", "test of the freeze itself, not of the margin"]) == 0
     capsys.readouterr()
     assert cli.main(["history", "--target", "demand"]) == 0
     h = json.loads(capsys.readouterr().out)
@@ -43,7 +44,7 @@ def test_unknown_variable_is_an_error(loaded_db, capsys):
 
 def test_vars_lists_earliest_fold_variables(loaded_db, capsys):
     assert cli.main(["vars", "--target", "price"]) == 0
-    names = {v["name"] for v in json.loads(capsys.readouterr().out)}
+    names = {v["name"] for v in json.loads(capsys.readouterr().out)["variables"]}
     assert "hazelnut_frost" not in names and "cocoa_price" in names
 
 
@@ -125,6 +126,8 @@ def test_freeze_and_history_use_the_metric(loaded_db, capsys, monkeypatch):
                 "kept: market size",
                 "--metric",
                 "mase",
+                "--override",
+                "test of the metric, not of the margin",
             ]
         )
         == 0

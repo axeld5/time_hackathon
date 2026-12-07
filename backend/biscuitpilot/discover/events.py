@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 from datetime import date, datetime, timezone
 
@@ -197,7 +196,7 @@ def discover(
     mode = "history" if history else "recent"
     log = (lambda *a: print(*a, flush=True)) if echo else (lambda *a: None)
     lf = tracing.langfuse()
-    sid = os.environ.get("BP_SESSION_ID") or tracing.new_session_id("discover")
+    sid = tracing.env("BP_SESSION_ID") or tracing.new_session_id("discover")
     tags = ["h-agent", AGENT, "discover", hagent.agent_name(), f"discover-{mode}"]
     with tracing.session(sid, "h-agent-discover", tags=tags):
         with lf.start_as_current_observation(

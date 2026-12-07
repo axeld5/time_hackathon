@@ -1,0 +1,12 @@
+session_id,target,database,started_at,finished_at,history_start,metric,min_gain,frozen_vars,experiments,h_calls,turns,exit_reason,returncode,val_score,val_baseline,margin_flags,cost_usd,trace_id
+tune-demand-46b5489cba84,demand,bp_test_forecast,2026-12-05 10:57:12.926,2026-12-05 10:59:55.334,2023-01-01,wape,0.003,"christmas_season,gms_promo",37,0,15,turn_limit,3,0.1088,0.1409,2,0.0566,cbd01e2984b6bacd142222d82e251565
+tune-demand-b93d85115e52,demand,biscuitpilot,2026-12-05 11:57:56.476,2026-12-05 11:59:45.506,2023-01-01,wape,0.003,de_biscuit_index,19,0,14,finished,0,0.0714,0.0793,1,0.05,0a5afcb0979ab6943c468f3447e05a8c
+tune-price-5c541c78bb0b,price,biscuitpilot,2026-12-05 12:13:55.821,2026-12-05 12:15:58.513,2023-01-01,wape,0.003,"cocoa_price,wheat_price,palm_oil_price",19,0,9,finished,0,0.2105,0.2146,3,0.0411,3ae6c5600bf475705e297fbda2e5eadf
+tune-volume-ffe93a54012b,volume,biscuitpilot,2026-12-05 12:15:59.477,2026-12-05 12:17:37.414,2023-01-01,wape,0.003,,17,0,13,finished,0,0.282,0.282,0,0.0401,31d64c9f2fb3fbaec39c61b20c025ec2
+tune-volume-90bf41d0b01e,volume,biscuitpilot,2026-12-05 12:33:32.339,2026-12-05 12:35:48.798,2023-01-01,mase,0.01,matched_sector_fr,17,0,13,finished,0,0.963,0.973,1,0.0554,e286ce2314d65a83a5ebd9f9cff7db76
+tune-demand-0c7be7ade668,demand,biscuitpilot,2026-12-05 12:44:25.946,2026-12-05 12:45:52.521,2015-01-01,wape,0.003,working_days_fr,15,0,9,finished,0,0.0587,0.0653,1,0.0323,7fd2549e1d743e2dda7b453677971ed1
+tune-price-d99b2e2fb850,price,biscuitpilot,2026-12-05 12:45:53.686,2026-12-05 12:48:52.300,2015-01-01,wape,0.003,,35,0,15,finished,0,0.2104,0.2104,0,0.0608,f3593e87f482e6057997d491246da696
+tune-volume-1c24a264e589,volume,biscuitpilot,2026-12-05 12:48:53.394,2026-12-05 12:51:47.566,2015-01-01,mase,0.01,,30,0,13,finished,0,1.061,1.061,0,0.0526,8a19c227311995251c397f247fb8618e
+tune-demand-5d800049c6d6,demand,biscuitpilot,2026-12-05 13:18:46.739,2026-12-05 13:21:24.535,2015-01-01,wape,0.003,"working_days_fr,de_biscuit_index",25,0,11,finished,0,0.0579,0.0653,1,0.0562,5a126ea1d9c909e7f4dbb300d6c4c064
+tune-price-1f3d676ee1cc,price,biscuitpilot,2026-12-05 13:18:47.537,2026-12-05 13:22:13.766,2015-01-01,wape,0.003,"cocoa_price,hs6_total_imports,uv_151110_all@palm_oil,uv_180500_all@fat_reduced_cocoa,uv_040210_all@milk_powder",19,0,12,turn_limit,3,0.2063,0.2104,5,0.0694,6a668a99a8805f8f89921598102ac902
+tune-volume-0d100ed77a27,volume,biscuitpilot,2026-12-05 13:18:47.013,2026-12-05 13:25:21.345,2015-01-01,mase,0.01,,13,2,12,turn_limit,3,1.061,1.061,0,0.0565,6c83db3ef2af32429043e0ba88f750e7

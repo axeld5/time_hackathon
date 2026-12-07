@@ -58,8 +58,9 @@ def _v(x, nd: int = 3) -> str:
 EVALUATION_NOTE = (
     "Variables are selected by the tuner on validation folds only "
     f"({', '.join(str(d)[:7] for d in config.VALIDATION_DECISIONS)}). The tuner never scores on the "
-    f"{str(config.HOLDOUT_DECISION)[:7]} window (enforced in code). The final backtest uses frozen "
-    "configurations and is run once."
+    f"{str(config.HOLDOUT_DECISION)[:7]} window (enforced in code). Since the hackathon ended (2026-12-05) that "
+    "window is the evaluation set of the tuning loop: every freeze is scored on it by `bp eval` (the agent never "
+    "sees it; reports/leaderboard.md compares the runs), and backtests of frozen configurations may be re-run."
 )
 
 
@@ -100,9 +101,16 @@ def contexts(target: str) -> list[date]:
     return [cur] + sorted(found - {cur}, reverse=True)
 
 
+# One row per tuning session: `bp eval --backfill` may add a fuller copy (cost, turns...) of a run recorded
+# before those columns existed; keep the row with run metadata.
+TUNING_RUNS = (
+    "(SELECT * FROM {db}.tuning_runs ORDER BY session_id, isNaN(duration_s), finished_at DESC LIMIT 1 BY session_id)"
+)
+
+
 def _tuning_run(target: str, history_start: date) -> dict | None:
     df = db.query_df(
-        "SELECT * FROM {db}.tuning_runs WHERE target = {t:String} AND history_start = {hs:Date} "
+        f"SELECT * FROM {TUNING_RUNS} WHERE target = {{t:String}} AND history_start = {{hs:Date}} "
         "ORDER BY started_at DESC LIMIT 1",
         {"t": target, "hs": history_start},
     )
@@ -350,7 +358,7 @@ def _frozen_scores(target: str, hs: date, frozen: dict | None) -> dict | None:
 def _tuning_history(target: str) -> pd.DataFrame:
     """Every tuning run of the current context that froze a config, oldest first."""
     df = db.query_df(
-        "SELECT * FROM {db}.tuning_runs WHERE target = {t:String} AND history_start = {hs:Date} ORDER BY started_at",
+        f"SELECT * FROM {TUNING_RUNS} WHERE target = {{t:String}} AND history_start = {{hs:Date}} ORDER BY started_at",
         {"t": target, "hs": config.HISTORY_START},
     )
     if df.empty:
@@ -559,7 +567,7 @@ def _md_compare(target: str, ctxs: list[date], infos: list[dict]) -> list[str]:
     """Backtest run counter per window, and the validation results of each context (current first)."""
     allbt = _backtests(target)
     out = [
-        "**Backtest run counter** (each window is backtested once per context; a re-run needs `--force`):",
+        "**Backtest runs per window** (every run is kept; the one-run rule ended with the hackathon):",
         "",
         "| window | kind | runs |",
         "|---|---|---:|",
@@ -622,7 +630,7 @@ def write(out_dir: Path | None = None, targets: list[str] | None = None) -> Path
         f"- **windows**: the tuner scores only the validation folds "
         f"{', '.join(str(d)[:7] for d in config.VALIDATION_DECISIONS)}; the final holdout "
         f"{str(config.HOLDOUT_DECISION)[:7]}..{str(config.add_periods(config.HOLDOUT_DECISION, config.HORIZON - 1))[:7]} "
-        "is never scored while tuning and is backtested once (run counter below).",
+        "is never scored while tuning; it is scored after each freeze by `bp eval` (reports/leaderboard.md).",
         f"- **context**: models read history from `config.HISTORY_START` = {str(config.HISTORY_START)[:7]}; "
         "validation results obtained with another context start, if any, are listed below as previous runs.",
         "",

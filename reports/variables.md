@@ -1,23 +1,30 @@
 # Forecast covariates: variables studied and retained
 
-Generated 2026-12-05 14:44 UTC by `bp variables-report` from database `biscuitpilot`. Regenerated at the end of every `bp tune` and `bp backtest`.
+Generated 2026-12-07 14:04 UTC by `bp variables-report` from database `biscuitpilot`. Regenerated at the end of every `bp tune` and `bp backtest`.
 
-**Evaluation.** Variables are selected by the tuner on validation folds only (2024-09, 2025-03, 2025-09). The tuner never scores on the 2026-03 window (enforced in code). The final backtest uses frozen configurations and is run once.
+**Evaluation.** Variables are selected by the tuner on validation folds only (2024-09, 2025-03, 2025-09). The tuner never scores on the 2026-03 window (enforced in code). Since the hackathon ended (2026-12-05) that window is the evaluation set of the tuning loop: every freeze is scored on it by `bp eval` (the agent never sees it; reports/leaderboard.md compares the runs), and backtests of frozen configurations may be re-run.
 
 - **status**: `retained` = in the frozen config; `dropped` = tried, not kept; `discovered` = external signal found by the discovery agent, never tried; `not tried`.
 - **best Δ**: best mean validation score among the experiments containing the variable minus the history-only baseline (negative = better). Optimistic per-variable summary (a variable that appears in the best run inherits its score); **Δ alone** is the variable as the only covariate. The rationale explains the decision.
 - **metrics**: WAPE (pooled, dominated by the largest series), WQL (pooled quantile loss over P10/P50/P90), MASE (per series, scaled by its seasonal naive, averaged: every series counts equally).
 - **per series**: the covariate is matched to each series (its material's sector, its origin country, its product, its own flow) instead of one series for all.
-- **windows**: the tuner scores only the validation folds 2024-09, 2025-03, 2025-09; the final holdout 2026-03..2026-08 is never scored while tuning and is backtested once (run counter below).
+- **windows**: the tuner scores only the validation folds 2024-09, 2025-03, 2025-09; the final holdout 2026-03..2026-08 is never scored while tuning; it is scored after each freeze by `bp eval` (reports/leaderboard.md).
 - **context**: models read history from `config.HISTORY_START` = 2015-01; validation results obtained with another context start, if any, are listed below as previous runs.
 
 ## demand
 
-**Backtest run counter** (each window is backtested once per context; a re-run needs `--force`):
+**Backtest runs per window** (every run is kept; the one-run rule ended with the hackathon):
 
 | window | kind | runs |
 |---|---|---:|
 | 2026-03..2026-08 | final holdout | 3 |
+
+**Validation folds, by context start** (mean over the folds; MASE is scaled by each series' in-context seasonal-naive error, so it is not strictly comparable across context lengths):
+
+| context from | criterion | retained | baseline WAPE | baseline WQL | baseline MASE | frozen WAPE | frozen WQL | frozen MASE |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 2015-01 (current) | wape | working_days_fr, de_biscuit_index | 0.0653 | 0.0427 | 0.924 | 0.0579 | 0.0391 | 0.818 |
+| 2023-01 (previous) | wape | de_biscuit_index |  |  |  |  |  |  |
 
 ### Current context: history from 2015-01
 
@@ -114,11 +121,18 @@ Catalogue series tested by the tuner: 8 (0 retained).
 
 ## price
 
-**Backtest run counter** (each window is backtested once per context; a re-run needs `--force`):
+**Backtest runs per window** (every run is kept; the one-run rule ended with the hackathon):
 
 | window | kind | runs |
 |---|---|---:|
 | 2026-03..2026-08 | final holdout | 3 |
+
+**Validation folds, by context start** (mean over the folds; MASE is scaled by each series' in-context seasonal-naive error, so it is not strictly comparable across context lengths):
+
+| context from | criterion | retained | baseline WAPE | baseline WQL | baseline MASE | frozen WAPE | frozen WQL | frozen MASE |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 2015-01 (current) | wape | cocoa_price, hs6_total_imports, uv_151110_all@palm_oil, uv_180500_all@fat_reduced_cocoa, uv_040210_all@milk_powder | 0.2104 | 0.1414 | 0.975 | 0.2063 | 0.1395 | 0.942 |
+| 2023-01 (previous) | wape | cocoa_price, wheat_price, palm_oil_price |  |  |  |  |  |  |
 
 ### Current context: history from 2015-01
 
@@ -259,11 +273,18 @@ Catalogue series tested by the tuner: 14 (3 retained).
 
 ## volume
 
-**Backtest run counter** (each window is backtested once per context; a re-run needs `--force`):
+**Backtest runs per window** (every run is kept; the one-run rule ended with the hackathon):
 
 | window | kind | runs |
 |---|---|---:|
 | 2026-03..2026-08 | final holdout | 3 |
+
+**Validation folds, by context start** (mean over the folds; MASE is scaled by each series' in-context seasonal-naive error, so it is not strictly comparable across context lengths):
+
+| context from | criterion | retained | baseline WAPE | baseline WQL | baseline MASE | frozen WAPE | frozen WQL | frozen MASE |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 2015-01 (current) | mase | - | 0.2773 | 0.1801 | 1.061 | 0.2773 | 0.1801 | 1.061 |
+| 2023-01 (previous) | mase | matched_sector_fr |  |  |  |  |  |  |
 
 ### Current context: history from 2015-01
 
