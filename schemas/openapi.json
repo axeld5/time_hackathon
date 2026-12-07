@@ -1057,6 +1057,19 @@
         "title": "ExecuteResult",
         "type": "object"
       },
+      "ExitReason": {
+        "description": "Why a Vibe run stopped (from its export.json `outcome`, else its exit code).",
+        "enum": [
+          "finished",
+          "turn_limit",
+          "time_limit",
+          "price_limit",
+          "token_limit",
+          "error"
+        ],
+        "title": "ExitReason",
+        "type": "string"
+      },
       "Experiment": {
         "additionalProperties": false,
         "properties": {
@@ -3855,6 +3868,296 @@
         "title": "Suppliers",
         "type": "object"
       },
+      "TuningMetric": {
+        "enum": [
+          "wape",
+          "wql",
+          "mase"
+        ],
+        "title": "TuningMetric",
+        "type": "string"
+      },
+      "TuningRun": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mistral Large 4 cost of the run (token usage x list prices)",
+            "title": "Cost Usd"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "exit_reason": {
+            "$ref": "#/components/schemas/ExitReason"
+          },
+          "experiments": {
+            "title": "Experiments",
+            "type": "integer"
+          },
+          "frozen_vars": {
+            "description": "variables frozen by the run (empty = history only)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Frozen Vars",
+            "type": "array"
+          },
+          "history_start": {
+            "description": "first context month the models read",
+            "format": "date",
+            "title": "History Start",
+            "type": "string"
+          },
+          "holdout_gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "holdout_history_only - holdout_score",
+            "title": "Holdout Gain"
+          },
+          "holdout_history_only": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdout History Only"
+          },
+          "holdout_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "model of the holdout eval (Timestral-209M by default)",
+            "title": "Holdout Model"
+          },
+          "holdout_naive": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "seasonal naive (same month last year) on the holdout",
+            "title": "Holdout Naive"
+          },
+          "holdout_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "frozen set on the holdout window (never shown to the tuner)",
+            "title": "Holdout Score"
+          },
+          "holdout_wape": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "frozen set's holdout WAPE, whatever the run's metric",
+            "title": "Holdout Wape"
+          },
+          "langfuse_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Langfuse Url"
+          },
+          "margin_flags": {
+            "description": "margin-rule violations at the freeze; -1 = not checked",
+            "title": "Margin Flags",
+            "type": "integer"
+          },
+          "margin_override": {
+            "description": "frozen with `bp freeze --override`",
+            "title": "Margin Override",
+            "type": "boolean"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/TuningMetric",
+            "description": "the run's tuning criterion; every score below is on it"
+          },
+          "min_gain": {
+            "description": "margin a kept variable must gain",
+            "title": "Min Gain",
+            "type": "number"
+          },
+          "session_id": {
+            "description": "the `bp tune` run (Langfuse session)",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TuningRunSource",
+            "description": "live = recorded by `bp tune`; backfill = rebuilt from traces"
+          },
+          "started_at": {
+            "description": "UTC, YYYY-MM-DD HH:MM:SS",
+            "title": "Started At",
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ForecastTarget"
+          },
+          "turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Vibe assistant turns",
+            "title": "Turns"
+          },
+          "val_baseline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "history only, same folds",
+            "title": "Val Baseline"
+          },
+          "val_gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "val_baseline - val_score (positive = covariates help)",
+            "title": "Val Gain"
+          },
+          "val_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "frozen set, mean over the validation folds (Timestral-28M)",
+            "title": "Val Score"
+          }
+        },
+        "required": [
+          "session_id",
+          "target",
+          "started_at",
+          "source",
+          "history_start",
+          "metric",
+          "min_gain",
+          "frozen_vars",
+          "val_score",
+          "val_baseline",
+          "val_gain",
+          "holdout_model",
+          "holdout_score",
+          "holdout_history_only",
+          "holdout_naive",
+          "holdout_gain",
+          "holdout_wape",
+          "experiments",
+          "turns",
+          "duration_s",
+          "cost_usd",
+          "exit_reason",
+          "margin_flags",
+          "margin_override",
+          "langfuse_url"
+        ],
+        "title": "TuningRun",
+        "type": "object"
+      },
+      "TuningRunCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TuningRun"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "TuningRunCollection",
+        "type": "object"
+      },
+      "TuningRunSource": {
+        "enum": [
+          "live",
+          "backfill"
+        ],
+        "title": "TuningRunSource",
+        "type": "string"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -6417,6 +6720,99 @@
           }
         },
         "summary": "Get Supplier"
+      }
+    },
+    "/api/companies/{company_id}/tuning-runs": {
+      "get": {
+        "operationId": "list_tuning_runs_api_companies__company_id__tuning_runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "title": "Company Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ForecastTarget"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ranked",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Ranked",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TuningRunCollection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tuning Runs"
       }
     },
     "/api/demand": {

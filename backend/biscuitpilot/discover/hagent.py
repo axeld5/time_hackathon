@@ -9,11 +9,12 @@ a tuning run can report how many web-agent calls its tuner made.
 
 from __future__ import annotations
 
-import os
 import uuid
 from datetime import datetime, timezone
 
 import pandas as pd
+
+from .. import tracing
 
 AGENT = "h/web-surfer-flash"
 VIBE_MAX_TIME_S = 200  # Vibe's shell tool times out after 300 s: keep an H call (+ download) under it
@@ -21,7 +22,7 @@ VIBE_MAX_TIME_S = 200  # Vibe's shell tool times out after 300 s: keep an H call
 
 def max_time(requested: float) -> float:
     """Seconds allowed for one H session (capped at 300; at VIBE_MAX_TIME_S when the tuner calls it)."""
-    cap = VIBE_MAX_TIME_S if os.environ.get("BP_AGENT") == "vibe" else 300
+    cap = VIBE_MAX_TIME_S if tracing.env("BP_AGENT") == "vibe" else 300
     return max(30.0, min(float(requested), cap))
 
 
@@ -75,7 +76,7 @@ def run(task: str, schema, root, log=lambda *a: None, max_time_s: float = 300, m
 
 
 def agent_name() -> str:
-    return os.environ.get("BP_AGENT") or ("vibe" if os.environ.get("BP_SESSION_ID") else "human")
+    return tracing.env("BP_AGENT") or ("vibe" if tracing.env("BP_SESSION_ID") else "human")
 
 
 def log_call(tool: str, query: str, status: str, result: str, trace_id: str | None, session_id: str) -> None:

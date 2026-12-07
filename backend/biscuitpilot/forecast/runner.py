@@ -60,6 +60,48 @@ def predict(inputs: dict, model: str | None = None) -> dict[str, np.ndarray]:
     }
 
 
+def _left_pad(x: np.ndarray | None, n: int) -> np.ndarray | None:
+    """Prepend `n` missing (NaN, masked by Timestral) steps on the time axis."""
+    if x is None or n == 0:
+        return x
+    return np.concatenate([np.full((*x.shape[:-1], n), np.nan, dtype=x.dtype), x], axis=-1)
+
+
+def _stack_left_padded(parts: list[dict], key: str) -> np.ndarray | None:
+    """Stack `key` of several inputs on the batch axis, left-padding to the longest context."""
+    T = max(p["context"].shape[-1] for p in parts)
+    arrays = [_left_pad(p[key], T - p["context"].shape[-1]) for p in parts]
+    return None if arrays[0] is None else np.concatenate(arrays, axis=0)
+
+
+def predict_many(inputs_list: list[dict], model: str | None = None) -> list[dict[str, np.ndarray]]:
+    """`predict` for several `build_inputs` (e.g. the validation folds of one experiment) in as few model
+    calls as possible: inputs with the same covariates, horizon and nowcast steps are stacked on the batch
+    axis, shorter contexts left-padded with missing values (Timestral masks them: same forecasts to ~1e-7)."""
+    out: list[dict[str, np.ndarray] | None] = [None] * len(inputs_list)
+    groups: dict[tuple, list[int]] = {}
+    for i, x in enumerate(inputs_list):
+        layout = (tuple(x["past_names"]), tuple(x["known_names"]), len(x["future_index"]), int(x["n_nowcast"]))
+        groups.setdefault(layout, []).append(i)
+    for idx in groups.values():
+        if len(idx) == 1:
+            out[idx[0]] = predict(inputs_list[idx[0]], model)
+            continue
+        parts = [inputs_list[i] for i in idx]
+        merged = {
+            **{key: _stack_left_padded(parts, key) for key in ("context", "past_covariates", "known_covariates")},
+            "future_index": parts[0]["future_index"],
+            "n_nowcast": parts[0]["n_nowcast"],
+        }
+        preds = predict(merged, model)
+        start = 0
+        for i, p in zip(idx, parts):
+            b = p["context"].shape[0]
+            out[i] = {k: v[start : start + b] for k, v in preds.items()}
+            start += b
+    return out  # type: ignore[return-value]
+
+
 def to_frame(inputs: dict, preds: dict[str, np.ndarray]) -> pd.DataFrame:
     rows = []
     act = inputs.get("actuals")

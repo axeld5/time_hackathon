@@ -62,6 +62,7 @@ PUSH_POLICY: dict[str, str] = {
     "frozen_configs": "append",
     "forecasts": "append",
     "backtests": "append",
+    "holdout_evals": "append",
     "procurement_proposals": "append",
     # published plans (bp propose) and their persisted results
     "plans": "append",
@@ -86,6 +87,7 @@ APPEND_KEYS: dict[str, tuple[str, ...]] = {
     "frozen_configs": ("target", "frozen_at"),
     "forecasts": ("run_id", "kind", "target", "series_id", "decision_period", "period", "method"),
     "backtests": ("run_id", "target", "method", "decision_period"),
+    "holdout_evals": ("eval_id", "target", "method"),
     "procurement_proposals": ("proposal_id",),
     "plans": ("plan_id",),
     "plan_requirements": ("plan_id", "output_product_id", "product_id", "period"),

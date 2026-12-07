@@ -1,13 +1,17 @@
 #!/bin/sh
 # Riskstral tuner tools for Mistral Vibe. Only these commands are exposed here:
-# vars | search-vars | experiment | history | freeze (validation folds only) and
+# vars | search-vars | experiment | ablate | history | freeze (validation folds only) and
 # fetch-series | discover (web agent: public data series / dated events, traced).
+# Inside `bp tune` / `bp loop` (BP_WORKER_URL set) each call goes to the tuner worker through a stdlib client.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BACKEND="$(cd "$HERE/.." && pwd)"
 case "$1" in
-  vars|search-vars|experiment|history|freeze|fetch-series|discover) ;;
-  *) echo '{"error":"only `./bp vars|search-vars|experiment|history|freeze|fetch-series|discover` are available in this workspace"}'; exit 2 ;;
+  vars|search-vars|experiment|ablate|history|freeze|fetch-series|discover) ;;
+  *) echo '{"event":"error","error":"only `./bp vars|search-vars|experiment|ablate|history|freeze|fetch-series|discover` are available in this workspace"}'; exit 2 ;;
 esac
+if [ -n "$BP_WORKER_URL" ]; then
+  exec "$BACKEND/.venv/bin/python" -I -S "$BACKEND/biscuitpilot/tuner/client.py" "$@"
+fi
 export HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_PROGRESS_BARS=1 TOKENIZERS_PARALLELISM=false
 [ -n "$BP_DATABASE" ] && export BP_DATABASE
 exec "$BACKEND/.venv/bin/bp" "$@"

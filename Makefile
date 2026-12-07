@@ -14,6 +14,7 @@ DATA_DIR  ?= analysis/eurostat_exploration
 
 .PHONY: help install lint format test check schema schema-check contract-frontend \
         db-migrate db-status load pipeline push-cloud-dry push-cloud pull-cloud data-snapshot serve frontend-dev dev \
+        loop eval leaderboard \
         docker-build up down clean
 
 help: ## List the targets
@@ -66,9 +67,21 @@ load: ## Load the real public data (Eurostat, FRED) then generate the synthetic 
 	$(BP) load-eurostat $(ARGS)
 	$(BP) generate
 
-pipeline: ## Live forecast + purchase proposals (tune and backtest stay manual: LLM cost, holdout runs once)
+pipeline: ## Live forecast + purchase proposals (tuning stays manual: `make loop` costs LLM calls)
 	$(BP) forecast
 	$(BP) propose $(ARGS)
+
+# ---------------------------------------------------------------- tuning loop (Vibe + Mistral Large 4)
+LOOP_ARGS ?= --targets demand,price,volume --parallel --max-turns 45 --time-limit 1500 --max-price 1
+
+loop: ## Tuning loop (LLM cost!): screen-vars if stale, Vibe tune per target, holdout eval, reports (LOOP_ARGS=...)
+	$(BP) loop $(LOOP_ARGS)
+
+eval: ## Holdout score of the frozen configs with Timestral-209M (ARGS="--target T --vars a,b --model 28M")
+	$(BP) eval $(ARGS)
+
+leaderboard: ## reports/leaderboard.md + .csv: every tuning run, validation vs holdout, cost
+	$(BP) leaderboard $(ARGS)
 
 push-cloud-dry: ## Show what `make push-cloud` would write
 	$(BP) db push --dry-run $(ARGS)

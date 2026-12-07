@@ -24,7 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .. import config, db, refdata
 from ..prescribe import approvals
-from . import jobs, resources, views
+from . import jobs, resources, tuning, views
 from . import schemas as s
 
 
@@ -192,6 +192,7 @@ def health(response: Response):
 
 
 dbr.include_router(resources.router)
+dbr.include_router(tuning.router)
 app.include_router(dbr)
 app.include_router(api)
 
