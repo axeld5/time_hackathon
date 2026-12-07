@@ -850,12 +850,12 @@ def _decision(r: dict) -> dict:
     }
 
 
-def _proposal(row: dict) -> dict:
+def _proposal(row: dict, suppliers: dict[str, refdata.Supplier] | None = None) -> dict:
     current = None
     if row["status"] != "pending":
         current = _decision({**row, "status": row["decision"]})
     return {
-        **approvals.to_api(row),
+        **approvals.to_api(row, suppliers),
         "plan_id": row["run_id"],
         "current_decision": current,
         "purchase_order_id": row.get("po_id") or None,
@@ -889,7 +889,8 @@ def list_proposals(
             df = df[df["supplier_id"] == supplier_id]
         if status:
             df = df[df["status"] == status]
-        rows = [_proposal(r) for r in df.sort_values("proposal_id").to_dict("records")]
+        suppliers = refdata.suppliers_by_id()  # once, not per proposal
+        rows = [_proposal(r, suppliers) for r in df.sort_values("proposal_id").to_dict("records")]
     return page(rows, limit, cursor, plan_id=plan_id, product_id=product_id, supplier_id=supplier_id, status=status)
 
 
@@ -922,7 +923,8 @@ def create_decision(company_id: Company, proposal_id: str, body: s.DecisionCreat
         raise HTTPException(409, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    latest = _decisions(proposal_id)[-1]
+    with db.fresh_reads():  # the decision just written, whichever replica answers
+        latest = _decisions(proposal_id)[-1]
     response.headers["Location"] = (
         f"/api/companies/{company_id}/proposals/{proposal_id}/decisions/{latest['decision_id']}"
     )
@@ -1007,7 +1009,8 @@ def create_purchase_order(company_id: Company, body: s.PurchaseOrderCreate):
         raise HTTPException(422, f"unknown proposal: {body.proposal_id}") from None
     except approvals.NotApprovedError as e:
         raise HTTPException(409, str(e)) from e
-    po = _purchase_orders(purchase_order_id=res["po_id"])[0]
+    with db.fresh_reads():  # the order just written, whichever replica answers
+        po = _purchase_orders(purchase_order_id=res["po_id"])[0]
     location = f"/api/companies/{company_id}/purchase-orders/{po['purchase_order_id']}"
     return JSONResponse(po, status_code=201 if res.get("created") else 200, headers={"Location": location})
 

@@ -428,18 +428,27 @@ def _series(fc: pd.DataFrame, sid: str, periods: list[date], col: str) -> np.nda
     return s.ffill().bfill().to_numpy(dtype=float) if s.notna().any() else None
 
 
-def load_supplier_inputs(decision: date, periods: list[date]) -> dict[str, list[SupplierInput]]:
+def load_supplier_inputs(
+    decision: date,
+    periods: list[date],
+    *,
+    price: pd.DataFrame | None = None,
+    vol: pd.DataFrame | None = None,
+    stats: pd.DataFrame | None = None,
+    suppliers: list[refdata.Supplier] | None = None,
+) -> dict[str, list[SupplierInput]]:
     """Per material, SupplierInput built from the latest live price / volume forecasts.
 
     Missing forecasts fall back to: last observed unit value (else the material's synthetic reference
-    price), availability from the recent flow vs its normal level (1 for a synthetic supplier). Noted."""
-    price = data.latest_forecasts("price", decision)
-    vol = data.latest_forecasts("volume", decision)
-    stats = data.flow_stats()
+    price), availability from the recent flow vs its normal level (1 for a synthetic supplier). Noted.
+    The keyword inputs, when given, are used instead of reading them (the API loads them in parallel)."""
+    price = data.latest_forecasts("price", decision) if price is None else price
+    vol = data.latest_forecasts("volume", decision) if vol is None else vol
+    stats = data.flow_stats() if stats is None else stats
     mats = refdata.materials_by_id()
     H = len(periods)
     out: dict[str, list[SupplierInput]] = {}
-    for s in refdata.suppliers():
+    for s in refdata.suppliers() if suppliers is None else suppliers:
         m = mats.get(s.material_id)
         if m is None:
             continue
