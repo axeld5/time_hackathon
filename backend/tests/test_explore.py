@@ -191,6 +191,9 @@ def _add_series(index_id: str, name: str, values: np.ndarray, periods) -> None:
         "fred_pcocousdm@hazelnuts",
         "weekdays",  # a calendar ('known') variable
         "yoy(lag(yoy(lag(yoy(lag(yoy(fred_pcocousdm, 1)))))))",
+        "mean(fred_pcocousdm)",
+        "mean(" + ", ".join(["fred_pcocousdm"] * 9) + ")",
+        "sub(fred_pcocousdm)",
     ],
 )
 def test_derive_refuses_bad_expressions(loaded_db, expr):
@@ -238,6 +241,30 @@ def test_derived_variable_is_point_in_time(loaded_db):
     # and through the model inputs, at every fold, like any 'past' covariate
     inputs = features.build_inputs("price", ["dv_pit"], d1)
     assert inputs["past_names"] == ["dv_pit"] and np.isfinite(inputs["past_covariates"]).all()
+
+
+def test_composite_is_the_mean_of_its_parts(loaded_db):
+    """mean(...) averages its expressions where they have values; sub(a, b) is a spread."""
+    periods = config.periods(config.HISTORY_START, config.periods_between(config.HISTORY_START, config.HISTORY_END))
+    rng = np.random.default_rng(2)
+    _add_series("EXT/cmp_a/lag1", "ext_cmp_a", 100 + np.cumsum(rng.normal(0, 1, len(periods))), periods)
+    _add_series("EXT/cmp_b/lag2", "ext_cmp_b", 50 + np.cumsum(rng.normal(0, 1, len(periods))), periods)
+    derived.define("price", "cmp_za", "zscore(ext_cmp_a)")
+    derived.define("price", "cmp_zb", "zscore(ext_cmp_b)")
+    res = derived.define("price", "cmp", "mean(zscore(ext_cmp_a), zscore(ext_cmp_b))", "composite")
+    assert res["publication_lag"] == 2 and res["inputs"] == ["ext_cmp_a", "ext_cmp_b"]
+    derived.define("price", "cmp_spread", "sub(dv_cmp_za, dv_cmp_zb)")
+    d = config.VALIDATION_DECISIONS[0]
+    ids = features.series_ids_for("price")
+    hist = features.history_index(config.add_periods(d, -config.target_lag("price")))
+    a, b, m, sp = (
+        derived.values(n, "price", ids, hist, d) for n in ("dv_cmp_za", "dv_cmp_zb", "dv_cmp", "dv_cmp_spread")
+    )
+    both = np.isfinite(a) & np.isfinite(b)
+    np.testing.assert_allclose(m[both], (a[both] + b[both]) / 2)
+    only_a = np.isfinite(a) & ~np.isfinite(b)  # input b is published a month later
+    np.testing.assert_allclose(m[only_a], a[only_a])
+    np.testing.assert_allclose(sp[both], a[both] - b[both])
 
 
 def test_derived_variable_is_a_candidate_everywhere(loaded_db, capsys):
@@ -402,6 +429,32 @@ def test_web_agent_tools_are_async_jobs(served, monkeypatch):
     assert served.drain(url, 1) == []
     bad = served.run(["job", "job-../../etc"], {}, me)
     assert bad["returncode"] == 2
+
+
+def test_job_next_returns_whichever_job_finishes_first(served, monkeypatch):
+    from biscuitpilot.discover import fetch
+
+    monkeypatch.setattr(fetch, "fetch", _slow_fetch)
+    url = served.register({"BP_AGENT": "vibe", "BP_SESSION_ID": "tune-test-next"})
+    me = worker.Worker.token(url)
+    nothing = output.parse(served.run(["job", "--next", "--wait", "5"], {}, me)["stdout"])
+    assert nothing["finished"] == [] and nothing["next"] == "no job left running"  # returns at once
+    ids = {
+        output.parse(served.run(["fetch-series", "--target", "price", "--query", q], {}, me)["stdout"])["job_id"]
+        for q in ("monthly freight index", "monthly energy index")
+    }
+    seen: set[str] = set()
+    for _ in range(4):
+        got = output.parse(served.run(["job", "--next", "--wait", "30"], {}, me)["stdout"])
+        assert got["finished"], got  # waited for one
+        assert all(j["status"] == "done" and j["result"]["name"] == "ext_fake_series" for j in got["finished"])
+        seen |= {j["job_id"] for j in got["finished"]}
+        if seen == ids:
+            break
+    assert seen == ids
+    again = output.parse(served.run(["job", "--next", "--wait", "0"], {}, me)["stdout"])
+    assert again["finished"] == []  # each result is delivered once
+    assert served.drain(url, 1) == []
 
 
 def test_search_is_an_async_job_through_the_wrapper(served, monkeypatch, tmp_path):

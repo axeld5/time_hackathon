@@ -13,6 +13,9 @@ Grammar (parsed here, never evaluated as code):
     yoy(x)               x[t] / x[t-12] - 1 (one season)
     ratio(a, b)          a / b (b = 0 -> missing)
     mul(a, b)            a * b
+    sub(a, b)            a - b (a spread, e.g. of two z-scores)
+    mean(x1, ..., xn)    the average of 2..8 expressions where they have values (a composite index: put
+                         several redundant signals into ONE variable, usually mean(zscore(a), zscore(b), ...))
     rolling_mean(x, k)   trailing mean of the last k periods (2 <= k <= 24)
     zscore(x)            (x - expanding mean) / expanding std, from data up to t only (>= 12 points)
     per_flow(template)   import targets only: each flow gets the catalogue series named by the template with
@@ -54,7 +57,7 @@ from .memo import memoized
 PREFIX = "dv_"
 INDEX_PREFIX = "DERIVED"
 MAX_LAG = 24
-MAX_NODES = 20
+MAX_NODES = 30
 MAX_DEPTH = 6
 ZSCORE_MIN_POINTS = 12
 PLACEHOLDERS = ("{country}", "{hs6}", "{nace}")
@@ -66,6 +69,8 @@ class Fn(StrEnum):
     YOY = "yoy"
     RATIO = "ratio"
     MUL = "mul"
+    SUB = "sub"
+    MEAN = "mean"
     ROLLING_MEAN = "rolling_mean"
     ZSCORE = "zscore"
     PER_FLOW = "per_flow"
@@ -83,11 +88,14 @@ SIGNATURE: dict[Fn, tuple[Arg, ...]] = {
     Fn.YOY: (Arg.EXPR,),
     Fn.RATIO: (Arg.EXPR, Arg.EXPR),
     Fn.MUL: (Arg.EXPR, Arg.EXPR),
+    Fn.SUB: (Arg.EXPR, Arg.EXPR),
+    Fn.MEAN: (Arg.EXPR, Arg.EXPR),  # variadic: MEAN_ARGS expressions
     Fn.ROLLING_MEAN: (Arg.EXPR, Arg.INT),
     Fn.ZSCORE: (Arg.EXPR,),
     Fn.PER_FLOW: (Arg.TEMPLATE,),
 }
 INT_RANGE = {Fn.LAG: (1, MAX_LAG), Fn.ROLLING_MEAN: (2, MAX_LAG)}
+MEAN_ARGS = (2, 8)
 
 
 class Source(StrEnum):
@@ -175,14 +183,19 @@ def parse(expr: str) -> Call | Input | Template:
                 raise DeriveError(f"unknown function {tok!r}; one of {[f.value for f in Fn]}") from None
             pos += 1
             args = []
-            for k, kind in enumerate(SIGNATURE[fn]):
+            kinds = SIGNATURE[fn]
+            if fn is Fn.MEAN:
+                kinds = (Arg.EXPR,) * (1 + sum(1 for t in _top_level(toks, pos) if t == ","))
+                if not MEAN_ARGS[0] <= len(kinds) <= MEAN_ARGS[1]:
+                    raise DeriveError(f"mean() takes {MEAN_ARGS[0]} to {MEAN_ARGS[1]} expressions")
+            for k, kind in enumerate(kinds):
                 if k:
                     if pos >= len(toks) or toks[pos] != ",":
-                        raise DeriveError(f"{fn}() takes {len(SIGNATURE[fn])} argument(s)")
+                        raise DeriveError(f"{fn}() takes {len(kinds)} argument(s)")
                     pos += 1
                 args.append(node(depth + 1, kind))
             if pos >= len(toks) or toks[pos] != ")":
-                raise DeriveError(f"{fn}() takes {len(SIGNATURE[fn])} argument(s): missing ')'")
+                raise DeriveError(f"{fn}() takes {len(kinds)} argument(s): missing ')'")
             pos += 1
             if fn in INT_RANGE:
                 lo, hi = INT_RANGE[fn]
@@ -199,6 +212,20 @@ def parse(expr: str) -> Call | Input | Template:
     if pos != len(toks):
         raise DeriveError(f"unexpected {' '.join(toks[pos:])!r} after the expression")
     return tree
+
+
+def _top_level(toks: list[str], pos: int):
+    """The tokens of one call's argument list (from just after its '('), nested calls skipped."""
+    depth = 0
+    for t in toks[pos:]:
+        if t == "(":
+            depth += 1
+        elif t == ")":
+            if depth == 0:
+                return
+            depth -= 1
+        elif depth == 0:
+            yield t
 
 
 def to_text(n) -> str:
@@ -379,6 +406,10 @@ def _apply(fn: Fn, args: list) -> np.ndarray:
                 out = _frame(args[0]) / _frame(args[1])
             case Fn.MUL:
                 out = _frame(args[0]) * _frame(args[1])
+            case Fn.SUB:
+                out = _frame(args[0]) - _frame(args[1])
+            case Fn.MEAN:
+                out = pd.DataFrame(np.nanmean(np.stack(args), axis=0).T)
             case Fn.ROLLING_MEAN:
                 out = _frame(args[0]).rolling(args[1], min_periods=args[1]).mean()
             case Fn.ZSCORE:

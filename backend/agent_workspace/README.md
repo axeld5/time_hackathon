@@ -13,9 +13,11 @@ Background jobs. `./bp search`, `./bp fetch-series` and `./bp discover` take min
 ```sh
 ./bp job job-0123456789             # waits up to 120 s for the job, then prints its status or its result
 ./bp job job-0123456789 --wait 0    # status and last progress lines, without waiting
+./bp job --next                     # every job finished since you last read it (waits up to 120 s for one)
 ./bp job                            # your jobs
 ```
-While it is `running`, call `./bp job <id>` again or run other commands meanwhile. Never use `nohup`, `&`,
+With several jobs running, `./bp job --next` is the one call to make: it returns the results as they come,
+whichever job finishes first. While a job is `running`, call it again or run other commands meanwhile. Never use `nohup`, `&`,
 `sleep` or files in /tmp: the job runs in the tool server, its result comes back through `./bp job`.
 
 Suggested workflow: `history` + baseline -> `vars` / `search-vars` -> `sql` (look at the data) and `derive`
@@ -85,7 +87,8 @@ SQL. Use it to find leads and lags, breaks, the flows and materials that dominat
 ```
 A new candidate `dv_<name>` built from existing series, without code. Functions: `lag(x, k)` (k = 1..24
 months later), `diff(x)`, `yoy(x)` (x / x 12 months earlier - 1), `ratio(a, b)`, `mul(a, b)`,
-`rolling_mean(x, k)` (trailing, k = 2..24), `zscore(x)` (from past values only), and for `price` / `volume`
+`rolling_mean(x, k)` (trailing, k = 2..24), `zscore(x)` (from past values only), `sub(a, b)` (a spread),
+`mean(x1, ..., xn)` (2 to 8 expressions: a composite index), and for `price` / `volume`
 `per_flow(<template>)`: each flow gets the catalogue series named by the template with its own
 `{country}` (origin), `{hs6}` (product) or `{nace}` (sector), e.g. `per_flow(uv_{hs6}_all)`. Inputs are
 catalogue names (without `@`), base 'past' variables of `./bp vars` or other `dv_*`. Values are computed as
@@ -177,6 +180,10 @@ Freezes the final variable set. It must be a set you already evaluated with `./b
 When it refuses, it names each failing variable and fold and, if one was already evaluated, the best subset
 that passes (freeze that one); else run `./bp search --target T --prune --vars <set>`, which returns one.
 The margin is set for your run: it cannot be lowered or overridden from here.
+When a set beats history only on every fold but its members fail drop-one, they usually carry the SAME
+signal (each one is redundant given the others). Put them into one composite variable instead of choosing:
+`./bp derive --name input_costs --expr "mean(zscore(a), zscore(b), zscore(c))"`, then test `dv_input_costs`
+alone and with the variables that are not redundant with it. A composite counts as one variable for the rule.
 
 ## Rules
 - Only use `./bp`. Do not read or modify files outside this directory, and do not query databases (other
