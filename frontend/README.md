@@ -35,17 +35,22 @@ located at the country centroid. The map groups flows sharing an origin into one
 
 | Variable | Role |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | Base URL of the FastAPI backend, e.g. `http://localhost:8000` (the client appends `/api/...`). |
-| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mocks even if the URL is set. |
+| `API_ORIGIN` | Origin of the FastAPI backend, e.g. `http://localhost:8000`, read on the server only (preferred). The browser calls the UI's own `/api/...`, and the route handler `app/api/[...path]/route.ts` forwards each call to `API_ORIGIN/api/...`: no CORS, and the API URL never reaches the browser. |
+| `NEXT_PUBLIC_API_URL` | Fallback when `API_ORIGIN` is not set: the browser calls this origin directly (the client appends `/api/...`), so the API must allow the UI origin (CORS, `BP_CORS_ORIGINS`). |
+| `NEXT_PUBLIC_USE_MOCKS` | `1` forces the mocks even if an API is set. |
 
-Without `NEXT_PUBLIC_API_URL` (or with `NEXT_PUBLIC_USE_MOCKS=1`), the app serves the **mocks** in `lib/mocks/` (same shapes
+`API_ORIGIN` is read twice. At build time, its presence switches the bundle to the proxy (`next.config.ts` inlines
+`NEXT_PUBLIC_API_PROXY=1`). At run time, the proxy reads its value, so the same build can point at another API by
+changing the variable and restarting. Set at build but missing at run time, the proxy answers 503.
+
+Without `API_ORIGIN` and `NEXT_PUBLIC_API_URL` (or with `NEXT_PUBLIC_USE_MOCKS=1`), the app serves the **mocks** in `lib/mocks/` (same shapes
 as the contract) and shows the "demo data (mock)" badge. Mutations (approve, modify, reject, execute, add a variable back,
 H agent discovery) change an in-memory state in the browser: it survives navigation and resets on page reload. Mock figures
 are illustrative. They follow the recipe (19 ingredients, shell 600 kg + filling 400 kg per tonne), the main import origins
 per ingredient, a live decision in Dec 2026 and a backtest holdout from Sep 2025 to Feb 2026. The story: Turkish hazelnut
 flows collapsed in 2025–26 while Italy grew (high risk); fat-reduced cocoa is under price pressure (medium risk).
 
-`NEXT_PUBLIC_*` variables are baked in at build time: rebuild after changing them.
+`NEXT_PUBLIC_*` variables (and whether `API_ORIGIN` is set) are baked in at build time: rebuild after changing them.
 
 ## Run
 
@@ -53,17 +58,21 @@ flows collapsed in 2025–26 while Italy grew (high risk); fat-reduced cocoa is 
 cd frontend
 npm install
 npm run dev                                          # mocks, http://localhost:3000
-NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev # against the real API
+API_ORIGIN=http://localhost:8000 npm run dev          # against the real API, through the /api proxy
 npm run build && npm start                           # local production build
 npm run lint
 ```
 
-The API must allow the frontend origin (CORS) since calls are made from the browser.
+With `API_ORIGIN`, the browser only talks to the UI. With `NEXT_PUBLIC_API_URL` instead, the API must allow the
+frontend origin (CORS) since calls are made from the browser.
 
 ## Vercel
 
 - Root directory: `frontend`, framework Next.js (auto-detected), command `npm run build`.
-- Set `NEXT_PUBLIC_API_URL` (public HTTPS URL of the API) in the project variables; without it the deployment runs on mocks.
+- Set `API_ORIGIN` (public HTTPS origin of the API, e.g. `https://riskstral-api-production.up.railway.app`) in the
+  project variables, then redeploy: the browser calls the deployment's `/api`, proxied by a Vercel function. Put the
+  functions in a region near the API (Project Settings, Functions). Without `API_ORIGIN` or `NEXT_PUBLIC_API_URL`, the
+  deployment runs on mocks.
 - OpenStreetMap tiles need no key (attribution shown on the map); for heavy traffic, use a dedicated tile provider.
 
 ## Structure

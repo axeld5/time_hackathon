@@ -117,12 +117,14 @@ push or to the drivers:
   `/live-signals`) share one in-process snapshot (`views.SNAPSHOTS`), built with its ~15 queries in parallel.
   It is reused for `BP_SNAPSHOT_FRESH_S` seconds, then kept as long as a metadata query (`system.parts` of
   the tables it reads) says nothing changed, up to 5 minutes. Every write route and job rebuilds it.
-- Read-your-writes: decisions and orders read back with `select_sequential_consistency=1`
-  (`db.fresh_reads()`), so the response and an immediate execute see the decision, whichever Cloud replica
-  answers.
+- Read-your-writes: every read of decisions and orders (`approvals.get_row`, `approvals.proposals_df`, the
+  company-scoped decision and purchase-order reads, snapshot rebuilds) runs with `select_sequential_consistency=1`
+  (`db.fresh_reads()`, about 30 ms more per query). The POST response, an immediate execute and the GET that
+  refreshes the UI all see the decision, whichever Cloud replica answers.
 - `bp serve` listens on `$PORT` with `$WEB_CONCURRENCY` worker processes. Keep 1 worker unless the API is
   CPU-bound: jobs (`POST /api/variables`, `/api/discover`) live in one process, and their polling route may
-  land on another worker.
+  land on another worker. A write rebuilds the snapshot of its own worker only: the others see it after their
+  next version check, within `BP_SNAPSHOT_FRESH_S` seconds.
 - `make prod-check BASE=<url>` checks a deployed API with GET requests only: health (storage, schema version),
   every GET route with its time, and the Control Tower page-load burst in parallel, cold then warm.
 - Latency is dominated by round trips to ClickHouse Cloud (region `europe-west2`, London): run the API in a
