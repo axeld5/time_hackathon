@@ -1,12 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import useSWR, { useSWRConfig } from "swr";
-import { api } from "./api";
-import type { LiveSignal } from "./events";
+import useSWR, { type SWRConfiguration, useSWRConfig } from "swr";
+import { api, isRetryable } from "./api";
 import type { Job, ProposalStatusFilter } from "./types";
 
-const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
+const MAX_RETRIES = 4;
+
+/**
+ * SWR options of every GET: no refetch on focus; a failed read is retried with exponential backoff
+ * (~0.5, 1, 2, 4 s, jittered) unless the error cannot heal by itself (4xx other than 408/429).
+ */
+export const getOptions: SWRConfiguration = {
+  revalidateOnFocus: false,
+  shouldRetryOnError: true,
+  onErrorRetry: (err, _key, _config, revalidate, { retryCount }) => {
+    if (!isRetryable(err) || retryCount > MAX_RETRIES) return;
+    const delay = 500 * 2 ** (retryCount - 1) * (0.75 + Math.random() / 2);
+    setTimeout(() => revalidate({ retryCount }), delay);
+  },
+};
+const opts = getOptions;
 
 export const useOverview = () => useSWR("overview", () => api.getOverview(), opts);
 export const useDemand = () => useSWR("demand", () => api.getDemand(), opts);
@@ -19,29 +33,10 @@ export const useBacktest = () => useSWR("backtest", () => api.getBacktest(), opt
 export const useExperiments = () => useSWR("experiments", () => api.getExperiments(), opts);
 
 /**
- * Applied external events across materials, most recently announced first. An applied event raises the
- * material's risk to at least medium (backend api/views.py), so only at-risk materials are fetched.
+ * Applied external events across materials, most recently announced first: one GET /api/live-signals
+ * (the backend joins every material's events; an applied event raises the material's risk to medium or more).
  */
-export function useLiveSignals() {
-  const { data: materials, error: mErr } = useMaterials();
-  const ids = (materials ?? []).filter((m) => m.risk !== "low").map((m) => m.material_id);
-  const names = new Map((materials ?? []).map((m) => [m.material_id, m.name]));
-  const res = useSWR(materials ? ["live-signals", ...ids] : null, async () => {
-    const details = await Promise.all(ids.map((id) => api.getMaterial(id)));
-    const seen = new Set<string>();
-    const out: LiveSignal[] = [];
-    details.forEach((d, i) => {
-      for (const e of d.events ?? []) {
-        const key = `${ids[i]}|${e.signal_id}`;
-        if (e.status !== "applied" || seen.has(key)) continue;
-        seen.add(key);
-        out.push({ ...e, material_id: ids[i], material_name: names.get(ids[i]) ?? d.material.name });
-      }
-    });
-    return out.sort((a, b) => b.announced_on.localeCompare(a.announced_on));
-  }, opts);
-  return { data: res.data, error: mErr ?? res.error, mutate: res.mutate };
-}
+export const useLiveSignals = () => useSWR("live-signals", () => api.getLiveSignals(), opts);
 
 /** material_id -> display name, from GET /api/materials (falls back to the id). */
 export function useMaterialNames(): (id: string) => string {

@@ -1,10 +1,11 @@
 "use client";
 
 import useSWR, { useSWRConfig } from "swr";
+import { getOptions } from "../hooks";
 import { contract } from "./client";
 import type { CatalogProduct, CompanySupplier, InventoryProjection, Plan, PlanRisk, ProposalResource } from "./types";
 
-const opts = { revalidateOnFocus: false, shouldRetryOnError: false };
+const opts = getOptions; // retries with backoff, as every GET
 
 export interface PlanData {
   companyId: string;

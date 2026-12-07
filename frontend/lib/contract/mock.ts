@@ -89,7 +89,7 @@ export const contractMock: ContractClient = {
     const out: InventoryProjection[] = [];
     for (const m of mats) {
       const d = await mockApi.getMaterial(m.material_id);
-      (d.monthly ?? d.weekly).forEach((w, i) =>
+      (d.monthly ?? d.weekly ?? []).forEach((w, i) =>
         out.push({
           product_id: m.material_id,
           period: w.period,
