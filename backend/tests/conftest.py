@@ -25,6 +25,7 @@ import pytest  # noqa: E402
 
 PRESCRIBE_MODULES = {"test_needs_procurement", "test_approvals_api", "test_resources_api", "test_cloud_path"}
 DATA_MODULES = {"test_data"}
+EXPLORE_MODULES = {"test_explore"}  # derives, freezes and searches: its own copy of the forecast fixture
 
 
 def _use_database(name: str) -> None:
@@ -40,6 +41,8 @@ def _database_for(module_name: str) -> str:
         return "bp_test_api"
     if short in DATA_MODULES:
         return "bp_test_data"
+    if short in EXPLORE_MODULES:
+        return "bp_test_explore"
     return "bp_test_forecast"
 
 

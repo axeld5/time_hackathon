@@ -21,6 +21,10 @@ allows a few `./bp` commands:
 | `bp discover` / `bp fetch-series` | ask the H Company web agent for dated events or for an extra public data series |
 | `bp freeze --vars ... --why "..."` | freeze the chosen set with a rationale listing kept and dropped variables |
 
+Since the exploration PR (`feat/loop-explore`, section 7) the agent also has `bp sql` (read-only SQL on the
+data before the holdout), `bp derive` (new candidates from existing series), `bp search` (automated
+combination search) and `bp job` (async jobs); `bp ablate` came with the tuning loop (section 5).
+
 **Protocol given in the prompt** (generic, no company name, no expected answer):
 1. Run the history-only baseline.
 2. Browse the candidates and form one economic hypothesis per test, written in `--note`.
@@ -156,3 +160,74 @@ After: the last output line is a JSON summary (per target: frozen set, validatio
 exit reason, trace URL); read `reports/leaderboard.md`, check the Langfuse session of each run, then commit
 the regenerated reports. Results are in the local chDB only: pushing them to ClickHouse Cloud (and applying
 migration 0007 there) needs approval.
+
+## 7. Exploring more freely (feat/loop-explore, 2026-12-07)
+
+The first loop run (`reports/loop_run_2026-12-07.log`) showed the limits of an agent that can only pick
+named catalogue series at a fixed lag, a few per turn, in one pass: **volume** froze history only; **demand**
+hit the 25-minute limit without freezing, after launching `nohup ./bp fetch-series ... &` into /tmp (a
+foreground call had outlived the agent shell's 300 s command limit, and the worker hit a BrokenPipe) and
+spending ~12 minutes on `sleep 115; tail /tmp/...`; **price** used its 45 turns, had two freezes refused by the
+margin rule and never froze its best set (validation 0.2004 vs 0.2104; holdout 0.2106 vs 0.2184 history only).
+Five changes, one design: give the agent the data, a way to build and combine candidates, memory across
+rounds, and keep the holdout out of all of it.
+
+| Piece | What it does | Where |
+|---|---|---|
+| `bp sql "<SELECT>"` | Read-only SQL for the agent, through the worker. The query runs as `WITH <table> AS (<cut view>), ... SELECT * FROM (<query>) LIMIT n SETTINGS readonly=1, max_execution_time=20, ...`: every bare table name resolves to its cut view, on chDB and ClickHouse Cloud alike. Views: `real_indices`, `supply_flows`, `sales`, `period_features` (period < 2026-03), `external_signals` (announced_on < 2026-03), `catalogue`, `fetched_series` (last_period capped), `screening`, `derived_variables`, `materials`, `items`, `bom`, `suppliers`. The query is tokenised first and refused if it is not one SELECT/WITH, has a `;` inside, comments, `{...}` parameters, any database name (quoted or not, `system`, `information_schema`), any non-sandbox table name (backtests, holdout_evals, forecasts, tuning_runs, frozen_configs, forecast_experiments, plans*, approvals, decisions, purchase_orders, ...), a table function or outside-reaching function (file, url, remote, s3, mysql, executable, merge, cluster, dictGet, joinGet, ...), INTO/OUTFILE/SETTINGS/FORMAT. At most 1000 rows, 20 s; JSON rows or `--tsv`. | `tuner/sandbox.py` |
+| `bp derive --name n --expr "<expr>"` | A small grammar, parsed (never evaluated): `lag(x,k)`, `diff`, `yoy`, `ratio(a,b)`, `mul(a,b)`, `rolling_mean(x,k)`, `zscore` (expanding), `per_flow(<template>)` (each import flow gets the series named with its own `{country}` / `{hs6}` / `{nace}`). Inputs: catalogue names, base 'past' variables, other `dv_*`. Only the definition is stored (`derived_variables`, migration 0008, push policy `append`); values are computed at each decision from inputs read with their own publication lag, backward-looking operations only (tested: rewriting every unpublished value changes nothing; the value at t is the same from any later decision). `dv_<n>` is a catalogue-like 'past' covariate: screened, in `vars` and `search-vars`, usable with `@material`. | `forecast/derived.py`, `features.catalogue_variable` / `build_inputs`, `screening.candidates` |
+| `bp search` | Forward selection from `--start` over a pool (`--vars`, `--from-search "<words>"`, `--material`, else the screening top), adding the best mean improver each round (`--strict`: only margin-passing steps), then backward pruning until the set passes the margin rule (each kept variable's drop-one gain >= margin and positive on every fold, the set beats history only by the margin on every fold). `--prune --vars <set>` prunes only. Batched fold prediction (`cli.evaluate_many`, `runner.predict_many` now stacks sets with the same number of covariates), memo caches, sets already run are reused; every new set is a `forecast_experiments` row noted `search <id>: <step>`. Returns `path`, `best`, `compliant` (+ the freeze command), `top`. Validation folds only. | `tuner/search.py` |
+| async jobs | `search`, `fetch-series`, `discover` run in a worker thread: the call returns `{"job_id", "status": "running"}` at once; `./bp job <id> [--wait S]` blocks up to S s (default 120, max 240, under the shell's 300 s) and returns the status, the last progress lines or the result. Sessions only see their own jobs; `search` takes the model lock per batched step, so the other targets' commands interleave. The worker also survives a client that hangs up (BrokenPipe caught) and records each session's failed commands. | `tuner/worker.py` |
+| audit | New patterns: `background process` (`nohup`, `disown`, `setsid`, a lone `&`), `long sleep` (sleep >= 30 s), `writes to /tmp` (redirections, tee, cp/mv, mktemp). README and prompt teach the job pattern instead. | `tuner/run.py` `AuditViolation` |
+| auto-freeze | If Vibe stops (time, turns, price, or simply without a freeze), `bp tune` freezes the session's best set that passes the margin rule, else prunes its best set (`search --prune`, 40 experiments at most), else history only. The rationale starts with `[source=auto]`; the summary has `freeze_source`; the leaderboard shows `(auto-freeze)` next to the exit reason (`freeze_source` column in the CSV; the API payload is unchanged). The holdout eval then runs as for any freeze. `--no-auto-freeze` turns it off. | `tuner/run.py` `auto_freeze` |
+| refusal messages | `freeze` names each failing variable (drop-one gain, folds where it does not help) and fold (set vs history only, with both scores), then the best already-evaluated subset that passes (with the command), else `./bp search --prune`. | `tuner/cli.py` `refusal`, `compliant_subset` |
+| multi-round loop | `bp loop --rounds N`: re-screens when a series was fetched or a variable derived since the last screening, then round k+1's prompt ends with a validation-only summary of rounds 1..k per target: frozen set and its validation score, best 5 sets, variables tried and not kept (with their single-variable score), derived variables, fetched series, discover calls and failed commands. `--resume` starts round 1 from the latest recorded run the same way. | `tuner/memory.py`, `tuner/loop.py` |
+
+**How the holdout stays invisible.** The holdout window (2026-03..2026-08) is reachable by no agent command:
+- `bp sql` only sees cut views (the first test window is the cutoff; every validation fold ends before it)
+  and refuses every way out of them (other databases, system tables, table functions, multi-statements,
+  comments, parameters): `test_sql_sees_nothing_at_or_after_the_holdout`, `test_sql_escapes_are_refused`
+  (53 escapes);
+- derived variables use data published at each fold's decision only: `test_derived_variable_is_point_in_time`;
+- `bp search` evaluates through `cli.evaluate_many` -> `folds.assert_tuning_allowed` (validation folds only);
+- the worker still refuses `eval`, `backtest`, `leaderboard`, `tune`, `loop` (`ALLOWED`);
+- the round memory is built from validation tables only (`RoundInfo` has no holdout field; `memory.summary`
+  never queries `holdout_evals`, `tuning_runs` or `backtests`) and the loop never passes the `tune` summary's
+  `holdout` into it: `test_multi_round_loop_prompts_carry_validation_only` runs a 2-round loop with a fake
+  Vibe and checks that none of round 1's holdout numbers (4 and 5 decimals, repr) appear in round 2's prompt;
+  `test_memory_summary_reads_no_holdout_table`;
+- `--resume` reads only the id, time window, metric, exit reason and rationale of the previous `tuning_runs` row;
+- the auto-freeze rationale carries validation scores only;
+- the agent still has no Langfuse, ClickHouse or H credentials, and the audit still flags `bp eval`,
+  `holdout`, `reports` and the rest.
+
+**Cost of a search (local chDB, Timestral-28M on CPU).** Compute-bound: about 1.1 s per fold for 71 price
+flows with 7 covariates (the linear layers; batching does not speed it up, 128-row batches are the fastest,
+MPS cannot run the model: float64 scaler), so a price/volume set costs ~1-4 s and a demand set (one series)
+~0.1 s. Sanity runs on the local data (no LLM, no holdout eval): see the PR description.
+
+## 8. How to run round 2
+
+Round 2 = a second loop run that starts from tonight's results (`--resume`) and runs two rounds itself
+(`--rounds 2`): the first sees tonight's validation-only summary, the second sees the first.
+
+Once, before (local chDB only):
+```sh
+cd backend && uv sync && cd ..    # vibe --version = 3.2.1, MISTRAL_API_KEY in .env
+make db-migrate                   # applies 0008_derived_variables (never ARGS=--cloud without approval)
+```
+
+The run (from the repo root; LLM cost, about 4 sessions x $0.05-0.3):
+```sh
+make loop LOOP_ARGS="--targets demand,price,volume --parallel --rounds 2 --resume --max-turns 45 --time-limit 1800 --max-price 1"
+```
+- `--rounds 2 --resume`: two rounds, the first one primed with tonight's run of each target.
+- `--time-limit 1800` (30 min per session): `bp search` on price / volume takes minutes (a budget of 150
+  experiments is ~5-10 min); the auto-freeze covers a session that still runs out of time.
+- `--parallel`: the three targets share one worker; searches take the model lock per step, so a price
+  search slows the other targets' experiments but never blocks them for long.
+- Holdout eval with 209M after each round's freeze, as before (`--eval-model 28M` is faster).
+
+After: the last JSON line has `rounds` (per round and target: frozen set, `freeze_source`, validation,
+holdout, exit reason, audit labels); read `reports/leaderboard.md` (`(auto-freeze)` marks automatic freezes),
+check the Langfuse sessions, then commit the regenerated reports.

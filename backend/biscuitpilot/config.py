@@ -140,8 +140,8 @@ PUBLICATION_LAG = {"company": 0, "eurostat": 1, "fred": 1, "comext": 2, "externa
 def index_lag(index_id: str) -> int:
     """Publication lag of a `real_indices` series from its id: 'FRED/..', 'COMEXT/..' and 'COMEXT_UV/..'
     (Comext tonnes / unit values), 'EXT/<slug>/lag<n>' (fetched series: n months, else the "external"
-    default), else a Eurostat production index '<geo>/<nace>'."""
-    if index_id.startswith("EXT/"):
+    default), 'DERIVED/<name>/lag<n>' (a derived variable: the largest lag of its inputs), else a Eurostat production index '<geo>/<nace>'."""
+    if index_id.startswith(("EXT/", "DERIVED/")):  # fetched series, derived variables (forecast/derived.py)
         tail = index_id.rsplit("/", 1)[-1]
         return int(tail[3:]) if tail.startswith("lag") and tail[3:].isdigit() else PUBLICATION_LAG["external"]
     if index_id.startswith("FRED/"):

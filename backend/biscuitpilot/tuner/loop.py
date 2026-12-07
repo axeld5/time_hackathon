@@ -1,16 +1,25 @@
 """
-`bp loop`: the whole tuning loop in one command, for several targets.
+`bp loop`: the whole tuning loop in one command, for several targets and one or more rounds.
 
-    bp loop --targets demand,price,volume [--parallel] [--max-turns 45] [--time-limit 1500] [--max-price 2]
+    bp loop --targets demand,price,volume [--parallel] [--rounds 2] [--max-turns 45] [--time-limit 1500]
+            [--max-price 1]
 
+Per round:
 1. `screen-vars` for every target whose screening is stale (none for the current history start, an older
-   cutoff, or a catalogue series fetched since the last screening). Deterministic, no LLM.
+   cutoff, or a catalogue series fetched / a variable derived since the last screening). Deterministic, no LLM.
 2. `tune` each target (Vibe + Mistral Large 4), one after the other or, with `--parallel`, all at once: the
-   Vibe sessions share ONE `bp worker` (one model, one database client, one cache) in this process.
+   Vibe sessions share ONE `bp worker` (one model, one database client, one cache) in this process. If Vibe
+   stops without freezing, `tune` freezes the best margin-compliant set itself (source=auto).
 3. After each freeze, the holdout eval of the frozen set (inside `tune`, Timestral-209M by default).
-4. `variables-report` (reports/variables.md) and `leaderboard` (reports/leaderboard.md, .csv) once.
+4. Round k+1's prompt ends with a validation-only summary of rounds 1..k per target (tuner/memory.py: best
+   sets, what was tried and dropped, derived and fetched series, failed commands); with `--resume`, round 1's
+   prompt starts from the latest recorded run of each target the same way. The holdout scores of
+   step 3 never enter it: memory.RoundInfo carries no holdout field and the summary reads no holdout table.
+After the last round: `variables-report` (reports/variables.md) and `leaderboard` (reports/leaderboard.md,
+.csv) once.
 
-Prints one JSON summary line; exit code 0 when every target froze a set and got its holdout eval.
+Prints one JSON summary line; exit code 0 when every target of the last round froze a set and got its holdout
+eval.
 """
 
 from __future__ import annotations
@@ -22,7 +31,7 @@ from dataclasses import replace
 import pandas as pd
 
 from .. import config, db, screening
-from . import leaderboard, run, worker
+from . import leaderboard, memory, run, worker
 
 
 def screening_stale(target: str) -> str | None:
@@ -33,12 +42,36 @@ def screening_stale(target: str) -> str | None:
     if latest["cutoff"].iloc[0] != screening.screening_cutoff():
         return f"screening cutoff {latest['cutoff'].iloc[0]} != {screening.screening_cutoff()}"
     screened_at = pd.Timestamp(latest["screened_at"].max()).tz_localize(None)
-    fetched = db.query_df("SELECT max(ts) AS ts FROM {db}.fetched_series")
-    if len(fetched) and pd.notna(fetched["ts"].iloc[0]):
-        last_fetch = pd.Timestamp(fetched["ts"].iloc[0]).tz_localize(None)
-        if last_fetch > screened_at:
-            return f"series fetched at {last_fetch} after the screening of {screened_at}"
+    for what, sql in (
+        ("series fetched", "SELECT max(ts) AS ts FROM {db}.fetched_series"),
+        ("variable derived", "SELECT max(created_at) AS ts FROM {db}.derived_variables"),
+    ):
+        df = db.query_df(sql)
+        if len(df) and pd.notna(df["ts"].iloc[0]):
+            last = pd.Timestamp(df["ts"].iloc[0]).tz_localize(None)
+            if last > screened_at:
+                return f"{what} at {last} after the screening of {screened_at}"
     return None
+
+
+RUN_KEYS = (
+    "target",
+    "session_id",
+    "exit_reason",
+    "freeze_source",
+    "turns",
+    "duration_s",
+    "cost_usd",
+    "val_score",
+    "val_baseline",
+    "holdout",
+    "margin_flags",
+    "audit",
+    "langfuse_url",
+    "error",
+    "holdout_error",
+    "auto_freeze_error",
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,32 +81,54 @@ def main(argv: list[str] | None = None) -> int:
     p = run.options_parser("bp loop")
     p.add_argument("--targets", default=",".join(config.TARGETS), help="comma-separated (default: all)")
     p.add_argument("--parallel", action="store_true", help="tune the targets at the same time (one worker)")
+    p.add_argument("--rounds", type=int, default=1, help="tuning rounds; each round sees the previous ones")
     p.add_argument("--skip-screen", action="store_true", help="never re-run screen-vars")
+    p.add_argument(
+        "--resume",
+        action="store_true",
+        help="start from the latest recorded run of each target: its validation-only summary opens the prompt",
+    )
     args = p.parse_args(argv)
     targets = [t.strip() for t in args.targets.split(",") if t.strip()]
     unknown = [t for t in targets if t not in config.TARGETS]
-    if unknown or not targets:
-        print(json.dumps({"event": "error", "error": f"unknown target(s) {unknown}; one of {list(config.TARGETS)}"}))
+    if unknown or not targets or args.rounds < 1:
+        print(json.dumps({"event": "error", "error": f"unknown target(s) {unknown} or --rounds < 1"}))
         return 2
 
     db.init_schema()
-    screened = {}
-    for t in targets:
-        reason = None if args.skip_screen else screening_stale(t)
-        if reason:
-            print(f"[loop] screen-vars {t}: {reason}", flush=True)
-            screened[t] = screening.run(t)["run_id"]
-
-    opts = [replace(run.options(args, t), write_report=False) for t in targets]
+    notes: dict[str, list[str]] = {t: [] for t in targets}  # per target: the summaries of the past rounds
+    if args.resume:
+        for t in targets:
+            if (prev := memory.last_run(t)) is not None:
+                notes[t].append(memory.summary(prev))
+    rounds, screened = [], {}
     with worker.serving() as w:
-        print(
-            f"[loop] worker {w.url}; tuning {', '.join(targets)}{' in parallel' if args.parallel else ''}", flush=True
-        )
-        if args.parallel:
-            with ThreadPoolExecutor(max_workers=len(opts)) as pool:
-                results = list(pool.map(lambda o: _safe_tune(o, w), opts))
-        else:
-            results = [_safe_tune(o, w) for o in opts]
+        for k in range(1, args.rounds + 1):
+            for t in targets:
+                reason = None if args.skip_screen else screening_stale(t)
+                if reason:
+                    print(f"[loop] round {k}: screen-vars {t}: {reason}", flush=True)
+                    screened[f"{k}:{t}"] = screening.run(t)["run_id"]
+            opts = [
+                replace(
+                    run.options(args, t), write_report=False, memory="\n\n".join(notes[t]), round=k, rounds=args.rounds
+                )
+                for t in targets
+            ]
+            print(
+                f"[loop] round {k}/{args.rounds}: worker {w.url}; tuning {', '.join(targets)}"
+                f"{' in parallel' if args.parallel else ''}",
+                flush=True,
+            )
+            if args.parallel:
+                with ThreadPoolExecutor(max_workers=len(opts)) as pool:
+                    results = list(pool.map(lambda o: _safe_tune(o, w), opts))
+            else:
+                results = [_safe_tune(o, w) for o in opts]
+            rounds.append(results)
+            for r in results:  # validation-only memory for the next round (never r["holdout"])
+                if r.get("session_id"):
+                    notes[r["target"]].append(memory.summary(memory.RoundInfo.of(r)))
 
     from ..forecast import report
 
@@ -83,33 +138,16 @@ def main(argv: list[str] | None = None) -> int:
         "event": "result",
         "targets": targets,
         "screened": screened,
-        "runs": [
-            {
-                k: r.get(k)
-                for k in (
-                    "target",
-                    "session_id",
-                    "exit_reason",
-                    "turns",
-                    "duration_s",
-                    "cost_usd",
-                    "val_score",
-                    "val_baseline",
-                    "holdout",
-                    "margin_flags",
-                    "langfuse_url",
-                    "error",
-                    "holdout_error",
-                )
-            }
-            | {"frozen_vars": (r.get("frozen") or {}).get("vars")}
-            for r in results
+        "rounds": [
+            [{k: r.get(k) for k in RUN_KEYS} | {"frozen_vars": (r.get("frozen") or {}).get("vars")} for r in results]
+            for results in rounds
         ],
         "variables_report": str(report_path),
         "leaderboard": {k: str(v) for k, v in board.items()},
     }
+    summary["runs"] = summary["rounds"][-1]
     print(json.dumps(summary, ensure_ascii=False, default=str))
-    return 0 if all(r.get("frozen") and not r.get("holdout_error") for r in results) else 1
+    return 0 if all(r.get("frozen") and not r.get("holdout_error") for r in rounds[-1]) else 1
 
 
 def _safe_tune(opts: run.TuneOptions, w: worker.Worker) -> dict:

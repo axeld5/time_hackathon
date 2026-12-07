@@ -88,6 +88,8 @@ PUSH_POLICY: dict[str, Policy] = {
     "screening": Policy.APPEND,
     "agent_calls": Policy.APPEND,
     "fetched_series": Policy.APPEND,
+    # variables derived by the tuning agent (`bp derive`): definitions only, one row per version
+    "derived_variables": Policy.APPEND,
     # written in prod only
     "approvals": Policy.SKIP,
     "decisions": Policy.SKIP,
@@ -110,6 +112,7 @@ APPEND_KEYS: dict[str, tuple[str, ...]] = {
     "screening": ("run_id", "target", "scope", "name"),
     "agent_calls": ("call_id",),
     "fetched_series": ("fetch_id",),
+    "derived_variables": ("name", "created_at"),
 }
 
 SCHEMA_FILE = config.REPO_ROOT / "schemas" / "clickhouse.sql"

@@ -4,7 +4,7 @@ Deterministic pre-screening of the candidate catalogue (no LLM) and the tuner's 
     bp screen-vars --target T [--top-k K]
     bp search-vars --target T [--material M] [--query TEXT] [--top N]
 
-Screening (`screen`): for every catalogue series and the target, the rank correlation (Spearman-like:
+Screening (`screen`): for every catalogue series (and derived variable, `bp derive`) and the target, the rank correlation (Spearman-like:
 Pearson on per-series ranks, pairwise complete) of YEAR-OVER-YEAR growth (log(x_t + c) - log(x_t-12 + c),
 which removes the seasonality and the level) between the target series and the candidate LAGGED by k
 months, for the lags a forecast can actually use: k from 1 + max(candidate publication lag, target
@@ -125,13 +125,40 @@ def own_ids(target: str, series: list[str]) -> dict[str, set[str]]:
     return out
 
 
+def candidates(target: str) -> pd.DataFrame:
+    """The catalogue and the derived variables (`bp derive`) usable for `target`, as catalogue rows."""
+    from .forecast import derived
+
+    ent = catalogue.entries()
+    ent = ent[[not catalogue.excluded(target, i) for i in ent["index_id"]]]
+    dv = derived.entries(target)
+    return pd.concat([ent, dv[ent.columns]], ignore_index=True) if len(dv) else ent
+
+
+def _is_derived(index_id: str) -> bool:
+    return index_id.startswith("DERIVED/")
+
+
+def derived_matrices(
+    names: dict[str, str], series: list[str], grid: pd.DatetimeIndex, cutoff: date, target: str
+) -> dict[str, pd.DataFrame]:
+    """index_id -> (grid x series) values of derived variables as known at `cutoff` (each input read with its
+    own publication lag, like candidate_matrix)."""
+    from .forecast import derived
+
+    return {
+        i: pd.DataFrame(derived.values(n, target, series, grid, cutoff).T, index=grid, columns=series)
+        for i, n in names.items()
+    }
+
+
 def screen(
     target: str, top_k: int = config.SCREEN_TOP_K, entries: pd.DataFrame | None = None, cutoff: date | None = None
 ) -> pd.DataFrame:
-    """Score every catalogue entry (or `entries`) for `target`, per scope. One row per scope x entry with
-    score, mean_r, best_lag, n_points, n_series, rank, top."""
+    """Score every catalogue entry and derived variable (or `entries`) for `target`, per scope. One row per
+    scope x entry with score, mean_r, best_lag, n_points, n_series, rank, top."""
     cutoff = cutoff or screening_cutoff()
-    ent = catalogue.entries() if entries is None else entries
+    ent = candidates(target) if entries is None else entries
     ent = ent[[not catalogue.excluded(target, i) for i in ent["index_id"]]]
     cols = [
         "target",
@@ -150,15 +177,23 @@ def screen(
     Y = target_matrix(target, cutoff)
     if ent.empty or Y.empty:
         return pd.DataFrame(columns=cols)
-    X = candidate_matrix(list(ent["index_id"]), cutoff)
-    ids = [i for i in ent["index_id"] if i in X.columns]
-    if not ids:
-        return pd.DataFrame(columns=cols)
     grid = pd.date_range(
         pd.Timestamp(config.HISTORY_START), pd.Timestamp(cutoff), freq=config.PERIOD_FREQ, inclusive="left"
     )
+    X = candidate_matrix([i for i in ent["index_id"] if not _is_derived(i)], cutoff)
+    derived_ids = dict(zip(ent["index_id"], ent["name"]))
+    derived_ids = {i: n for i, n in derived_ids.items() if _is_derived(i)}
+    # derived variables: one column per series (a per-flow variable differs between flows)
+    per_series_X = derived_matrices(derived_ids, list(Y.columns), grid, cutoff, target)
+    for i, m in per_series_X.items():
+        X = X.reindex(grid) if not X.empty else pd.DataFrame(index=grid)
+        X[i] = m.iloc[:, 0]  # placeholder column, replaced per series below
+    ids = [i for i in ent["index_id"] if i in X.columns]
+    if not ids:
+        return pd.DataFrame(columns=cols)
     Yg = yoy(Y, grid).rank(pct=True)
     Xg = yoy(X[ids], grid).rank(pct=True).to_numpy(dtype=float)
+    per_series_cols = {ids.index(i): yoy(m, grid).rank(pct=True) for i, m in per_series_X.items() if i in ids}
     lag_t = config.target_lag(target)
     kmin = np.array([1 + max(config.index_lag(i), lag_t) for i in ids])
     ks = list(range(int(kmin.min()), int(kmin.max()) + config.HORIZON))
@@ -169,9 +204,12 @@ def screen(
     for s, sid in enumerate(series):
         y = Yg[sid].to_numpy(dtype=float)
         own = np.array([i in owns[sid] for i in ids])
+        Xsid = Xg.copy()
+        for c, ranks in per_series_cols.items():
+            Xsid[:, c] = ranks[sid].to_numpy(dtype=float)
         for j, k in enumerate(ks):
-            Xs = np.full_like(Xg, np.nan)
-            Xs[k:] = Xg[:-k]
+            Xs = np.full_like(Xsid, np.nan)
+            Xs[k:] = Xsid[:-k]
             R[s, j], N[s, j] = _corr(y, Xs)
             R[s, j, own] = np.nan
     usable = np.array([[kmin[c] <= k < kmin[c] + config.HORIZON for c in range(len(ids))] for k in ks])  # (L, K)
@@ -266,8 +304,7 @@ def search(target: str, material: str | None = None, query: str | None = None, t
         raise ValueError(f"--material only applies to import targets (price, volume), not {target}")
     if material and material not in refdata.materials_by_id():
         raise ValueError(f"unknown material {material!r}; one of {sorted(refdata.materials_by_id())}")
-    ent = catalogue.entries()
-    ent = ent[[not catalogue.excluded(target, i) for i in ent["index_id"]]].set_index("name")
+    ent = candidates(target).drop_duplicates("name").set_index("name")
     scr = latest(target)
     scr = scr[scr["scope"] == scope] if len(scr) else scr
     tokens = [t for t in (query or "").lower().split() if t]
