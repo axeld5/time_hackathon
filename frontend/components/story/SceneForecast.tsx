@@ -67,7 +67,7 @@ export function SceneForecast({ t }: SceneProps) {
           ))}
           <line x1={X(HIST - 1)} x2={X(HIST - 1)} y1={10} y2={H - 40} stroke="var(--ink)" style={appear(t, 2600)} />
           <text x={X(HIST - 1) - 8} y={24} textAnchor="end" className="fill-[var(--muted)] font-mono text-[11px]" style={appear(t, 2600)}>
-            decision · Dec 2026
+            decision · Nov 2026
           </text>
           <path d={linePath(hist.map((v, i) => [X(i), Y(v)]))} pathLength={1} fill="none" stroke="var(--ink)" strokeWidth={2} style={drawn(t, 300, 2400)} />
           {band && <path d={band} fill="var(--ink)" opacity={0.12} />}

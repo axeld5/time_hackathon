@@ -136,7 +136,7 @@ function proposal(
   const unit = priceAt(supplierSeries[supplier_id], delivery_period);
   const qty = roundQty(avgNeed(material_id, "need_p90") * monthsOfNeed);
   return {
-    proposal_id: `prop-2026m12-${String(n).padStart(3, "0")}`,
+    proposal_id: `prop-2026m11-${String(n).padStart(3, "0")}`,
     material_id,
     material_name: m.name,
     unit: m.unit,

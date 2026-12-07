@@ -37,7 +37,7 @@ export function ScenePlan({ t }: SceneProps) {
       <div className="flex min-h-0 flex-col gap-6">
         <div style={appear(t, 0)}>
           <div className="flex items-baseline justify-between">
-            <p className="label">Hazelnuts · projected stock (t) · Dec → May</p>
+            <p className="label">Hazelnuts · projected stock (t) · Nov → Apr</p>
             <span className="font-mono text-[11px] text-muted">levels illustrative</span>
           </div>
           <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full" aria-hidden>
@@ -118,7 +118,7 @@ export function ScenePlan({ t }: SceneProps) {
 
       <div className="flex flex-col justify-center gap-3">
         <p className="label" style={appear(t, 6000)}>
-          Proposals · plan 2026-12 · nothing ordered yet
+          Proposals · plan 2026-11 · nothing ordered yet
         </p>
         {HAZELNUT.proposals.map((p, i) => (
           <article key={i} className="border border-line bg-paper px-4 py-3" style={slideIn(t, 6400 + i * 900, 500, 30)}>

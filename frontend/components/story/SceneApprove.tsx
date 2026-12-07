@@ -21,7 +21,7 @@ export function SceneApprove({ t }: SceneProps) {
         <div className="border border-line bg-paper px-6 py-5" style={appear(t, 0)}>
           <ProposalHead status={approved ? "approved" : "pending"} />
           <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
-            <p className="text-[14px] text-ink-2">{approved ? "Approved by Purchasing manager · Dec 2026" : "Waiting for a decision"}</p>
+            <p className="text-[14px] text-ink-2">{approved ? "Approved by Purchasing manager · Nov 2026" : "Waiting for a decision"}</p>
             <div className="flex items-center gap-2">
               <span
                 className={cx(
@@ -57,20 +57,20 @@ export function SceneApprove({ t }: SceneProps) {
             </thead>
             <tbody>
               <tr className="border-b border-line text-muted-2">
-                <td className="py-2 pr-4">po-2026m12-010</td>
+                <td className="py-2 pr-4">po-2026m11-010</td>
                 <td className="pr-4">cane sugar</td>
                 <td className="pr-4">—</td>
                 <td className="pr-4">Germany</td>
-                <td className="pr-4">Jan 2027</td>
+                <td className="pr-4">Dec 2026</td>
                 <td>outbox</td>
               </tr>
               {ordered && (
                 <tr className="border-b border-line bg-paper-2 text-ink" style={slideIn(t, ORDER, 500, -30)}>
-                  <td className="py-2 pr-4">po-2026m12-hzl</td>
+                  <td className="py-2 pr-4">po-2026m11-hzl</td>
                   <td className="pr-4">hazelnuts</td>
                   <td className="pr-4">18,170 kg</td>
                   <td className="pr-4">Georgia</td>
-                  <td className="pr-4">Jan 2027</td>
+                  <td className="pr-4">Dec 2026</td>
                   <td>outbox</td>
                 </tr>
               )}

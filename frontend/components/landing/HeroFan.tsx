@@ -41,7 +41,7 @@ const rays = [
   return { ...r, x: NOW.x + i * (BAR.w + BAR.gap), shift: -i * (BAR.w + BAR.gap), angle, sy: len / BAR.h, delay: i * 90 };
 });
 
-const MONTHS = ["Dec", "Jan", "Feb", "Mar", "Apr", "May"];
+const MONTHS = ["Nov", "Dec", "Jan", "Feb", "Mar", "Apr"];
 
 export function HeroFan() {
   const band = `${path(FAN.map((f) => [f.x, f.p90]))} ${FAN.slice()

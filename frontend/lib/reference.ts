@@ -9,7 +9,7 @@ export const DISCLAIMER =
 /** Monthly time step: every period is the first day of its month. Models read history from 2015-01 (config.HISTORY_START). */
 export const HISTORY_START = "2015-01-01";
 export const AS_OF = "2026-11-30";
-export const LIVE_DECISION = "2026-12-01";
+export const LIVE_DECISION = "2026-11-01"; // backend config.LIVE_DECISION
 export const HORIZON_MONTHS = 6;
 /** Backtest holdout: a past 6-month window never scored by the tuner (Mar → Aug 2026, reports/backtests.csv). */
 export const HOLDOUT_DECISION = "2026-03-01";

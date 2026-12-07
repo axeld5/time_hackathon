@@ -16,7 +16,7 @@ export function ProposalHead({ status = "pending" }: { status?: "pending" | "app
         <h3 className="text-[22px] font-medium tracking-[-0.02em] text-ink">18,170 kg Hazelnuts</h3>
       </div>
       <div className="text-right">
-        <p className="font-mono text-[12px] text-ink-2">Georgia flow · order Dec 2026 → delivery Jan 2027</p>
+        <p className="font-mono text-[12px] text-ink-2">Georgia flow · order Nov 2026 → delivery Dec 2026</p>
         <p className="font-mono text-[11px] text-muted">was 25,960 kg before the event</p>
       </div>
     </div>

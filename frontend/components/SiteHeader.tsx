@@ -38,7 +38,7 @@ export function PlanContext() {
         </select>
         <span aria-hidden>▾</span>
       </label>
-      <span className="hidden whitespace-nowrap sm:inline">plan_2026m12</span>
+      <span className="hidden whitespace-nowrap sm:inline">plan_2026m11</span>
       <ThemeToggle />
       <MockBadge />
     </div>

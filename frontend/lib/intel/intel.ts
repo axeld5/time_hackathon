@@ -859,7 +859,7 @@ export const DECISIONS: Decision[] = [
     signals: ["sig-tr-crop", "sig-tr-strike", "sig-it-harvest"],
     indicators: ["tr_hazelnut_crop_estimate", "black_sea_frost_days", "tr_port_strike"],
     suppliers: ["hazelnuts__TR", "hazelnuts__IT", "hazelnuts__GE"],
-    proposals: ["prop-2026m12-001", "prop-2026m12-002", "prop-2026m12-003"],
+    proposals: ["prop-2026m11-001", "prop-2026m11-002", "prop-2026m11-003"],
     confidence: "high",
   },
   {
@@ -897,7 +897,7 @@ export const DECISIONS: Decision[] = [
     signals: ["sig-cocoa-futures", "sig-be-maint", "sig-ci-rain"],
     indicators: ["ice_cocoa_front_month", "be_processor_maintenance", "cocoa_drought_ivory_coast"],
     suppliers: ["fat_reduced_cocoa__NL", "fat_reduced_cocoa__DE", "fat_reduced_cocoa__BE"],
-    proposals: ["prop-2026m12-004", "prop-2026m12-005"],
+    proposals: ["prop-2026m11-004", "prop-2026m11-005"],
     confidence: "medium",
   },
   {
@@ -935,7 +935,7 @@ export const DECISIONS: Decision[] = [
     signals: ["sig-eudr"],
     indicators: [],
     suppliers: ["palm_oil__NL", "palm_oil__ES"],
-    proposals: ["prop-2026m12-008"],
+    proposals: ["prop-2026m11-008"],
     confidence: "high",
   },
   {
@@ -954,7 +954,7 @@ export const DECISIONS: Decision[] = [
     signals: [],
     indicators: [],
     suppliers: ["wheat_flour__DE", "sugar__DE", "palm_oil__NL", "skimmed_milk_powder__GB"],
-    proposals: ["prop-2026m12-006", "prop-2026m12-007", "prop-2026m12-008", "prop-2026m12-009"],
+    proposals: ["prop-2026m11-006", "prop-2026m11-007", "prop-2026m11-008", "prop-2026m11-009"],
     confidence: "high",
   },
 ];

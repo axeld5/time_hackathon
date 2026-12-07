@@ -334,12 +334,12 @@ export const BOM = {
 // ---------------------------------------------------------------- scenes 6–8: the hazelnut decision
 /**
  * The live plan's hazelnut story (vibe_tuning_log.md, "Live plan"): the Georgian flow is cut to ×0.70 after the
- * H agent's verified event, the Georgian order drops from 25,960 kg to 18,170 kg and the rest of January's need
+ * H agent's verified event, the Georgian order drops from 25,960 kg to 18,170 kg and the rest of December's need
  * moves to the Netherlands and Türkiye. Lead times: lib/reference.ts COUNTRIES. Month-by-month stock levels
  * below are illustrative; the 25,960 → 18,170 kg figures are the backend's.
  */
 export const HAZELNUT = {
-  months: ["Dec", "Jan", "Feb", "Mar", "Apr", "May"],
+  months: ["Nov", "Dec", "Jan", "Feb", "Mar", "Apr"],
   // illustrative cover path (tonnes) without and with the plan's orders
   stockNoAction: [34, 12, -9, -22, -34, -45],
   stockPlanned: [34, 30, 27, 29, 26, 28],
@@ -350,15 +350,15 @@ export const HAZELNUT = {
     { origin: "Netherlands", lead: 6, note: "short lead", level: "ok" as const },
   ],
   proposals: [
-    { kind: "Event-adjusted", qty: "18,170 kg", from: "Georgia", when: "order Dec → Jan", note: "capped at reduced capacity (was 25,960 kg)" },
-    { kind: "Replenish", qty: "rest of Jan", from: "Netherlands", when: "order Dec → Dec", note: "6-day lead time covers January" },
-    { kind: "Replenish", qty: "rest of Jan", from: "Türkiye", when: "order Dec → Jan", note: "usual origin, P90 top-up" },
+    { kind: "Event-adjusted", qty: "18,170 kg", from: "Georgia", when: "order Nov → Dec", note: "capped at reduced capacity (was 25,960 kg)" },
+    { kind: "Replenish", qty: "rest of Dec", from: "Netherlands", when: "order Nov → Nov", note: "6-day lead time covers December" },
+    { kind: "Replenish", qty: "rest of Dec", from: "Türkiye", when: "order Nov → Dec", note: "usual origin, P90 top-up" },
   ],
 };
 
 /** The explanation Mistral Large 4 writes for the Georgian proposal, built on the plan's figures above. */
 export const EXPLANATION =
-  "The H agent found a verified report of crop damage in Georgia, announced on 29 Oct 2026. In the event scenario the Georgian flow's availability drops to ×0.70, so the January order is capped at 18,170 kg instead of 25,960 kg. The rest of January's P90 need moves to the Netherlands (6-day lead time) and Türkiye. Without these orders, projected hazelnut stock falls below the P90 safety stock in January.";
+  "The H agent found a verified report of crop damage in Georgia, announced on 29 Oct 2026. In the event scenario the Georgian flow's availability drops to ×0.70, so the December order is capped at 18,170 kg instead of 25,960 kg. The rest of December's P90 need moves to the Netherlands (6-day lead time) and Türkiye. Without these orders, projected hazelnut stock falls below the P90 safety stock in December.";
 
 /**
  * Traces that appear in the Langfuse panel as the story advances. Names as the backend writes them
