@@ -40,7 +40,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ("demand", "price", "volume")
 TUNER_PREFIX = "vibe-tuner:"
-BP_RE = re.compile(r"\./bp\s+(vars|search-vars|experiment|history|freeze|discover|fetch-series)\b")
+BP_RE = re.compile(r"\./bp\s+(vars|search-vars|experiment|ablate|history|freeze|discover|fetch-series)\b")
+ABLATION_NOTE = "ablation:"  # note of the experiments `./bp ablate` runs (tuner/cli.py)
 
 
 # --------------------------------------------------------------------------- Langfuse API
@@ -169,17 +170,43 @@ def arg(args: str, name: str) -> str | None:
     return m.group(1).strip("\"'") if m else None
 
 
+def json_lines(output) -> list[dict]:
+    """The JSON objects printed by `./bp` commands in a tool output. Since the tuning loop every line carries
+    `event` (`result` | `error` | `progress`); older runs printed one bare object per command."""
+    text = output if isinstance(output, str) else json.dumps(output)
+    return [o for o in (J(line.strip()) for line in text.splitlines() if line.strip()) if isinstance(o, dict)]
+
+
+def ablations(output) -> list[dict]:
+    """The `./bp ablate` results of a tool output: {vars, score, keep, drop, metric}."""
+    return [
+        {
+            "vars": (o.get("full") or {}).get("vars") or [],
+            "score": (o.get("full") or {}).get("score"),
+            "keep": o.get("keep") or [],
+            "drop": o.get("drop") or [],
+            "metric": o.get("metric"),
+        }
+        for o in json_lines(output)
+        if o.get("event", "result") == "result" and isinstance(o.get("ablation"), list)
+    ]
+
+
 def candidate_names(output) -> list[str]:
-    """Variable names printed by `./bp vars` / `./bp search-vars` (raw JSON lines or jq-compacted rows)."""
+    """Variable names printed by `./bp vars` / `./bp search-vars` (JSON lines, bare objects or jq-compacted rows)."""
     text = output if isinstance(output, str) else json.dumps(output)
     names = []
     for line in text.splitlines():
         line = line.strip()
-        if not line or '"run_id"' in line or "langfuse_url" in line or '"frozen"' in line:
+        if not line or '"run_id"' in line or "langfuse_url" in line or '"frozen"' in line or '"ablation"' in line:
             continue
         obj = J(line)
+        if isinstance(obj, dict) and obj.get("event") in ("error", "progress"):
+            continue
         if isinstance(obj, dict) and isinstance(obj.get("candidates"), list):
             names += [c.get("name") for c in obj["candidates"] if isinstance(c, dict)]
+        elif isinstance(obj, dict) and isinstance(obj.get("variables"), list):  # `./bp vars` since the loop
+            names += [c.get("name") for c in obj["variables"] if isinstance(c, dict)]
         elif isinstance(obj, list) and obj and isinstance(obj[0], dict):
             names += [c.get("name") for c in obj if isinstance(c, dict)]
         elif isinstance(obj, list) and obj and isinstance(obj[0], str):
@@ -209,6 +236,8 @@ def parse_run(root: dict, obs: list[dict], lf_base: str) -> dict:
         "min_gain": float(md["min_gain"]) if md.get("min_gain") is not None else None,
         "database": md.get("database", "?"),
         "outcome": md.get("outcome"),
+        "exit_reason": md.get("exit_reason") or md.get("outcome"),  # exit_reason: runs of the tuning loop
+        "cost_usd": md.get("cost_usd"),
         "exit_code": md.get("exit_code"),
         "steps": md.get("steps"),
         "workdir": md.get("workdir", ""),
@@ -216,6 +245,7 @@ def parse_run(root: dict, obs: list[dict], lf_base: str) -> dict:
         "audit": next((o.get("statusMessage") for o in tuner if o["name"] == "tool-access-audit"), None),
         "experiments": [],
         "freezes": [],
+        "ablations": [],
         "h_calls": [],
         "tools": [],
         "trail": [],
@@ -238,6 +268,8 @@ def parse_run(root: dict, obs: list[dict], lf_base: str) -> dict:
             run["tools"].append({"time": o["startTime"], "name": o["name"], "segments": segs, "ok": ok})
             label = "; ".join(f"bp {s} {a}".strip() for s, a in segs) or o["name"]
             run["trail"].append(("tool", o["startTime"], label))
+            if any(s == "ablate" for s, _ in segs):
+                run["ablations"] += [{**a, "time": o["startTime"]} for a in ablations(out)]
             if any(s in ("vars", "search-vars") for s, _ in segs):
                 run["searches"] += [(s, a) for s, a in segs if s in ("vars", "search-vars")]
                 run["shown"] += candidate_names(out if isinstance(out, str) else json.dumps(out))
@@ -348,10 +380,15 @@ def analyse(runs: list[dict]) -> None:
             )
             if ftool:
                 subs = [s for s, _ in ftool["segments"]]
-                k = subs[: subs.index("freeze")].count("experiment")
                 before = [e for e in r["experiments"] if e["time"] <= r["freeze"]["time"]]
-                for e in before[len(before) - k :] if k else []:
-                    e["with_freeze"] = True
+                # walk back from the freeze: one trace per `experiment`, and per `ablate` the run of experiments
+                # it launched (note "ablation: ..."; the subsets it reused have no trace in this command)
+                for sub in reversed(subs[: subs.index("freeze")]):
+                    if sub == "experiment" and before:
+                        before.pop()["with_freeze"] = True
+                    elif sub == "ablate":
+                        while before and str(before[-1].get("note", "")).startswith(ABLATION_NOTE):
+                            before.pop()["with_freeze"] = True
     for r in runs:
         # experiments of comparable runs (same target, database, metric and history-only baseline) can stand in
         # for an ablation Vibe did not re-run in this session: it saw them in `./bp history`.
@@ -486,8 +523,9 @@ def render_run(r: dict, lf: Langfuse, idx: int, latest: bool) -> list[str]:
     )
     L.append(
         f"- **Setup**: tuning metric `{m}`, margin (min gain) {r['min_gain']}, database `{r['database']}`; "
-        f"Vibe outcome `{r['outcome']}` (exit {r['exit_code']}, {r['steps']} steps); tool-access audit: "
-        f"{r['audit'] or 'n/a'}"
+        f"Vibe outcome `{r['exit_reason']}` (exit {r['exit_code']}, {r['steps']} steps"
+        + (f", ${r['cost_usd']:.3f}" if isinstance(r.get("cost_usd"), (int, float)) else "")
+        + f"); tool-access audit: {r['audit'] or 'n/a'}"
     )
     b = r["baseline"]
     L.append(
@@ -594,8 +632,23 @@ def render_run(r: dict, lf: Langfuse, idx: int, latest: bool) -> list[str]:
         )
     L.append("")
 
+    # ablations (`./bp ablate`: the verdicts Vibe read)
+    if r["ablations"]:
+        L.append("**Ablations** (`./bp ablate`, drop-one verdicts as printed to Vibe):")
+        L.append("")
+        for a in r["ablations"]:
+            L.append(
+                f"- {a['time'][11:19]} UTC: {vlist(a['vars'])} at {mfmt(a.get('metric') or m, a['score'])}; "
+                f"keep {vlist(a['keep'], '∅')}, drop {vlist(a['drop'], '∅')}"
+            )
+        L.append("")
+
     # kept vs dropped
     if f:
+        override = ((f.get("output") or {}).get("margin") or {}).get("override")
+        if override:
+            L.append(f"**Margin rule overridden at the freeze**: {esc(override, 300)}")
+            L.append("")
         L.append("**Kept vs dropped** (from the experiment traces):")
         L.append("")
         L.append("| variable | status | experiments | Δ alone | best Δ in a set containing it |")
@@ -651,7 +704,7 @@ def render_run(r: dict, lf: Langfuse, idx: int, latest: bool) -> list[str]:
         L.append("")
     final = r["messages"][-1] if r["messages"] else ""
     if final:
-        note = " (the run stopped at the turn limit after freezing)" if r["outcome"] == "turn_limit" else ""
+        note = " (the run stopped at the turn limit after freezing)" if r["exit_reason"] == "turn_limit" else ""
         L.append(f"<details><summary>Vibe's last message{note}</summary>")
         L.append("")
         L.append("> " + esc(final))

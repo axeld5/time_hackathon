@@ -21,6 +21,8 @@ def test_report_lists_studied_and_retained_variables(loaded_db, tmp_path, capsys
                 "matched_sector_fr",
                 "--why",
                 "kept: matched_sector_fr; dropped: own_unit_price",
+                "--override",
+                "report test: the fixture data has no real signal",
             ]
         )
         == 0
@@ -117,7 +119,7 @@ def test_previous_context_is_kept_as_previous_run(loaded_db, tmp_path, monkeypat
     assert {r["run_id"] for r in cli.runs("price", old)} == {"exp-old-base", "exp-old-cocoa"}
     md = report.write(tmp_path, ["price"]).read_text()
     assert "Previous run: history from 2023-01" in md and "Current context: history from" in md
-    assert "Validation folds, by context start" in md and "Backtest run counter" in md
+    assert "Validation folds, by context start" in md and "Backtest runs per window" in md
     df = pd.read_csv(tmp_path / "variables.csv")
     prev = df[(df["context"] == "previous") & (df["name"] == "cocoa_price")]
     assert len(prev) == 1 and abs(prev["best_delta_wape"].iloc[0] + 0.1) < 1e-9

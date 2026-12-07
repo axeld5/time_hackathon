@@ -28,7 +28,6 @@ across folds (`bp experiment`); that is the guard, not the screening score.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import uuid
 import warnings
@@ -39,12 +38,9 @@ import pandas as pd
 
 from . import catalogue, config, db, refdata
 from .forecast import features, folds
+from .tuner import output
 
 OWN_FLOW_PREFIXES = ("COMEXT", "COMEXT_UV")
-
-
-def _out(obj) -> None:
-    print(json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str))
 
 
 def screening_cutoff() -> date:
@@ -346,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(argv or [])
     cmd = argv[0] if argv and argv[0] in ("screen-vars", "search-vars") else None
     if cmd is None:
-        _out({"error": "usage: bp screen-vars|search-vars --target T ..."})
+        output.error("usage: bp screen-vars|search-vars --target T ...")
         return 2
     p = argparse.ArgumentParser(prog=f"bp {cmd}")
     p.add_argument("--target", required=True, choices=list(config.TARGETS))
@@ -359,11 +355,11 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv[1:])
     try:
         if cmd == "screen-vars":
-            _out(run(a.target, a.top_k))
+            output.emit(run(a.target, a.top_k))
         else:
-            _out(search(a.target, a.material, a.query, max(1, min(a.top, 60))))
+            output.emit(search(a.target, a.material, a.query, max(1, min(a.top, 60))))
     except (ValueError, folds.HoldoutAccessError) as e:
-        _out({"error": str(e), "type": type(e).__name__})
+        output.error(str(e), type(e).__name__)
         return 1
     return 0
 

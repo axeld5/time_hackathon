@@ -211,6 +211,28 @@ CREATE TABLE frozen_configs
 ENGINE = ReplacingMergeTree(frozen_at)
 ORDER BY target;
 
+CREATE TABLE holdout_evals
+(
+    `eval_id` String,
+    `target` LowCardinality(String),
+    `method` LowCardinality(String),
+    `decision_period` Date,
+    `history_start` Date,
+    `model` String,
+    `vars` Array(String),
+    `wape` Float64,
+    `wql` Float64,
+    `mase` Float64,
+    `bias` Float64,
+    `coverage` Float64,
+    `source` LowCardinality(String),
+    `tuning_session_id` String,
+    `langfuse_trace_id` String,
+    `created_at` DateTime64(3, 'UTC')
+)
+ENGINE = MergeTree
+ORDER BY (target, created_at, eval_id, method);
+
 CREATE TABLE items
 (
     `item_code` String,
@@ -478,7 +500,15 @@ CREATE TABLE tuning_runs
     `finished_at` DateTime64(3, 'UTC'),
     `history_start` Date DEFAULT toDate('2023-01-01'),
     `rationale` String DEFAULT '',
-    `h_calls` UInt32 DEFAULT 0
+    `h_calls` UInt32 DEFAULT 0,
+    `duration_s` Float64 DEFAULT nan,
+    `cost_usd` Float64 DEFAULT nan,
+    `turns` UInt32 DEFAULT 0,
+    `exit_reason` LowCardinality(String) DEFAULT '',
+    `val_score` Float64 DEFAULT nan,
+    `val_baseline` Float64 DEFAULT nan,
+    `margin_flags` Int32 DEFAULT -1,
+    `source` LowCardinality(String) DEFAULT 'live'
 )
 ENGINE = MergeTree
 ORDER BY (target, started_at);

@@ -523,6 +523,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{company_id}/tuning-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tuning Runs */
+        get: operations["list_tuning_runs_api_companies__company_id__tuning_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demand": {
         parameters: {
             query?: never;
@@ -1206,6 +1223,12 @@ export interface components {
              */
             status: "outbox";
         };
+        /**
+         * ExitReason
+         * @description Why a Vibe run stopped (from its export.json `outcome`, else its exit code).
+         * @enum {string}
+         */
+        ExitReason: "finished" | "turn_limit" | "time_limit" | "price_limit" | "token_limit" | "error";
         /** Experiment */
         Experiment: {
             /**
@@ -2362,6 +2385,126 @@ export interface components {
             /** Suppliers */
             suppliers: components["schemas"]["SupplierSummary"][];
         };
+        /**
+         * TuningMetric
+         * @enum {string}
+         */
+        TuningMetric: "wape" | "wql" | "mase";
+        /** TuningRun */
+        TuningRun: {
+            /**
+             * Cost Usd
+             * @description Mistral Large 4 cost of the run (token usage x list prices)
+             */
+            cost_usd: number | null;
+            /** Duration S */
+            duration_s: number | null;
+            exit_reason: components["schemas"]["ExitReason"];
+            /** Experiments */
+            experiments: number;
+            /**
+             * Frozen Vars
+             * @description variables frozen by the run (empty = history only)
+             */
+            frozen_vars: string[];
+            /**
+             * History Start
+             * Format: date
+             * @description first context month the models read
+             */
+            history_start: string;
+            /**
+             * Holdout Gain
+             * @description holdout_history_only - holdout_score
+             */
+            holdout_gain: number | null;
+            /** Holdout History Only */
+            holdout_history_only: number | null;
+            /**
+             * Holdout Model
+             * @description model of the holdout eval (Timestral-209M by default)
+             */
+            holdout_model: string | null;
+            /**
+             * Holdout Naive
+             * @description seasonal naive (same month last year) on the holdout
+             */
+            holdout_naive: number | null;
+            /**
+             * Holdout Score
+             * @description frozen set on the holdout window (never shown to the tuner)
+             */
+            holdout_score: number | null;
+            /**
+             * Holdout Wape
+             * @description frozen set's holdout WAPE, whatever the run's metric
+             */
+            holdout_wape: number | null;
+            /** Langfuse Url */
+            langfuse_url: string | null;
+            /**
+             * Margin Flags
+             * @description margin-rule violations at the freeze; -1 = not checked
+             */
+            margin_flags: number;
+            /**
+             * Margin Override
+             * @description frozen with `bp freeze --override`
+             */
+            margin_override: boolean;
+            /** @description the run's tuning criterion; every score below is on it */
+            metric: components["schemas"]["TuningMetric"];
+            /**
+             * Min Gain
+             * @description margin a kept variable must gain
+             */
+            min_gain: number;
+            /**
+             * Session Id
+             * @description the `bp tune` run (Langfuse session)
+             */
+            session_id: string;
+            /** @description live = recorded by `bp tune`; backfill = rebuilt from traces */
+            source: components["schemas"]["TuningRunSource"];
+            /**
+             * Started At
+             * @description UTC, YYYY-MM-DD HH:MM:SS
+             */
+            started_at: string;
+            target: components["schemas"]["ForecastTarget"];
+            /**
+             * Turns
+             * @description Vibe assistant turns
+             */
+            turns: number | null;
+            /**
+             * Val Baseline
+             * @description history only, same folds
+             */
+            val_baseline: number | null;
+            /**
+             * Val Gain
+             * @description val_baseline - val_score (positive = covariates help)
+             */
+            val_gain: number | null;
+            /**
+             * Val Score
+             * @description frozen set, mean over the validation folds (Timestral-28M)
+             */
+            val_score: number | null;
+        };
+        /** TuningRunCollection */
+        TuningRunCollection: {
+            /** Items */
+            items: components["schemas"]["TuningRun"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * TuningRunSource
+         * @enum {string}
+         */
+        TuningRunSource: "live" | "backfill";
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -3509,6 +3652,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanySupplier"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tuning_runs_api_companies__company_id__tuning_runs_get: {
+        parameters: {
+            query?: {
+                target?: components["schemas"]["ForecastTarget"] | null;
+                ranked?: boolean;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TuningRunCollection"];
                 };
             };
             /** @description Validation Error */

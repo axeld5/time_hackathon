@@ -91,6 +91,7 @@ A decision on an executed proposal returns 409. Order creation for a proposal aw
 | GET | `/api/companies/{company_id}/backtests/{backtest_id}/points` | Read stored predictions and matched actuals for the required `series_id`. Optional `from` and `to` bound the periods. Supports `limit` and `cursor`. | 200 evaluation-point collection |
 | GET | `/api/companies/{company_id}/experiments` | List stored forecast experiments. Optional `target` filter. Supports `limit` and `cursor`. | 200 experiment collection |
 | GET | `/api/companies/{company_id}/experiments/{experiment_id}` | Get one experiment's configuration, evaluation results and available trace reference. | 200 experiment |
+| GET | `/api/companies/{company_id}/tuning-runs` | List the Vibe tuning runs (`bp tune`): frozen variables, validation score and history-only baseline on the run's metric, holdout score of the frozen set (scored after the freeze, never shown to the tuning agent) with its history-only and seasonal-naive baselines, turns, duration, cost, exit reason, margin-rule flags and trace reference. Optional `target` filter; `ranked=true` orders runs per target and metric by holdout score instead of newest first. Supports `limit` and `cursor`. | 200 tuning-run collection |
 
 These endpoints retrieve completed results. Forecasting, tuning and discovery execute through separate backend workflows.
 

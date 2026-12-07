@@ -43,6 +43,7 @@ import pandas as pd
 from .. import catalogue, config, db, refdata
 from ..discover import signals
 from .folds import as_date
+from .memo import memoized
 
 TARGET_SQL = {
     "demand": "SELECT period, channel_id AS series_id, sum(qty_t) AS y FROM {db}.sales "
@@ -65,19 +66,30 @@ def _check_target(target: str) -> None:
         raise ValueError(f"unknown target {target!r}; expected one of {list(config.TARGETS)}")
 
 
+@memoized
+def _suppliers() -> list:
+    return refdata.suppliers()
+
+
+@memoized
+def _suppliers_by_id() -> dict:
+    return refdata.suppliers_by_id()
+
+
 def default_series_ids(target: str) -> list[str]:
     _check_target(target)
     if config.TARGETS[target] == "channel_id":
         return list(config.CHANNELS)
-    return [s.supplier_id for s in refdata.suppliers()]
+    return [s.supplier_id for s in _suppliers()]
 
 
-def history_index(cut: date) -> pd.DatetimeIndex:
-    """Context periods: HISTORY_START .. cut (excluded)."""
-    n = config.periods_between(config.HISTORY_START, cut)
+def history_index(cut: date, history_start: date | None = None) -> pd.DatetimeIndex:
+    """Context periods: history_start (default config.HISTORY_START) .. cut (excluded)."""
+    start = history_start or config.HISTORY_START
+    n = config.periods_between(start, cut)
     if n <= 0:
-        raise ValueError(f"cut {cut} leaves no history after {config.HISTORY_START}")
-    return config.period_index(config.HISTORY_START, n)
+        raise ValueError(f"cut {cut} leaves no history after {start}")
+    return config.period_index(start, n)
 
 
 def _to_ts(col: pd.Series) -> pd.Series:
@@ -85,6 +97,7 @@ def _to_ts(col: pd.Series) -> pd.Series:
 
 
 # --------------------------------------------------------------------------- target series
+@memoized
 def target_frame(target: str, start: date, end: date) -> pd.DataFrame:
     """Wide frame (index period, columns series_id) of the target for start <= period < end."""
     _check_target(target)
@@ -96,6 +109,7 @@ def target_frame(target: str, start: date, end: date) -> pd.DataFrame:
     return df.pivot_table(index="period", columns="series_id", values="y", aggfunc="mean")
 
 
+@memoized
 def series_ids_for(target: str) -> list[str]:
     """Series present in the data, in reference order (falls back to the reference list if empty)."""
     known = default_series_ids(target)
@@ -116,15 +130,17 @@ def _scope_applies(scope: str, target: str, series_id: str, suppliers: dict | No
         return True
     if config.TARGETS[target] == "channel_id":
         return series_id == scope
-    sup = (suppliers if suppliers is not None else refdata.suppliers_by_id()).get(series_id)
+    sup = (suppliers if suppliers is not None else _suppliers_by_id()).get(series_id)
     return series_id == scope or (sup is not None and sup.material_id == scope)
 
 
+@memoized
 def _scope_relevant(scope: str, target: str) -> bool:
-    sups = refdata.suppliers_by_id()
+    sups = _suppliers_by_id()
     return any(_scope_applies(scope, target, s, sups) for s in default_series_ids(target))
 
 
+@memoized
 def announced_signals(decision) -> pd.DataFrame:
     """external_signals rows usable at the decision (latest version of each row): verified, announced on or
     before the decision and with a source page published by then (discover/signals.py, the rule shared
@@ -146,6 +162,7 @@ def announced_signals(decision) -> pd.DataFrame:
     return df
 
 
+@memoized
 def _features_present() -> set[str]:
     df = db.query_df("SELECT DISTINCT feature FROM {db}.period_features")
     out = set(df["feature"].astype(str)) if not df.empty else set()
@@ -154,7 +171,7 @@ def _features_present() -> set[str]:
     out |= {v.name for v in config.BASE_VARIABLES if v.index_id and not v.per_series and v.index_id in ids}
     per_series = [v for v in config.BASE_VARIABLES if v.per_series]
     if per_series:
-        sups = [s for s in refdata.suppliers() if s.source == "comext"]
+        sups = [s for s in _suppliers() if s.source == "comext"]
         mats = refdata.materials_by_id()
         for v in per_series:
             if v.source == "supply_flows":
@@ -167,6 +184,7 @@ def _features_present() -> set[str]:
     return out
 
 
+@memoized
 def available_variables(target: str, decision) -> list[dict]:
     """Base variables applicable to `target` (with data) + external signals announced by the decision."""
     _check_target(target)
@@ -200,13 +218,18 @@ def available_variables(target: str, decision) -> list[dict]:
     return out
 
 
+@memoized
+def _catalogue_entry(base_name: str) -> dict | None:
+    return catalogue.lookup(base_name)
+
+
 def catalogue_variable(name: str, target: str, decision=None) -> dict | None:
     """Registry entry of a catalogue covariate `name` (`<base>` or `<base>@<scope>`) for `target`, or None
     when it is not in the catalogue, excluded for the target, wrongly scoped, or (given a decision) has no
     value published at that decision."""
     _check_target(target)
     base, scope = catalogue.split_scope(name)
-    entry = catalogue.lookup(base)
+    entry = _catalogue_entry(base)
     if entry is None or catalogue.excluded(target, entry["index_id"]):
         return None
     if scope != "all" and (config.TARGETS[target] == "channel_id" or not _scope_relevant(scope, target)):
@@ -226,6 +249,7 @@ def catalogue_variable(name: str, target: str, decision=None) -> dict | None:
     }
 
 
+@memoized
 def is_available(target: str, name: str, decision) -> bool:
     """`name` is usable for `target` at `decision`: base variable / announced signal, or catalogue series."""
     if name in {v["name"] for v in available_variables(target, decision)}:
@@ -234,6 +258,7 @@ def is_available(target: str, name: str, decision) -> bool:
 
 
 # --------------------------------------------------------------------------- covariate values
+@memoized
 def _period_feature(name: str, index: pd.DatetimeIndex, cutoff: date) -> np.ndarray:
     df = db.query_df(
         "SELECT period, value FROM {db}.period_features FINAL WHERE feature = {f:String} AND period < {cut:Date}",
@@ -245,6 +270,7 @@ def _period_feature(name: str, index: pd.DatetimeIndex, cutoff: date) -> np.ndar
     return s.reindex(index).to_numpy(dtype=float)
 
 
+@memoized
 def _index_values(index_id: str, index: pd.DatetimeIndex, decision: date) -> np.ndarray:
     """A real index over `index`, using only the periods published at `decision` (forward-filled later)."""
     cut = config.add_periods(decision, -config.index_lag(index_id))
@@ -284,6 +310,7 @@ def _usable(v: np.ndarray) -> bool:
     return bool(ok.any()) and ok.mean() >= MIN_COVERAGE and bool(ok[-MAX_STALE:].any())
 
 
+@memoized
 def _per_series_matrix(
     var: config.Variable, series_ids: list[str], index: pd.DatetimeIndex, decision: date
 ) -> tuple[np.ndarray, list[str | None]]:
@@ -291,7 +318,7 @@ def _per_series_matrix(
     `decision`) and, per series, the source actually used (None = nothing usable: masked row)."""
     out = np.full((len(series_ids), len(index)), np.nan)
     used: list[str | None] = [None] * len(series_ids)
-    sups = refdata.suppliers_by_id()
+    sups = _suppliers_by_id()
     if var.source == "supply_flows":  # the series' own flow (Comext), e.g. its unit value
         cut = config.add_periods(decision, -config.PUBLICATION_LAG["comext"])
         df = db.query_df(
@@ -339,12 +366,13 @@ def matched_sources(var_name: str, target: str, decision, series_ids: list[str] 
     return dict(zip(ids, _per_series_matrix(var, ids, hist, d)[1]))
 
 
+@memoized
 def _signal_matrix(var: str, target: str, series_ids: list[str], index: pd.DatetimeIndex, decision: date) -> np.ndarray:
     sig = announced_signals(decision)
     out = np.zeros((len(series_ids), len(index)))
     if sig.empty:
         return out
-    sups = refdata.suppliers_by_id()
+    sups = _suppliers_by_id()
     for _, r in sig[sig["var"] == var].iterrows():
         val = float(r["value"]) if float(r["value"] or 0) != 0 else 1.0
         in_window = (index >= r["start_period"]) & (index <= r["end_period"])
@@ -382,23 +410,32 @@ def _standardize(x: np.ndarray, n_hist: int) -> np.ndarray:
 
 
 def build_inputs(
-    target: str, variables: list[str], decision, horizon: int = config.HORIZON, series_ids: list[str] | None = None
+    target: str,
+    variables: list[str],
+    decision,
+    horizon: int = config.HORIZON,
+    series_ids: list[str] | None = None,
+    history_start: date | None = None,
 ) -> dict:
-    """Timestral inputs per docs/contracts.md. Unknown variables (not available at the decision) raise."""
+    """Timestral inputs per docs/contracts.md. Unknown variables (not available at the decision) raise.
+
+    `history_start` (default config.HISTORY_START) is the first context period, e.g. to re-score a
+    configuration tuned with a shorter history."""
     _check_target(target)
+    start = as_date(history_start or config.HISTORY_START)
     d = as_date(decision)
     if d != config.period_of(d):
         raise ValueError(f"decision {d} is not the first day of a {config.PERIOD_NAME}")
     lag = config.target_lag(target)
     cut = config.add_periods(d, -lag)
-    hist = history_index(cut)
+    hist = history_index(cut, start)
     fut = config.period_index(cut, lag + horizon)  # nowcast (lag) + forecast (horizon)
     scored = fut[lag:]
     full = hist.append(fut)
     T, F = len(hist), len(fut)
 
     ids = series_ids or series_ids_for(target)
-    y = target_frame(target, config.HISTORY_START, cut)  # strictly before the cut
+    y = target_frame(target, start, cut)  # strictly before the cut
     y = y.reindex(index=hist, columns=ids) if not y.empty else pd.DataFrame(np.nan, index=hist, columns=ids)
     context = y.to_numpy(dtype=float).T[:, None, :]  # (B,1,T)
 
@@ -428,7 +465,7 @@ def build_inputs(
             x = np.tile(_index_values(meta["index_id"], hist, d), (B, 1))
             if meta["scope"] != "all":  # only the series of that material / supplier
                 per_series = True
-                sups = refdata.suppliers_by_id()
+                sups = _suppliers_by_id()
                 x[[not _scope_applies(meta["scope"], target, s, sups) for s in ids]] = np.nan
         elif per_series:
             if meta["kind"] != "past":
@@ -459,6 +496,7 @@ def build_inputs(
         "known_covariates": np.stack(known, axis=1).astype(np.float32) if known else None,
         "past_names": past_names,
         "known_names": known_names,
+        "history_start": start,
         "history_index": hist,
         "future_index": fut,  # lag + horizon periods given to the model
         "scored_index": scored,  # the horizon periods from the decision on
