@@ -28,7 +28,7 @@ The walkthrough runs at `speed=1.2`, so its eight scenes take 1:40 instead of 2:
 | 0:00–0:06 | `/` (landing, top) | Reload. Let the hero play: the logo's three bars stand up and swing into a forecast fan; the Act marker appears where P90 need rises above the stock cover. | "This is Riskstral. It forecasts what a biscuit maker will need, then prescribes what to buy." |
 | 0:06–0:11 | `/` | Do nothing: the four figures count up. | "Two hundred and forty-six experiments by a Mistral agent, seven hundred and forty-six public series, a third less price error than last year's value." |
 | 0:11–0:15 | `/#pipeline` | Scroll slowly to the pipeline strip; the packet runs along the eight steps. | "Eight steps, from a public statistic to a signed purchase order." |
-| 0:15–0:18 | `/#results` → bottom | Keep scrolling through Honest results to the closing block. Click **Play the 3-minute walkthrough**. | "And we show where it doesn't win." |
+| 0:15–0:18 | `/#results` → bottom | Keep scrolling through Honest results to the closing block. Click **Play the 2-minute walkthrough**. | "And we show where it doesn't win." |
 | 0:18–0:30 | `/how-it-works?autoplay=1&speed=1.2` scene 1, Data in | Hands off the mouse. The series draw themselves; the catalogue counts to 746. | "Eurostat and Comext import data, plus a synthetic company, land in ClickHouse: seven hundred and forty-six series the agents can search." |
 | 0:30–0:44 | scene 2, Vibe tunes | The terminal replays the real `./bp experiment` calls of the last demand run; the best score steps down, then `./bp freeze`. | "Mistral Vibe, on Large 4, runs experiments on three validation folds and freezes only what helps. It cannot see the holdout, the raw data or the database." |
 | 0:44–0:57 | scene 3, The H agent browses | The browser types its searches; five verified events land on the timeline; the live Georgian event appears under Watch. | "H Company's web agent finds dated events: frosts, harvests, export bans. Only verified events, announced before the decision, are used." |
@@ -59,7 +59,7 @@ The walkthrough runs at `speed=1.2`, so its eight scenes take 1:40 instead of 2:
 |---|---|
 | 11 Vibe runs, 246 experiments, clean tool audit on every run | `reports/vibe_tuning_log.md`, `reports/vibe_choices_langfuse.md` |
 | 746 series in the catalogue | `reports/variables.md` ("Catalogue: 746 series") |
-| Price WAPE 32.4 % → 21.6 %, volume 40.9 % → 26.8 %, demand naive 2.8 % vs 5.4 % (history only) / 6.4 % (with Vibe variables) | `reports/backtests.csv`, holdout 2026-03..08 |
+| Price WAPE 32.4 % → 21.6 %, volume 40.9 % → 26.8 %, demand naive 2.8 % vs 5.4 % (history only) / 6.3 % (with Vibe variables) | `reports/backtests.csv`, holdout 2026-03..08 |
 | Demand validation 0.0653 → 0.0579 in the last run | `reports/vibe_choices_langfuse.md`, "demand: latest run" |
 | Georgian order 25,960 kg → 18,170 kg | `reports/vibe_tuning_log.md`, "Live plan" |
 

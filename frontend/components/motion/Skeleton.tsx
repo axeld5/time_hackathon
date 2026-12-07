@@ -51,19 +51,21 @@ export function SkeletonChart({ height = 280, label = "Loading chart" }: { heigh
 /** List rows: a square, a title and a line of text. */
 export function SkeletonRows({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) {
   return (
-    <ul className="border-t border-line">
+    <div>
       <Status label={label} />
-      {Array.from({ length: rows }, (_, i) => (
-        <li key={i} className="flex items-center gap-3 border-b border-line py-3">
-          <Bar className="h-2 w-2" />
-          <div className="min-w-0 flex-1">
-            <Bar className="h-3" style={{ width: `${46 - (i % 3) * 9}%` }} />
-            <Bar className="mt-1.5 h-2.5 opacity-60" style={{ width: `${78 - (i % 2) * 14}%` }} />
-          </div>
-          <Bar className="h-5 w-16" />
-        </li>
-      ))}
-    </ul>
+      <ul className="border-t border-line">
+        {Array.from({ length: rows }, (_, i) => (
+          <li key={i} className="flex items-center gap-3 border-b border-line py-3">
+            <Bar className="h-2 w-2" />
+            <div className="min-w-0 flex-1">
+              <Bar className="h-3" style={{ width: `${46 - (i % 3) * 9}%` }} />
+              <Bar className="mt-1.5 h-2.5 opacity-60" style={{ width: `${78 - (i % 2) * 14}%` }} />
+            </div>
+            <Bar className="h-5 w-16" />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

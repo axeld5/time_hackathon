@@ -91,7 +91,8 @@ export function StoryPlayer() {
   const params = useSearchParams();
   const autoplay = params.get("autoplay") === "1";
   const speed = Math.min(3, Math.max(0.25, Number(params.get("speed")) || 1));
-  const frozenAt = params.get("at") != null ? Number(params.get("at")) : null;
+  const atParam = params.get("at") != null ? Number(params.get("at")) : NaN;
+  const frozenAt = Number.isFinite(atParam) ? Math.max(0, atParam) : null;
   const reduced = useReducedMotion();
 
   const [idx, setIdx] = useState(() => clampScene((Number(params.get("scene")) || 1) - 1));
@@ -99,9 +100,11 @@ export function StoryPlayer() {
   const scene = SCENES[idx];
   const seekRef = useRef<(ms: number) => void>(() => {});
 
+  // Opening a scene always plays it from its start: a stopped clock would leave the new scene on its empty frame.
   const go = useCallback((n: number) => {
     const next = clampScene(n);
     setIdx(next);
+    setPlaying(true);
     seekRef.current(0);
     const url = new URL(window.location.href);
     url.searchParams.set("scene", String(next + 1));
@@ -123,19 +126,19 @@ export function StoryPlayer() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select")) return;
+      // Leave typing and browser shortcuts alone (Alt/Cmd + arrow is history navigation).
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest("input, textarea, select"))) return;
       switch (e.key) {
         case "ArrowRight":
         case "PageDown":
           e.preventDefault();
-          go(idx + 1);
-          setPlaying(true);
+          if (idx < SCENES.length - 1) go(idx + 1);
           break;
         case "ArrowLeft":
         case "PageUp":
           e.preventDefault();
-          go(idx - 1);
-          setPlaying(true);
+          if (idx > 0) go(idx - 1);
           break;
         case " ":
           e.preventDefault();
@@ -143,6 +146,7 @@ export function StoryPlayer() {
           setPlaying((p) => !p);
           break;
         case "Home":
+          e.preventDefault();
           go(0);
           break;
       }
@@ -206,7 +210,11 @@ export function StoryPlayer() {
       </header>
 
       <main id="content" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_268px] gap-8 px-10 pb-6 pt-7">
-        <section key={idx} aria-live="polite" className="flex min-h-0 flex-col">
+        {/* Announce the scene change only: the scene body re-renders on every clock tick. */}
+        <p className="sr-only" aria-live="polite">
+          Scene {idx + 1} of {SCENES.length}: {scene.title}. {scene.caption}
+        </p>
+        <section key={idx} aria-label={scene.title} className="flex min-h-0 flex-col">
           <div className="mb-6 grid grid-cols-[auto_minmax(0,1fr)] items-end gap-x-6">
             <span className="rise font-mono text-[64px] font-medium leading-[0.8] tracking-[-0.04em] text-muted-2 tabular">
               {String(idx + 1).padStart(2, "0")}
@@ -252,10 +260,7 @@ export function StoryPlayer() {
             <li key={s.title} className="min-w-0 flex-1">
               <button
                 type="button"
-                onClick={() => {
-                  go(i);
-                  setPlaying(true);
-                }}
+                onClick={() => go(i)}
                 aria-current={i === idx ? "step" : undefined}
                 className={cx(
                   "block w-full truncate border-t py-1.5 text-left font-mono text-[11px] transition-colors",

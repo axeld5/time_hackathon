@@ -49,7 +49,7 @@ export function ProcurementView() {
                     <td className="px-3 py-2.5 text-right text-muted">{fmtQty(m.need_horizon_p90, m.unit)}</td>
                     <td className="px-3 py-2.5 text-right">{fmtQty(m.stock, m.unit)}</td>
                     <td className="px-3 py-2.5 text-right">{fmtQty(m.on_order, m.unit)}</td>
-                    <td className={`px-3 py-2.5 text-right ${m.cover_months < 1 ? "font-semibold text-act" : ""}`}>
+                    <td className={`px-3 py-2.5 text-right ${m.cover_months != null && m.cover_months < 1 ? "font-semibold text-act" : ""}`}>
                       {fmtMonths(m.cover_months)}
                     </td>
                     <td className="px-3 py-2.5">

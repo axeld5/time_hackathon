@@ -18,6 +18,9 @@ const NOTES: Partial<Record<VariableInfo["status"], string>> = {
   discovered: "Found by the H agent.",
 };
 
+/** The score printed per fold in each experiment line: the metric each target is tuned on (reports/frozen_configs.csv). */
+const FOLD_METRIC: Record<keyof typeof REPORTS, string> = { demand: "WAPE", price: "WAPE", volume: "MASE" };
+
 function target(name: keyof typeof REPORTS, r: ReportTarget): ExperimentTarget {
   return {
     target: name,
@@ -30,7 +33,7 @@ function target(name: keyof typeof REPORTS, r: ReportTarget): ExperimentTarget {
       wape: e.wape,
       wql: e.wql,
       mase: e.mase,
-      note: `${e.note} · folds ${e.folds}`,
+      note: `${e.note} · ${FOLD_METRIC[name]} per fold ${e.folds}`,
       langfuse_url: e.trace,
     })),
     variables: r.variables.map((v) => ({ name: v.name, description: v.desc, status: v.status, delta_wape: v.delta, note: NOTES[v.status] ?? "" })),

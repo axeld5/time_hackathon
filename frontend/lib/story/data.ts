@@ -370,7 +370,7 @@ export const TRACE_SPANS = [
   { scene: 2, name: "vibe-tuner:demand", detail: "Large 4 · 11 steps · audit clean", href: VIBE_RUN.trace },
   { scene: 2, name: "bp-experiment:demand", detail: "× 25 · one trace each" },
   { scene: 2, name: "bp-freeze:demand", detail: "working_days_fr, de_biscuit_index", href: VIBE_RUN.freezeTrace },
-  { scene: 3, name: "h-agent-discover", detail: "7 events · 5 verified", href: H_RUN.traces[0] },
+  { scene: 3, name: "h-agent-discover", detail: "2 runs · 7 events · 5 verified", href: H_RUN.traces[0] },
   { scene: 4, name: "forecast:price", detail: "Timestral-209M · P10/P50/P90" },
   { scene: 4, name: "bp backtest 2026-03-01", detail: "holdout scored once", href: RESULTS_TRACE },
   { scene: 7, name: "explain-hazelnuts", detail: "Large 4 · one generation per proposal" },

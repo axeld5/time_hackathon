@@ -56,9 +56,14 @@ export function phase(t: number, start: number, duration: number, ease: (x: numb
   return ease(clamp01((t - start) / duration));
 }
 
+/** Longest frame the clock counts: a hidden tab gets no frames, so its gap is skipped, not played. */
+const MAX_FRAME_MS = 100;
+
 /**
  * A clock in milliseconds that runs while `playing`. `seek(ms)` jumps to a time (and keeps running if playing).
  * Ticks at most every `stepMs` to keep re-renders cheap; `onTick` runs on each tick (outside render).
+ * The clock advances by frame deltas capped at `MAX_FRAME_MS`, so a hidden tab (no animation frames) pauses it
+ * instead of jumping to the end of the scene when the tab comes back.
  */
 export function useClock(playing: boolean, initial = 0, onTick?: (ms: number) => void, stepMs = 33): { t: number; seek: (ms: number) => void } {
   const [t, setT] = useState(initial);
@@ -74,13 +79,14 @@ export function useClock(playing: boolean, initial = 0, onTick?: (ms: number) =>
     if (!playing) return;
     let raf = 0;
     let last = 0;
+    let prev = performance.now();
     const mine = epoch.current;
-    const start = performance.now() - now.current;
     const tick = (ts: number) => {
       if (epoch.current !== mine) return; // a seek happened: the next effect run owns the clock
+      now.current += Math.min(MAX_FRAME_MS, Math.max(0, ts - prev));
+      prev = ts;
       if (ts - last >= stepMs) {
         last = ts;
-        now.current = ts - start;
         setT(now.current);
         tickRef.current?.(now.current);
       }

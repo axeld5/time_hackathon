@@ -77,7 +77,8 @@ export function MaterialView({ materialId }: { materialId: string }) {
               label="Cover"
               value={fmtMonths(data.material.cover_months)}
               detail="of P50 need covered by stock"
-              tone={data.material.cover_months < 1 ? "alert" : "default"}
+              // cover_months can be null (no need over the horizon): no alert then.
+              tone={data.material.cover_months != null && data.material.cover_months < 1 ? "alert" : "default"}
             />
             <KpiTile
               label="Need over the horizon"

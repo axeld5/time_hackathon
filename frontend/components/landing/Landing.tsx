@@ -197,7 +197,7 @@ function Closing() {
             href="/how-it-works?autoplay=1"
             className="inline-flex h-14 items-center justify-center gap-2 border border-ink px-7 text-[16px] font-medium text-ink transition-colors hover:bg-paper-2"
           >
-            Play the 3-minute walkthrough <span aria-hidden>▸</span>
+            Play the 2-minute walkthrough <span aria-hidden>▸</span>
           </Link>
         </div>
       </div>

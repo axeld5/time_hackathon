@@ -24,7 +24,7 @@ export function Pipeline() {
       <div className="relative h-px bg-rule">{!reduced && <span aria-hidden className="packet absolute -top-[3.5px] block h-2 w-2 bg-ink" />}</div>
       <ol className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8">
         {PIPELINE.map((s, i) => (
-          <li key={s.n} className="min-w-0">
+          <li key={s.n} className="min-w-0 border-l border-line first:border-l-0">
             <Link
               href={`/how-it-works?scene=${s.n}`}
               onMouseEnter={() => setHover(i)}
@@ -32,7 +32,7 @@ export function Pipeline() {
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}
               className={cx(
-                "group block h-full border-l border-line px-4 pb-5 pt-4 transition-colors duration-300 first:border-l-0",
+                "group block h-full px-4 pb-5 pt-4 transition-colors duration-300",
                 lit === i ? "bg-ink text-paper" : "text-ink hover:bg-paper-2",
               )}
             >

@@ -165,7 +165,11 @@ function TargetPanel({ t, onJob }: { t: ExperimentTarget; onJob: (j: TrackedJob)
   const label = TARGET_LABEL[t.target as Target] ?? t.target;
   const runs = groupRuns(t.experiments);
   const folds = Math.max(0, ...runs.map((r) => r.folds));
-  const best = runs.reduce<number | null>((b, e) => (Number.isFinite(e.wape) && (b == null || e.wape < b) ? e.wape : b), null);
+  // A run's WAPE can be null (or NaN once averaged): it is shown as "—" and never counts as the best.
+  const best = runs.reduce<number | null>((b, e) => {
+    const w: number | null = e.wape;
+    return w != null && Number.isFinite(w) && (b == null || w < b) ? w : b;
+  }, null);
 
   async function retune(v: VariableInfo) {
     setBusy(v.name);

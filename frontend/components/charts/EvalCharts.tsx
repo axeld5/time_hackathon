@@ -150,12 +150,16 @@ export function HoldoutChart({
 export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { experiments: Experiment[]; frozenVars?: string[]; height?: number }) {
   const anim = useChartAnimation();
   const frozenKey = frozenVars ? [...frozenVars].sort().join("|") : null;
-  const rows = experiments.map((e, i) => ({
-    ...e,
-    idx: `#${i + 1}`,
-    pct: (asRatio(e.wape) ?? 0) * 100,
-    frozen: frozenKey != null && [...e.vars].sort().join("|") === frozenKey,
-  }));
+  const rows = experiments.map((e, i) => {
+    // A run without a score (null or NaN WAPE) leaves a gap instead of a point at 0 %.
+    const ratio = asRatio(e.wape);
+    return {
+      ...e,
+      idx: `#${i + 1}`,
+      pct: ratio == null ? null : ratio * 100,
+      frozen: frozenKey != null && [...e.vars].sort().join("|") === frozenKey,
+    };
+  });
   const tooltip = makeTooltip<(typeof rows)[number]>(
     (d) => [
       { label: "WAPE (validation)", value: fmtPct(d.pct) },
@@ -180,6 +184,7 @@ export function ExperimentTimeline({ experiments, frozenVars, height = 220 }: { 
             {...anim}
             dot={(p: { cx?: number; cy?: number; index?: number }) => {
               const r = rows[p.index ?? 0];
+              if (r?.pct == null || p.cx == null || p.cy == null) return <g key={`dot-${p.index}`} />;
               return (
                 <circle
                   key={`dot-${p.index}`}
