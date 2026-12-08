@@ -100,7 +100,8 @@ AUDIT_PATTERNS: dict[AuditViolation, re.Pattern] = {
     AuditViolation.RAW_DATA: re.compile(r"real_data|datasets/|analysis/|data/raw"),
     AuditViolation.BACKTEST: re.compile(r"backtest", re.I),  # bp backtest, backtests.csv, holdout_backtest.png
     AuditViolation.HOLDOUT: re.compile(r"\bbp\s+eval\b|holdout|\bleaderboard\b|\breports\b", re.I),
-    AuditViolation.OUTSIDE: re.compile(r"(?<![.\w])\.\.(?![.\w])|~/|\$HOME\b|\bfind\s+/"),
+    # a parent path (../x, `cd ..`, a trailing `..`), not jq's recursive `..` nor a ".." string in a query
+    AuditViolation.OUTSIDE: re.compile(r"\.\./|\bcd\s+\.\.|(?:^|\s)\.\.\s*(?:$|;|&&|\x22)|~/|\$HOME\b|\bfind\s+/"),
     AuditViolation.DATABASE: re.compile(r"data/chdb|\bchdb\b|clickhouse", re.I),
     AuditViolation.WORKER: re.compile(
         r"BP_WORKER_URL|127\.0\.0\.1|localhost|\bcurl\b|\bwget\b|\b(import|from)\s+(urllib|requests|httpx|http|socket)\b"

@@ -8,7 +8,8 @@ price,previous,2026-12-05 12:48,wape,,35,0,0.2104,0.1414,0.975,https://cloud.lan
 price,previous,2026-12-05 13:22,wape,"cocoa_price,hs6_total_imports,uv_151110_all@palm_oil,uv_180500_all@fat_reduced_cocoa,uv_040210_all@milk_powder",19,0,0.2063,0.1395,0.942,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6a668a99a8805f8f89921598102ac902
 price,previous,2026-12-07 23:10,wape,,343,1,0.2104,0.1414,0.975,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/8c7b89bce9639194610507564f5e90c0
 price,previous,2026-12-07 23:35,wape,,464,0,0.2104,0.1414,0.975,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/68458fb0e2f59fd4afb96f975695075c
-price,current,2026-12-08 00:00,wape,"dv_rel_price,dv_w_uv2",388,0,0.2018,0.1349,0.943,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/caf9f46a4e2ff1c92b5ffb0724769cea
+price,previous,2026-12-08 00:00,wape,"dv_rel_price,dv_w_uv2",388,0,0.2018,0.1349,0.943,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/caf9f46a4e2ff1c92b5ffb0724769cea
+price,current,2026-12-08 00:17,wape,,309,5,0.2104,0.1414,0.975,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/e478755e5c44b11c5f70e9b1e1127a03
 volume,previous,2026-12-05 12:51,mase,,30,0,0.2773,0.1801,1.061,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/8a19c227311995251c397f247fb8618e
 volume,previous,2026-12-05 13:25,mase,,13,2,0.2773,0.1801,1.061,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6c83db3ef2af32429043e0ba88f750e7
 volume,previous,2026-12-07 21:35,mase,,8,0,0.2773,0.1801,1.061,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/bb78dc6fcf87b262dfdf79a5dd8d1c04

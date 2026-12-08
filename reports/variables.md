@@ -1,6 +1,6 @@
 # Forecast covariates: variables studied and retained
 
-Generated 2026-12-08 00:00 UTC by `bp variables-report` from database `biscuitpilot`. Regenerated at the end of every `bp tune` and `bp backtest`.
+Generated 2026-12-08 00:17 UTC by `bp variables-report` from database `biscuitpilot`. Regenerated at the end of every `bp tune` and `bp backtest`.
 
 **Evaluation.** Variables are selected by the tuner on validation folds only (2024-09, 2025-03, 2025-09). The tuner never scores on the 2026-03 window (enforced in code). Since the hackathon ended (2026-12-05) that window is the evaluation set of the tuning loop: every freeze is scored on it by `bp eval` (the agent never sees it; reports/leaderboard.md compares the runs), and backtests of frozen configurations may be re-run.
 
@@ -241,7 +241,7 @@ Current vs previous config on the validation folds: WAPE +0.0000, WQL +0.0000, M
 
 #### Candidate catalogue and pre-screening
 
-Catalogue: 747 series (imp 277, prod 247, uv 207, fred 13, ext 3; prod = production indices, imp = imports in tonnes, uv = import unit values, fred = commodity prices / FX, ext = fetched by the web agent).
+Catalogue: 748 series (imp 277, prod 247, uv 207, fred 13, ext 4; prod = production indices, imp = imports in tonnes, uv = import unit values, fred = commodity prices / FX, ext = fetched by the web agent).
 Screening (`bp screen-vars`, 2026-12-07 23:39 UTC): 753 candidates x 1 scope(s), YoY rank correlation at usable lags, data before 2024-09 only (earliest validation fold); top 15 kept per scope. With this many comparisons the top of the list holds chance correlations: only validation decides.
 
 | rank | candidate (scope all) | score | r | lag | n | status |
@@ -280,6 +280,7 @@ Catalogue series tested by the tuner: 159 (0 retained).
 | `ext_producer_price_index_by_commodity_proces` | Producer Price Index by Commodity: Processed Foods and Feeds (U.S. Bureau of Labor Statistic) | https://fred.stlouisfed.org/series/WPU0252 | 2015-01..2026-10 | 1 | not tried |
 | `ext_gistemp_v4_global_mean_surface_temperatu` | GISTEMP v4 - Global Mean Surface Temperature Anomaly (Land-O (NASA Goddard Institute for Spa) | https://data.giss.nasa.gov/gistemp/ | 2015-01..2026-10 | 1 (default) | not tried |
 | `ext_fao_food_price_index_nominal_indices_fro` | FAO Food Price Index (Nominal indices from 1990 onwards, mon (Food and Agriculture Organizat) | https://www.fao.org/worldfoodsituation/foodpricesindex | 2015-01..2026-11 | 1 | dropped |
+| `ext_frankfurter_eur_try_exchange_rates` | Frankfurter — EUR/TRY exchange rates (Frankfurter (open-source proje) | https://frankfurter.dev/ | 2015-01..2026-12 | 1 (default) | not tried |
 
 ## price
 
@@ -293,68 +294,83 @@ Catalogue series tested by the tuner: 159 (0 retained).
 
 | context from | criterion | retained | baseline WAPE | baseline WQL | baseline MASE | frozen WAPE | frozen WQL | frozen MASE |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| 2015-01 (current) | wape | dv_rel_price, dv_w_uv2 | 0.2104 | 0.1414 | 0.975 | 0.2018 | 0.1349 | 0.943 |
+| 2015-01 (current) | wape | - | 0.2104 | 0.1414 | 0.975 | 0.2104 | 0.1414 | 0.975 |
 | 2023-01 (previous) | wape | cocoa_price, wheat_price, palm_oil_price |  |  |  |  |  |  |
 
 ### Current context: history from 2015-01
 
-- **Retained variables**: `dv_rel_price`, `dv_w_uv2`
+- **Retained variables**: (none: history only)
 - **Tuning criterion**: `wape` (mean over the validation folds 2024-09, 2025-03, 2025-09), min gain 0.003
-- **Frozen on**: 2026-12-07 23:59 UTC
+- **Frozen on**: 2026-12-08 00:17 UTC
 - **Models**: tuner agent Mistral Vibe with `mistral-large-4-0`; forecasts while tuning `mistralai/Timestral-28M`, backtests `mistralai/Timestral-209M`
-- **Experiments**: 1563 complete runs on the validation folds
+- **Experiments**: 1872 complete runs on the validation folds
 - **History-only baseline (validation)**: WAPE 0.2104, WQL 0.1414, MASE 0.975
-- **Langfuse**: [frozen config](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/ef5aca2cf7efb9b93128234615ad0610) · [tuner run (Vibe)](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/caf9f46a4e2ff1c92b5ffb0724769cea)
+- **Langfuse**: [frozen config](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/53c2b7cabcacdf41d3b3a56ade325673) · [tuner run (Vibe)](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/e478755e5c44b11c5f70e9b1e1127a03)
 
 **Rationale (frozen)**
 
-> KEPT: dv_rel_price (each flow's own UV relative to its all-origin market UV, origin-competitiveness signal; drop-one gain 0.0034 on mean wape, positive on every fold 0.0018/0.0063/0.0022) and dv_w_uv2 (one composite: own-market UV per flow x3 + all-origin UV of cocoa beans, German hazelnut imports and palm oil, the input-cost level signal for the dominant flows; drop-one gain 0.0049, folds 0.0043/0.0030/0.0074). Set mean wape 0.2018 vs history-only 0.2104 (-0.0086); per-fold deltas -0.0103 (2024-09) / -0.0084 (2025-03) / -0.0071 (2025-09), each beyond the 0.003 margin, so the set passes the rule on wape (wql and mase also improve: 0.1338 vs 0.1414, 0.923 vs 0.975). DROPPED after testing: the previous round's best 8-var set (0.1974 but every non-own-UV member has drop-one gain 0.0002-0.0018 < margin, redundant signals); dv_own_uv alone (0.2034, fold-3 delta only -0.0012 < margin); dv_own_uv_rm3 (0.2028 alone, negative fold-3 drop-one gain); zscore-based composites (0.2031+); individual cocoa/hazel/palm UVs, import tonnage, EUR/USD (fred_exuseu 0.2119), verified event signals (cocoa_price_record_surge etc., gains <0.001); broad automated searches all returned compliant = empty.
+> [source=auto] Vibe stopped (turn_limit) without freezing; automatic freeze of history only: no set of the session passes the margin rule: kept nothing; validation wape 0.2104 vs history only 0.2104. Best set seen (not compliant): dv_rel_price,dv_own_uv_rm3,dv_mega_uv,dv_own_uv,dv_cocoa_spread,dv_own_uv_z (0.1953).
 
-#### Variables studied (173)
+#### Variables studied (191)
 
 Δ alone = the variable as the only covariate, on the tuning criterion `wape` (all three metrics in variables.csv).
 
 | variable | status | kind | per series | Δ alone (wape) | best Δ WAPE | best Δ WQL | best Δ MASE | experiments | description |
 |---|---|---|---|---:|---:|---:|---:|---:|---|
-| `dv_w_uv2` | retained | past |  | -0.0052 | -0.0139 | -0.0094 | -0.064 | 200 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_080222_ge, uv_151110_all) (composite weighting own-market UV triple plus cocoa beans, hazelnut and palm UVs) |
-| `dv_rel_price` | retained | past |  | -0.0037 | -0.0123 | -0.0090 | -0.049 | 18 | Derived: ratio(own_unit_price, per_flow(uv_{hs6}_all)) (hypothesis: a supplier's volume depends on its price relative to the average import price of the same product (origin competitiveness)) |
-| `dv_mega_uv` | dropped | past |  | -0.0024 | -0.0139 | -0.0094 | -0.064 | 216 | Derived: mean(per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_ge, uv_151110_all) (single composite: each flow's own market UV plus all-origin UVs of cocoa products, hazelnuts and palm oil, one input-cost signal) |
-| `dv_own_uv` | dropped | past |  | -0.0070 | -0.0139 | -0.0098 | -0.068 | 780 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) |
-| `dv_own_uv_rm3` | dropped | past |  | -0.0076 | -0.0139 | -0.0094 | -0.064 | 203 | Derived: rolling_mean(per_flow(uv_{hs6}_all), 3) (smoothed own-market UV per flow) |
+| `dv_cocoa_spread` | dropped | past |  | -0.0045 | -0.0151 | -0.0103 | -0.068 | 101 | Derived: ratio(uv_180500_all, uv_180100_all) (cocoa powder vs beans UV spread: processing margin signal for fat-reduced cocoa flows) |
+| `dv_mega_uv` | dropped | past |  | -0.0024 | -0.0151 | -0.0103 | -0.068 | 308 | Derived: mean(per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_ge, uv_151110_all) (single composite: each flow's own market UV plus all-origin UVs of cocoa products, hazelnuts and palm oil, one input-cost signal) |
+| `dv_own_uv` | dropped | past |  | -0.0070 | -0.0151 | -0.0103 | -0.068 | 856 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) |
+| `dv_own_uv_rm3` | dropped | past |  | -0.0076 | -0.0151 | -0.0103 | -0.068 | 422 | Derived: rolling_mean(per_flow(uv_{hs6}_all), 3) (smoothed own-market UV per flow) |
+| `dv_own_uv_z` | dropped | past |  | -0.0049 | -0.0151 | -0.0103 | -0.068 | 114 | Derived: zscore(per_flow(uv_{hs6}_all)) (own-market UV deviation from its own past) |
+| `dv_rel_price` | dropped | past |  | -0.0037 | -0.0151 | -0.0103 | -0.068 | 241 | Derived: ratio(own_unit_price, per_flow(uv_{hs6}_all)) (hypothesis: a supplier's volume depends on its price relative to the average import price of the same product (origin competitiveness)) |
+| `dv_self_uv_lag` | dropped | past |  | -0.0006 | -0.0149 | -0.0096 | -0.068 | 73 | Derived: per_flow(uv_{hs6}_{country}) (each flow's own public import unit value from its own origin (lagged by publication delay) as autoregressive anchor) |
+| `dv_market_yoy` | dropped | past |  |  | -0.0146 | -0.0100 | -0.060 | 190 | Derived: yoy(hs6_total_imports) |
+| `dv_own_price_yoy` | dropped | past |  | +0.0013 | -0.0146 | -0.0097 | -0.055 | 18 | Derived: yoy(own_unit_price) |
+| `dv_w_uv3` | dropped | past |  | -0.0020 | -0.0146 | -0.0102 | -0.066 | 81 | Derived: mean(per_flow(uv_{hs6}_all), uv_180100_all, uv_080222_ge, uv_151110_all) (compact composite: own UV + cocoa beans + hazelnut + palm UV) |
+| `fred_pbarlusdm` | dropped | past |  | -0.0003 | -0.0145 | -0.0103 | -0.064 | 88 | Global barley price, USD/t (FRED PBARLUSDM) |
+| `uv_080222_ge` | dropped | past |  | -0.0010 | -0.0145 | -0.0100 | -0.063 | 57 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from Georgia, EUR/kg (Comext) |
+| `dv_own_uv_yoy` | dropped | past |  | +0.0017 | -0.0144 | -0.0100 | -0.060 | 42 | Derived: yoy(per_flow(uv_{hs6}_all)) (yoy growth of each flow's own all-origin import UV: momentum of its own market) |
+| `dv_hazel_spread` | dropped | past |  |  | -0.0143 | -0.0099 | -0.060 | 4 | Derived: ratio(uv_080222_all, uv_080222_tr) (all-origin vs Turkey hazelnut UV: origin premium signal for hazelnut flows) |
+| `dv_hazel_lvl` | dropped | past |  | -0.0001 | -0.0142 | -0.0098 | -0.064 | 22 | Derived: mean(uv_080222_ge, uv_080222_tr, uv_080222_all) (raw-level composite of hazelnut import UVs by origin) |
+| `ext_fao_food_price_index_nominal_indices_fro` | dropped | past |  | +0.0020 | -0.0142 | -0.0103 | -0.066 | 28 | FAO Food Price Index (Nominal indices from 1990 onwards, monthly) (Food and Agriculture Organization of the United...); Index (2014-2016=100 baseline); monthly; fetched by the web agent from www.fao.org |
+| `dv_meta2` | dropped | past |  |  | -0.0141 | -0.0100 | -0.062 | 8 | Derived: mean(zscore(dv_eu_prod_comp), zscore(dv_haz_uv_yoy), zscore(dv_cocoa_yoy)) (momentum composite plus hazelnut/cocoa cost-shock signals) |
+| `dv_mkt_uv` | dropped | past |  | -0.0031 | -0.0141 | -0.0097 | -0.066 | 22 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_ge, uv_151110_all) (market UV composite of cocoa products, hazelnuts, palm oil (no own-flow term) to complement dv_own_uv) |
+| `dv_vol_idx` | dropped | past |  | +0.0005 | -0.0141 | -0.0097 | -0.067 | 21 | Derived: mean(zscore(imp_151110_all), zscore(imp_170199_all)) (composite of palm oil and sugar import tonnage as one input-volume/tightness signal) |
+| `dv_w_uv2` | dropped |  |  | -0.0052 | -0.0139 | -0.0094 | -0.064 | 200 | (no longer in the registry) |
 | `imp_170199_all` | dropped | past |  | +0.0013 | -0.0139 | -0.0098 | -0.069 | 444 | French imports of Cane or beet sugar and chemically pure sucrose, in solid form (excl... (HS6 170199) from all origin countries, t (Comext) |
-| `dv_w_uv1` | dropped | past |  | -0.0027 | -0.0137 | -0.0090 | -0.061 | 8 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_080222_ge, uv_151110_all) (composite weighting own-market UV double plus cocoa beans/paste, hazelnut and palm UVs) |
-| `dv_w_uv5` | dropped | past |  | -0.0047 | -0.0137 | -0.0089 | -0.061 | 16 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_080222_ge, uv_151110_all, zscore(imp_170199_all)) (own UV x3 + cocoa beans + hazelnut + palm UV + sugar tonnage) |
-| `dv_w_uv4` | dropped | past |  | -0.0037 | -0.0136 | -0.0089 | -0.062 | 6 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_080222_ge, uv_151110_all, zscore(imp_170199_all)) (own UV x3 + cocoa beans/paste + hazelnut + palm UV + normalized sugar import tonnage) |
+| `dv_w_uv1` | dropped |  |  | -0.0027 | -0.0137 | -0.0090 | -0.061 | 8 | (no longer in the registry) |
+| `dv_w_uv5` | dropped |  |  | -0.0047 | -0.0137 | -0.0089 | -0.061 | 16 | (no longer in the registry) |
+| `fred_exuseu` | dropped | past |  | +0.0015 | -0.0137 | -0.0101 | -0.060 | 10 | Exchange rate, US dollars per euro (FRED EXUSEU) |
+| `fred_proilusdm` | dropped | past |  | +0.0019 | -0.0137 | -0.0100 | -0.066 | 22 | Global rapeseed oil price, USD/t (FRED PROILUSDM) |
+| `dv_w_uv4` | dropped |  |  | -0.0037 | -0.0136 | -0.0089 | -0.062 | 6 | (no longer in the registry) |
 | `dv_other_big` | dropped | past |  | +0.0012 | -0.0135 | -0.0088 | -0.058 | 9 | Derived: mean(uv_080222_ge, uv_080222_tr, uv_080222_all, uv_151110_all, zscore(imp_151110_all), zscore(imp_170199_all)) (non-cocoa composite: hazelnut UVs by origin, palm oil UV, normalized palm/sugar import tonnage) |
-| `dv_vol_idx` | dropped | past |  | +0.0005 | -0.0134 | -0.0092 | -0.064 | 13 | Derived: mean(zscore(imp_151110_all), zscore(imp_170199_all)) (composite of palm oil and sugar import tonnage as one input-volume/tightness signal) |
-| `dv_hazel_lvl` | dropped | past |  | -0.0001 | -0.0133 | -0.0090 | -0.061 | 14 | Derived: mean(uv_080222_ge, uv_080222_tr, uv_080222_all) (raw-level composite of hazelnut import UVs by origin) |
+| `uv_151110_all` | dropped | past |  | +0.0015 | -0.0135 | -0.0097 | -0.067 | 36 | Unit value of French imports of Crude palm oil (HS6 151110) from all origin countries, EUR/kg (Comext) |
+| `uv_180100_all` | dropped | past |  | -0.0020 | -0.0135 | -0.0088 | -0.061 | 18 | Unit value of French imports of Cocoa beans, whole or broken, raw or roasted (HS6 180100) from all origin countries, EUR/kg (Comext) |
 | `dv_vol_lvl` | dropped | past |  | +0.0003 | -0.0133 | -0.0094 | -0.064 | 22 | Derived: mean(imp_151110_all, imp_170199_all) (raw-level composite of palm oil and sugar import tonnes) |
-| `dv_w_uv3` | dropped | past |  | -0.0020 | -0.0133 | -0.0088 | -0.060 | 7 | Derived: mean(per_flow(uv_{hs6}_all), uv_180100_all, uv_080222_ge, uv_151110_all) (compact composite: own UV + cocoa beans + hazelnut + palm UV) |
-| `dv_w_uv6` | dropped | past |  | -0.0025 | -0.0133 | -0.0089 | -0.061 | 6 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_180620_all, uv_080222_ge, uv_151110_all, zscore(imp_170199_all)) (own UV x2 + cocoa beans/paste/chocolate + hazelnut + palm UV + sugar tonnage) |
+| `dv_w_uv6` | dropped |  |  | -0.0025 | -0.0133 | -0.0089 | -0.061 | 6 | (no longer in the registry) |
+| `uv_040210_all` | dropped | past |  | +0.0037 | -0.0133 | -0.0097 | -0.065 | 25 | Unit value of French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, EUR/kg (Comext) |
 | `dv_mega_mix` | dropped | past |  | +0.0014 | -0.0131 | -0.0090 | -0.060 | 10 | Derived: mean(per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_180620_all, uv_080222_all, uv_151110_all, zscore(imp_151110_all), zscore(imp_170199_all)) (single composite: own market UV plus cocoa/hazel/palm UVs plus normalized import tonnage of palm oil and sugar) |
 | `cocoa_price_record_surge` | dropped | known |  | -0.0007 | -0.0130 | -0.0092 | -0.060 | 60 | Cocoa prices surged to a record $10.75/kg in January 2025, the largest increase in over six decades, driven by poor weather in West Africa and Cacao swollen shoot virus, raising costs for European fat-reduced cocoa powder producers. (external signal, 1 occurrence(s), scope=fat_reduced_cocoa, announced from 2025-02-06, source: h-agent) |
 | `imp_151110_all` | dropped | past |  | -0.0004 | -0.0130 | -0.0098 | -0.069 | 377 | French imports of Crude palm oil (HS6 151110) from all origin countries, t (Comext) |
-| `uv_080222_ge@hazelnuts` | dropped | past | yes | -0.0025 | -0.0130 | -0.0098 | -0.063 | 235 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from Georgia, EUR/kg (Comext) [only for the hazelnuts series] |
+| `uv_080222_ge@hazelnuts` | dropped | past | yes | -0.0025 | -0.0130 | -0.0098 | -0.063 | 274 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from Georgia, EUR/kg (Comext) [only for the hazelnuts series] |
 | `uv_151110_all@palm_oil` | dropped | past | yes | -0.0012 | -0.0130 | -0.0098 | -0.069 | 242 | Unit value of French imports of Crude palm oil (HS6 151110) from all origin countries, EUR/kg (Comext) [only for the palm_oil series] |
 | `uv_180100_all@fat_reduced_cocoa` | dropped | past | yes | -0.0029 | -0.0130 | -0.0098 | -0.069 | 417 | Unit value of French imports of Cocoa beans, whole or broken, raw or roasted (HS6 180100) from all origin countries, EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
 | `uv_180310_all@fat_reduced_cocoa` | dropped | past | yes | -0.0024 | -0.0130 | -0.0098 | -0.069 | 427 | Unit value of French imports of Cocoa paste (excl. defatted) (HS6 180310) from all origin countries, EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
 | `uv_180620_all@fat_reduced_cocoa` | dropped | past | yes | -0.0028 | -0.0130 | -0.0098 | -0.069 | 298 | Unit value of French imports of Chocolate and other food preparations containing cocoa, in blocks,... (HS6 180620) from all origin countries, EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
 | `palm_oil_supply_constraints_2025` | dropped | known |  | +0.0008 | -0.0129 | -0.0087 | -0.059 | 13 | MARC Ratings forecast crude palm oil prices to rise to RM4,600/tonne in 2025 due to supply-side challenges including weather disruptions in Malaysia and reduced exports from Indonesia, affecting palm oil and palm kernel oil costs for European manufacturers. (external signal, 1 occurrence(s), scope=palm_oil, announced from 2024-12-20, source: h-agent) |
-| `dv_mkt_uv` | dropped | past |  | -0.0031 | -0.0128 | -0.0085 | -0.060 | 14 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_ge, uv_151110_all) (market UV composite of cocoa products, hazelnuts, palm oil (no own-flow term) to complement dv_own_uv) |
 | `dv_x8` | dropped | past |  | +0.0006 | -0.0128 | -0.0087 | -0.057 | 7 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_080222_ge, uv_080222_tr, uv_151110_all, zscore(imp_170199_all), zscore(imp_151110_all)) (market composite with hazelnut origins and palm/sugar tonnage) |
 | `turkey_april_frost_hazelnut_crop_damage` | dropped | known |  | -0.0004 | -0.0128 | -0.0091 | -0.057 | 20 | Severe frost in April 2025 devastated Turkey's hazelnut crops across 36 provinces, driving wholesale prices up 34% and disrupting global confectionery supply chains. (external signal, 1 occurrence(s), scope=hazelnuts, announced from 2025-08-10, source: h-agent) |
 | `uv_180100_ec@fat_reduced_cocoa` | dropped | past | yes |  | -0.0128 | -0.0097 | -0.056 | 11 | Unit value of French imports of Cocoa beans, whole or broken, raw or roasted (HS6 180100) from Ecuador, EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
-| `dv_market_yoy` | dropped | past |  |  | -0.0127 | -0.0093 | -0.060 | 186 | Derived: yoy(hs6_total_imports) |
-| `uv_080222_ge` | dropped | past |  | -0.0010 | -0.0127 | -0.0086 | -0.057 | 52 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from Georgia, EUR/kg (Comext) |
 | `uv_170199_mu@cane_sugar` | dropped | past | yes |  | -0.0127 | -0.0097 | -0.058 | 11 | Unit value of French imports of Cane or beet sugar and chemically pure sucrose, in solid form (excl... (HS6 170199) from Mauritius, EUR/kg (Comext) [only for the cane_sugar series] |
 | `cocoa_price` | dropped | past |  | -0.0011 | -0.0126 | -0.0083 | -0.068 | 266 | Global cocoa price, USD/t (FRED PCOCOUSDM) |
+| `dv_haz_uv_yoy` | dropped | past |  |  | -0.0126 | -0.0088 | -0.061 | 8 | Derived: yoy(uv_080222_tr) (Hazelnut import unit-value growth signals cost shock pass-through to production) |
 | `dv_mkt_uv2` | dropped | past |  | -0.0021 | -0.0126 | -0.0085 | -0.059 | 7 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_tr, uv_151110_all) (same with Turkey hazelnut UV instead of Germany) |
 | `dv_x7` | dropped | past |  | -0.0018 | -0.0126 | -0.0087 | -0.058 | 14 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_ge, uv_151110_all, zscore(imp_170199_all)) (market composite incl sugar tonnage to complement own UV) |
 | `imp_151321_all` | dropped | past |  | +0.0002 | -0.0126 | -0.0096 | -0.069 | 105 | French imports of Crude palm kernel and babassu oil (HS6 151321) from all origin countries, t (Comext) |
 | `imp_180100_all` | dropped | past |  | +0.0046 | -0.0126 | -0.0096 | -0.069 | 168 | French imports of Cocoa beans, whole or broken, raw or roasted (HS6 180100) from all origin countries, t (Comext) |
 | `uv_040210_all@milk_powder` | dropped | past | yes | -0.0007 | -0.0126 | -0.0095 | -0.069 | 147 | Unit value of French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, EUR/kg (Comext) [only for the milk_powder series] |
 | `uv_040510_all@milk_powder` | dropped | past | yes | -0.0011 | -0.0126 | -0.0083 | -0.069 | 110 | Unit value of French imports of Butter (excl. dehydrated butter and ghee) (HS6 040510) from all origin countries, EUR/kg (Comext) [only for the milk_powder series] |
-| `uv_080222_all@hazelnuts` | dropped | past | yes | -0.0014 | -0.0126 | -0.0095 | -0.069 | 193 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from all origin countries, EUR/kg (Comext) [only for the hazelnuts series] |
+| `uv_080222_all@hazelnuts` | dropped | past | yes | -0.0014 | -0.0126 | -0.0095 | -0.069 | 196 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from all origin countries, EUR/kg (Comext) [only for the hazelnuts series] |
 | `uv_110811_all@wheat_flour` | dropped | past | yes | -0.0009 | -0.0126 | -0.0096 | -0.055 | 25 | Unit value of French imports of Wheat starch (HS6 110811) from all origin countries, EUR/kg (Comext) [only for the wheat_flour series] |
 | `uv_151110_all@palm_kernel_oil` | dropped | past | yes | -0.0019 | -0.0126 | -0.0083 | -0.069 | 195 | Unit value of French imports of Crude palm oil (HS6 151110) from all origin countries, EUR/kg (Comext) [only for the palm_kernel_oil series] |
 | `uv_170199_all@cane_sugar` | dropped | past | yes |  | -0.0126 | -0.0096 | -0.055 | 11 | Unit value of French imports of Cane or beet sugar and chemically pure sucrose, in solid form (excl... (HS6 170199) from all origin countries, EUR/kg (Comext) [only for the cane_sugar series] |
@@ -363,6 +379,7 @@ Catalogue series tested by the tuner: 159 (0 retained).
 | `uv_040510_pt@hazelnuts` | dropped | past | yes |  | -0.0125 | -0.0088 | -0.048 | 5 | Unit value of French imports of Butter (excl. dehydrated butter and ghee) (HS6 040510) from Portugal, EUR/kg (Comext) [only for the hazelnuts series] |
 | `uv_110811_be@wheat_flour` | dropped | past | yes |  | -0.0125 | -0.0096 | -0.054 | 11 | Unit value of French imports of Wheat starch (HS6 110811) from Belgium (incl. Luxembourg 'LU' -> 1998), EUR/kg (Comext) [only for the wheat_flour series] |
 | `uv_180100_gh@fat_reduced_cocoa` | dropped | past | yes |  | -0.0125 | -0.0095 | -0.055 | 11 | Unit value of French imports of Cocoa beans, whole or broken, raw or roasted (HS6 180100) from Ghana, EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
+| `dv_hazel_uv_idx` | dropped | past |  | +0.0015 | -0.0124 | -0.0078 | -0.059 | 17 | Derived: mean(zscore(uv_080222_ge), zscore(uv_080222_tr), zscore(uv_080222_all)) (composite of hazelnut import unit values by origin (Germany, Turkey, all) as one hazelnut cost signal) |
 | `dv_cocoa_big` | dropped | past |  | -0.0015 | -0.0123 | -0.0075 | -0.062 | 6 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_180100_ec, uv_180100_gh, cocoa_price) (broad cocoa cost composite: all-origin UVs of beans/butter/powder/paste plus selected origin UVs and the global cocoa price) |
 | `fred_pwheamtusdm` | dropped | past |  |  | -0.0123 | -0.0093 | -0.059 | 11 | Global wheat price, USD/t (FRED PWHEAMTUSDM) |
 | `uv_040510_all@hazelnuts` | dropped | past | yes |  | -0.0123 | -0.0085 | -0.048 | 5 | Unit value of French imports of Butter (excl. dehydrated butter and ghee) (HS6 040510) from all origin countries, EUR/kg (Comext) [only for the hazelnuts series] |
@@ -379,61 +396,52 @@ Catalogue series tested by the tuner: 159 (0 retained).
 | `uv_180310_es@fat_reduced_cocoa` | dropped | past | yes |  | -0.0121 | -0.0083 | -0.046 | 5 | Unit value of French imports of Cocoa paste (excl. defatted) (HS6 180310) from Spain (incl. Canary Islands 'XB' from 1997), EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
 | `uv_151321_all@fat_reduced_cocoa` | dropped | past | yes |  | -0.0119 | -0.0078 | -0.045 | 5 | Unit value of French imports of Crude palm kernel and babassu oil (HS6 151321) from all origin countries, EUR/kg (Comext) [only for the fat_reduced_cocoa series] |
 | `uv_180310_cm@hazelnuts` | dropped | past | yes |  | -0.0119 | -0.0093 | -0.054 | 11 | Unit value of French imports of Cocoa paste (excl. defatted) (HS6 180310) from Cameroon, EUR/kg (Comext) [only for the hazelnuts series] |
-| `ext_fao_food_price_index_nominal_indices_fro` | dropped | past |  | +0.0020 | -0.0118 | -0.0093 | -0.060 | 19 | FAO Food Price Index (Nominal indices from 1990 onwards, monthly) (Food and Agriculture Organization of the United...); Index (2014-2016=100 baseline); monthly; fetched by the web agent from www.fao.org |
 | `fred_pmaizmtusdm` | dropped | past |  |  | -0.0118 | -0.0092 | -0.060 | 11 | Global maize price, USD/t (FRED PMAIZMTUSDM) |
 | `uv_080222_tr@hazelnuts` | dropped | past | yes | -0.0002 | -0.0118 | -0.0091 | -0.053 | 13 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from Türkiye, EUR/kg (Comext) [only for the hazelnuts series] |
-| `dv_self_uv_lag` | dropped | past |  | -0.0006 | -0.0116 | -0.0089 | -0.048 | 32 | Derived: per_flow(uv_{hs6}_{country}) (each flow's own public import unit value from its own origin (lagged by publication delay) as autoregressive anchor) |
 | `palm_oil_price` | dropped | past |  | +0.0014 | -0.0115 | -0.0085 | -0.060 | 12 | Global palm oil price, USD/t (FRED PPOILUSDM) |
+| `dv_cocoa_uv_idx` | dropped | past |  | +0.0031 | -0.0114 | -0.0082 | -0.055 | 17 | Derived: mean(zscore(uv_180100_all), zscore(uv_180310_all), zscore(uv_180620_all), zscore(uv_180500_all)) (composite of cocoa-product import unit values (beans, butter, powder) as one processing-cost signal for fat-reduced cocoa flows) |
 | `dv_hazel_yoy_idx` | dropped | past |  | +0.0042 | -0.0114 | -0.0079 | -0.054 | 10 | Derived: mean(yoy(uv_080222_ge), yoy(uv_080222_tr), yoy(uv_080222_all)) (yoy composite of hazelnut import UVs) |
 | `uv_180310_all@hazelnuts` | dropped | past | yes |  | -0.0114 | -0.0080 | -0.046 | 5 | Unit value of French imports of Cocoa paste (excl. defatted) (HS6 180310) from all origin countries, EUR/kg (Comext) [only for the hazelnuts series] |
 | `wheat_price` | dropped | past |  | +0.0024 | -0.0113 | -0.0082 | -0.052 | 12 | Global wheat price, USD/t (FRED PWHEAMTUSDM) |
+| `fred_pfoodindexm` | dropped | past |  | +0.0015 | -0.0112 | -0.0083 | -0.054 | 16 | Global food price index (FRED PFOODINDEXM) |
+| `dv_cocoa_lvl` | dropped | past |  | +0.0007 | -0.0110 | -0.0068 | -0.053 | 22 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all) (raw-level composite of cocoa product import UVs) |
 | `uv_080222_tr` | dropped | past |  |  | -0.0109 | -0.0078 | -0.048 | 8 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from Türkiye, EUR/kg (Comext) |
-| `uv_151110_all` | dropped | past |  | +0.0015 | -0.0109 | -0.0080 | -0.060 | 27 | Unit value of French imports of Crude palm oil (HS6 151110) from all origin countries, EUR/kg (Comext) |
+| `uv_151110_be` | dropped | past |  | +0.0017 | -0.0109 | -0.0079 | -0.059 | 17 | Unit value of French imports of Crude palm oil (HS6 151110) from Belgium (incl. Luxembourg 'LU' -> 1998), EUR/kg (Comext) |
 | `matched_sector_origin` | dropped | past | yes | +0.0027 | -0.0108 | -0.0077 | -0.047 | 14 | Per flow: Eurostat production index of the flow's material sector in the flow's ORIGIN country (supply-side activity where the goods come from); missing (masked) when Eurostat does not cover that country |
-| `uv_180100_all` | dropped | past |  | -0.0020 | -0.0108 | -0.0072 | -0.052 | 13 | Unit value of French imports of Cocoa beans, whole or broken, raw or roasted (HS6 180100) from all origin countries, EUR/kg (Comext) |
-| `fred_pbarlusdm` | dropped | past |  | -0.0003 | -0.0106 | -0.0075 | -0.048 | 80 | Global barley price, USD/t (FRED PBARLUSDM) |
-| `dv_own_price_yoy` | dropped | past |  | +0.0013 | -0.0105 | -0.0070 | -0.041 | 9 | Derived: yoy(own_unit_price) |
-| `uv_151190_all` | dropped | past |  | +0.0013 | -0.0105 | -0.0074 | -0.050 | 16 | Unit value of French imports of Palm oil and its fractions, whether or not refined (excl. chemicall... (HS6 151190) from all origin countries, EUR/kg (Comext) |
+| `uv_151190_all` | dropped | past |  | +0.0013 | -0.0105 | -0.0074 | -0.051 | 21 | Unit value of French imports of Palm oil and its fractions, whether or not refined (excl. chemicall... (HS6 151190) from all origin countries, EUR/kg (Comext) |
+| `ext_frankfurter_eur_try_exchange_rates@hazelnuts` | dropped | past | yes |  | -0.0104 | -0.0072 | -0.040 | 1 | Frankfurter — EUR/TRY exchange rates (Frankfurter (open-source project by Hakan Ensar...); Turkish lira per euro (TRY per EUR); daily; fetched by the web agent from frankfurter.dev [only for the hazelnuts series] |
 | `matched_sector_fr` | dropped | past | yes | +0.0022 | -0.0103 | -0.0070 | -0.049 | 14 | Per flow: Eurostat production index in France of the flow's own material sector (NACE code from the materials master data, e.g. dairy for milk powder, grain milling for flour) - French demand-side activity for that material |
+| `dv_cocoa_yoy_idx` | dropped | past |  | +0.0038 | -0.0102 | -0.0070 | -0.058 | 18 | Derived: mean(yoy(uv_180100_all), yoy(uv_180310_all), yoy(uv_180620_all), yoy(uv_180500_all)) (yoy composite of cocoa product import UVs) |
 | `uv_180310_all` | dropped | past |  | -0.0015 | -0.0102 | -0.0068 | -0.052 | 13 | Unit value of French imports of Cocoa paste (excl. defatted) (HS6 180310) from all origin countries, EUR/kg (Comext) |
+| `uv_110811_nl` | dropped | past |  | +0.0040 | -0.0101 | -0.0070 | -0.058 | 17 | Unit value of French imports of Wheat starch (HS6 110811) from Netherlands, EUR/kg (Comext) |
 | `sugar_price` | dropped | past |  | +0.0029 | -0.0100 | -0.0078 | -0.046 | 11 | Global sugar price, USD/lb (FRED PSUGAISAUSDM) |
 | `fr_oils_fats_index` | dropped | past |  | +0.0028 | -0.0099 | -0.0072 | -0.048 | 9 | Eurostat production index, France, vegetable and animal oils and fats (C104) |
 | `fred_pcocousdm` | dropped | past |  |  | -0.0099 | -0.0064 | -0.050 | 5 | Global cocoa price, USD/t (FRED PCOCOUSDM) |
-| `uv_040210_all` | dropped | past |  | +0.0037 | -0.0099 | -0.0075 | -0.047 | 16 | Unit value of French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, EUR/kg (Comext) |
+| `dv_try_yoy@hazelnuts` | dropped | past | yes |  | -0.0098 | -0.0069 | -0.038 | 1 | Derived: yoy(ext_frankfurter_eur_try_exchange_rates) (lira depreciation momentum (yoy) as cost-pass-through signal for Turkish-origin flows) [only for the hazelnuts series] |
 | `imp_040210_all` | dropped | past |  | +0.0009 | -0.0098 | -0.0067 | -0.066 | 5 | French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, t (Comext) |
 | `imp_080222_all` | dropped | past |  |  | -0.0098 | -0.0067 | -0.066 | 3 | French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from all origin countries, t (Comext) |
-| `dv_own_uv_yoy` | dropped | past |  | +0.0017 | -0.0097 | -0.0068 | -0.046 | 33 | Derived: yoy(per_flow(uv_{hs6}_all)) (yoy growth of each flow's own all-origin import UV: momentum of its own market) |
-| `uv_151110_be` | dropped | past |  | +0.0017 | -0.0097 | -0.0068 | -0.044 | 12 | Unit value of French imports of Crude palm oil (HS6 151110) from Belgium (incl. Luxembourg 'LU' -> 1998), EUR/kg (Comext) |
-| `dv_hazel_uv_idx` | dropped | past |  | +0.0015 | -0.0096 | -0.0058 | -0.048 | 9 | Derived: mean(zscore(uv_080222_ge), zscore(uv_080222_tr), zscore(uv_080222_all)) (composite of hazelnut import unit values by origin (Germany, Turkey, all) as one hazelnut cost signal) |
-| `dv_own_uv_z` | dropped | past |  | -0.0049 | -0.0095 | -0.0059 | -0.038 | 11 | Derived: zscore(per_flow(uv_{hs6}_all)) (own-market UV deviation from its own past) |
 | `dv_cocoa_lvl@fat_reduced_cocoa` | dropped | past | yes |  | -0.0092 | -0.0069 | -0.042 | 6 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all) (raw-level composite of cocoa product import UVs) [only for the fat_reduced_cocoa series] |
-| `dv_hazel_lvl@hazelnuts` | dropped | past | yes |  | -0.0092 | -0.0069 | -0.042 | 6 | Derived: mean(uv_080222_ge, uv_080222_tr, uv_080222_all) (raw-level composite of hazelnut import UVs by origin) [only for the hazelnuts series] |
-| `fred_pfoodindexm` | dropped | past |  | +0.0015 | -0.0092 | -0.0062 | -0.038 | 11 | Global food price index (FRED PFOODINDEXM) |
-| `fred_proilusdm` | dropped | past |  | +0.0019 | -0.0092 | -0.0070 | -0.049 | 13 | Global rapeseed oil price, USD/t (FRED PROILUSDM) |
+| `dv_hazel_lvl@hazelnuts` | dropped | past | yes | -0.0016 | -0.0092 | -0.0069 | -0.042 | 10 | Derived: mean(uv_080222_ge, uv_080222_tr, uv_080222_all) (raw-level composite of hazelnut import UVs by origin) [only for the hazelnuts series] |
 | `uv_180620_all` | dropped | past |  | -0.0020 | -0.0091 | -0.0067 | -0.047 | 13 | Unit value of French imports of Chocolate and other food preparations containing cocoa, in blocks,... (HS6 180620) from all origin countries, EUR/kg (Comext) |
 | `dv_cocoa_yoy_idx@fat_reduced_cocoa` | dropped | past | yes |  | -0.0090 | -0.0063 | -0.041 | 2 | Derived: mean(yoy(uv_180100_all), yoy(uv_180310_all), yoy(uv_180620_all), yoy(uv_180500_all)) (yoy composite of cocoa product import UVs) [only for the fat_reduced_cocoa series] |
 | `dv_cocoa_big@fat_reduced_cocoa` | dropped | past | yes |  | -0.0089 | -0.0053 | -0.038 | 3 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_180100_ec, uv_180100_gh, cocoa_price) (broad cocoa cost composite: all-origin UVs of beans/butter/powder/paste plus selected origin UVs and the global cocoa price) [only for the fat_reduced_cocoa series] |
-| `dv_cocoa_yoy_idx` | dropped | past |  | +0.0038 | -0.0089 | -0.0061 | -0.054 | 10 | Derived: mean(yoy(uv_180100_all), yoy(uv_180310_all), yoy(uv_180620_all), yoy(uv_180500_all)) (yoy composite of cocoa product import UVs) |
-| `dv_cocoa_lvl` | dropped | past |  | +0.0007 | -0.0087 | -0.0062 | -0.048 | 14 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all) (raw-level composite of cocoa product import UVs) |
 | `dv_hazel_yoy_idx@hazelnuts` | dropped | past | yes |  | -0.0086 | -0.0064 | -0.041 | 2 | Derived: mean(yoy(uv_080222_ge), yoy(uv_080222_tr), yoy(uv_080222_all)) (yoy composite of hazelnut import UVs) [only for the hazelnuts series] |
-| `dv_w7` | dropped | past |  |  | -0.0086 | -0.0052 | -0.037 | 1 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_080222_ge, uv_151110_all) (own UV x4 + cocoa beans + hazelnut + palm UV) |
-| `uv_110811_nl` | dropped | past |  | +0.0040 | -0.0086 | -0.0054 | -0.045 | 12 | Unit value of French imports of Wheat starch (HS6 110811) from Netherlands, EUR/kg (Comext) |
-| `dv_w11` | dropped | past |  |  | -0.0085 | -0.0067 | -0.035 | 1 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_180620_all, uv_080222_ge, uv_151110_all) (own UV x3 + cocoa beans + chocolate UV + hazelnut + palm UV) |
-| `dv_w8` | dropped | past |  |  | -0.0085 | -0.0053 | -0.039 | 1 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_080222_ge, uv_151110_all) (own UV x4 + cocoa beans/paste + hazelnut + palm UV) |
+| `dv_w7` | dropped |  |  |  | -0.0086 | -0.0052 | -0.037 | 1 | (no longer in the registry) |
+| `dv_w11` | dropped |  |  |  | -0.0085 | -0.0067 | -0.035 | 1 | (no longer in the registry) |
+| `dv_w8` | dropped |  |  |  | -0.0085 | -0.0053 | -0.039 | 1 | (no longer in the registry) |
 | `uv_180500_all` | dropped | past |  |  | -0.0084 | -0.0054 | -0.041 | 8 | Unit value of French imports of Cocoa powder, not containing added sugar or other sweetening matter (HS6 180500) from all origin countries, EUR/kg (Comext) |
 | `dv_cocoa_spread@fat_reduced_cocoa` | dropped | past | yes |  | -0.0083 | -0.0058 | -0.028 | 2 | Derived: ratio(uv_180500_all, uv_180100_all) (cocoa powder vs beans UV spread: processing margin signal for fat-reduced cocoa flows) [only for the fat_reduced_cocoa series] |
-| `dv_w9` | dropped | past |  |  | -0.0080 | -0.0049 | -0.039 | 1 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_080222_ge, uv_151110_all, zscore(imp_170199_all)) (own UV x3 + cocoa beans/paste + hazelnut + palm + sugar tonnage) |
-| `dv_cocoa_uv_idx` | dropped | past |  | +0.0031 | -0.0079 | -0.0064 | -0.044 | 9 | Derived: mean(zscore(uv_180100_all), zscore(uv_180310_all), zscore(uv_180620_all), zscore(uv_180500_all)) (composite of cocoa-product import unit values (beans, butter, powder) as one processing-cost signal for fat-reduced cocoa flows) |
+| `dv_w9` | dropped |  |  |  | -0.0080 | -0.0049 | -0.039 | 1 | (no longer in the registry) |
 | `dv_hazel_spread@hazelnuts` | dropped | past | yes |  | -0.0078 | -0.0044 | -0.027 | 2 | Derived: ratio(uv_080222_all, uv_080222_tr) (all-origin vs Turkey hazelnut UV: origin premium signal for hazelnut flows) [only for the hazelnuts series] |
-| `dv_w10` | dropped | past |  |  | -0.0077 | -0.0065 | -0.035 | 1 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_080222_tr, uv_151110_all) (own UV x3 + cocoa beans + Turkey hazelnut UV + palm UV) |
+| `dv_w10` | dropped |  |  |  | -0.0077 | -0.0065 | -0.035 | 1 | (no longer in the registry) |
 | `uv_080222_all` | dropped | past |  | +0.0000 | -0.0075 | -0.0049 | -0.029 | 2 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from all origin countries, EUR/kg (Comext) |
 | `dv_cocoa_uv_idx@fat_reduced_cocoa` | dropped | past | yes |  | -0.0074 | -0.0044 | -0.035 | 4 | Derived: mean(zscore(uv_180100_all), zscore(uv_180310_all), zscore(uv_180620_all), zscore(uv_180500_all)) (composite of cocoa-product import unit values (beans, butter, powder) as one processing-cost signal for fat-reduced cocoa flows) [only for the fat_reduced_cocoa series] |
 | `dv_hazel_uv_idx@hazelnuts` | dropped | past | yes |  | -0.0074 | -0.0044 | -0.035 | 4 | Derived: mean(zscore(uv_080222_ge), zscore(uv_080222_tr), zscore(uv_080222_all)) (composite of hazelnut import unit values by origin (Germany, Turkey, all) as one hazelnut cost signal) [only for the hazelnuts series] |
-| `dv_w13` | dropped | past |  |  | -0.0074 | -0.0060 | -0.029 | 1 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180100_all, uv_080222_ge, uv_080222_tr, uv_151110_all) (own UV x3 + cocoa beans + hazelnut UV (GE and TR) + palm UV) |
+| `dv_w13` | dropped |  |  |  | -0.0074 | -0.0060 | -0.029 | 1 | (no longer in the registry) |
 | `eu_wheat_production_decline_2024` | dropped | known |  |  | -0.0074 | -0.0051 | -0.052 | 5 | Copa-Cogeca forecast a 4.7% drop in EU cereals production for 2024, with wheat down 6.3%, due to adverse weather affecting the harvest. (external signal, 1 occurrence(s), scope=wheat_flour, announced from 2024-07-13, source: h-agent) |
 | `france_honey_production_plummet_2024` | dropped | known |  |  | -0.0074 | -0.0051 | -0.052 | 4 | France's 2024 honey production fell 20–80% depending on region; the spring harvest fell by as much as 80% in some parts due to cold temperatures and relentless rain that prevented foraging. (external signal, 1 occurrence(s), scope=honey, announced from 2024-09-09, source: h-agent) |
 | `uv_170199_mu@sugar` | dropped | past | yes | -0.0012 | -0.0074 | -0.0049 | -0.042 | 6 | Unit value of French imports of Cane or beet sugar and chemically pure sucrose, in solid form (excl... (HS6 170199) from Mauritius, EUR/kg (Comext) [only for the sugar series] |
-| `dv_w12` | dropped | past |  |  | -0.0073 | -0.0058 | -0.029 | 1 | Derived: mean(per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), per_flow(uv_{hs6}_all), uv_180310_all, uv_080222_ge, uv_151110_all) (own UV x3 + cocoa paste + hazelnut + palm UV) |
+| `dv_w12` | dropped |  |  |  | -0.0073 | -0.0058 | -0.029 | 1 | (no longer in the registry) |
 | `uv_110811_all` | dropped | past |  | +0.0000 | -0.0073 | -0.0045 | -0.039 | 46 | Unit value of French imports of Wheat starch (HS6 110811) from all origin countries, EUR/kg (Comext) |
 | `uv_110811_be` | dropped | past |  | -0.0017 | -0.0073 | -0.0045 | -0.039 | 48 | Unit value of French imports of Wheat starch (HS6 110811) from Belgium (incl. Luxembourg 'LU' -> 1998), EUR/kg (Comext) |
 | `uv_151110_my` | dropped | past |  | -0.0015 | -0.0073 | -0.0040 | -0.029 | 4 | Unit value of French imports of Crude palm oil (HS6 151110) from Malaysia, EUR/kg (Comext) |
@@ -454,7 +462,7 @@ Catalogue series tested by the tuner: 159 (0 retained).
 | `uv_040510_ie` | dropped | past |  | +0.0023 | -0.0063 | -0.0036 | -0.035 | 8 | Unit value of French imports of Butter (excl. dehydrated butter and ghee) (HS6 040510) from Ireland (Eire), EUR/kg (Comext) |
 | `uv_151190_es` | dropped | past |  | +0.0011 | -0.0063 | -0.0038 | -0.033 | 8 | Unit value of French imports of Palm oil and its fractions, whether or not refined (excl. chemicall... (HS6 151190) from Spain (incl. Canary Islands 'XB' from 1997), EUR/kg (Comext) |
 | `uv_151190_se` | dropped | past |  | +0.0011 | -0.0063 | -0.0037 | -0.029 | 8 | Unit value of French imports of Palm oil and its fractions, whether or not refined (excl. chemicall... (HS6 151190) from Sweden, EUR/kg (Comext) |
-| `fred_exuseu` | dropped | past |  | +0.0015 | -0.0062 | -0.0035 | -0.024 | 6 | Exchange rate, US dollars per euro (FRED EXUSEU) |
+| `ext_frankfurter_eur_try_exchange_rates` | dropped | past |  | +0.0033 | -0.0062 | -0.0046 | -0.028 | 2 | Frankfurter — EUR/TRY exchange rates (Frankfurter (open-source project by Hakan Ensar...); Turkish lira per euro (TRY per EUR); daily; fetched by the web agent from frankfurter.dev |
 | `fred_poilbreusdm` | dropped | past |  |  | -0.0061 | -0.0046 | -0.050 | 1 | Brent crude oil price, USD/barrel (FRED POILBREUSDM) |
 | `uv_040210_all@skimmed_milk_powder` | dropped | past | yes | -0.0013 | -0.0061 | -0.0050 | -0.040 | 5 | Unit value of French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, EUR/kg (Comext) [only for the skimmed_milk_powder series] |
 | `uv_151190_be` | dropped | past |  | +0.0011 | -0.0061 | -0.0037 | -0.028 | 4 | Unit value of French imports of Palm oil and its fractions, whether or not refined (excl. chemicall... (HS6 151190) from Belgium (incl. Luxembourg 'LU' -> 1998), EUR/kg (Comext) |
@@ -470,15 +478,26 @@ Catalogue series tested by the tuner: 159 (0 retained).
 | `ext_producer_price_index_by_commodity_proces@sugar` | dropped | past | yes | -0.0010 | -0.0040 | -0.0018 | -0.034 | 2 | Producer Price Index by Commodity: Processed Foods and Feeds: Raw Cane Sugar and Sugar... (U.S. Bureau of Labor Statistics (via FRED, Fede...); Index 1982=100, Not Seasonally Adjusted; monthly; fetched by the web agent from fred.stlouisfed.org [only for the sugar series] |
 | `dv_own_uv@cane_sugar` | dropped | past | yes |  | -0.0032 | -0.0008 | -0.017 | 6 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) [only for the cane_sugar series] |
 | `dv_own_uv@fat_reduced_cocoa` | dropped | past | yes |  | -0.0032 | -0.0008 | -0.017 | 6 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) [only for the fat_reduced_cocoa series] |
-| `dv_own_uv@hazelnuts` | dropped | past | yes |  | -0.0032 | -0.0008 | -0.017 | 6 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) [only for the hazelnuts series] |
+| `dv_own_uv@hazelnuts` | dropped | past | yes | -0.0014 | -0.0032 | -0.0011 | -0.017 | 10 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) [only for the hazelnuts series] |
 | `dv_own_uv@palm_oil` | dropped | past | yes |  | -0.0032 | -0.0008 | -0.017 | 6 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) [only for the palm_oil series] |
 | `dv_own_uv@raising_agents` | dropped | past | yes |  | -0.0032 | -0.0008 | -0.017 | 6 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) [only for the raising_agents series] |
 | `dv_own_uv@wheat_flour` | dropped | past | yes |  | -0.0032 | -0.0008 | -0.017 | 6 | Derived: per_flow(uv_{hs6}_all) (each flow gets the all-origin unit value of its own HS6 product: own-market price level for every material) [only for the wheat_flour series] |
 | `fred_ppoilusdm` | dropped | past |  |  | -0.0032 | -0.0016 | -0.042 | 1 | Global palm oil price, USD/t (FRED PPOILUSDM) |
+| `dv_self_uv_lag@hazelnuts` | dropped | past | yes | -0.0010 | -0.0028 | -0.0017 | -0.007 | 28 | Derived: per_flow(uv_{hs6}_{country}) (each flow's own public import unit value from its own origin (lagged by publication delay) as autoregressive anchor) [only for the hazelnuts series] |
+| `dv_w_uv3@hazelnuts` | dropped | past | yes | -0.0012 | -0.0028 | -0.0017 | -0.007 | 16 | Derived: mean(per_flow(uv_{hs6}_all), uv_180100_all, uv_080222_ge, uv_151110_all) (compact composite: own UV + cocoa beans + hazelnut + palm UV) [only for the hazelnuts series] |
+| `dv_mkt_uv@hazelnuts` | dropped | past | yes | -0.0012 | -0.0026 | -0.0014 | -0.007 | 4 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_ge, uv_151110_all) (market UV composite of cocoa products, hazelnuts, palm oil (no own-flow term) to complement dv_own_uv) [only for the hazelnuts series] |
+| `dv_other_big@hazelnuts` | dropped | past | yes | -0.0006 | -0.0026 | -0.0012 | -0.006 | 4 | Derived: mean(uv_080222_ge, uv_080222_tr, uv_080222_all, uv_151110_all, zscore(imp_151110_all), zscore(imp_170199_all)) (non-cocoa composite: hazelnut UVs by origin, palm oil UV, normalized palm/sugar import tonnage) [only for the hazelnuts series] |
+| `dv_x7@hazelnuts` | dropped | past | yes | -0.0009 | -0.0026 | -0.0015 | -0.006 | 4 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_ge, uv_151110_all, zscore(imp_170199_all)) (market composite incl sugar tonnage to complement own UV) [only for the hazelnuts series] |
+| `dv_mega_uv@hazelnuts` | dropped | past | yes | -0.0013 | -0.0025 | -0.0016 | -0.006 | 4 | Derived: mean(per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_ge, uv_151110_all) (single composite: each flow's own market UV plus all-origin UVs of cocoa products, hazelnuts and palm oil, one input-cost signal) [only for the hazelnuts series] |
+| `dv_own_uv_rm3@hazelnuts` | dropped | past | yes | -0.0006 | -0.0025 | -0.0011 | -0.006 | 4 | Derived: rolling_mean(per_flow(uv_{hs6}_all), 3) (smoothed own-market UV per flow) [only for the hazelnuts series] |
 | `ext_producer_price_index_by_commodity_proces` | dropped | past |  |  | -0.0025 | -0.0007 | -0.031 | 1 | Producer Price Index by Commodity: Processed Foods and Feeds: Raw Cane Sugar and Sugar... (U.S. Bureau of Labor Statistics (via FRED, Fede...); Index 1982=100, Not Seasonally Adjusted; monthly; fetched by the web agent from fred.stlouisfed.org |
 | `imp_151110_all@palm_oil` | dropped | past | yes |  | -0.0025 | -0.0003 | -0.013 | 3 | French imports of Crude palm oil (HS6 151110) from all origin countries, t (Comext) [only for the palm_oil series] |
 | `imp_180100_all@fat_reduced_cocoa` | dropped | past | yes |  | -0.0025 | -0.0003 | -0.013 | 3 | French imports of Cocoa beans, whole or broken, raw or roasted (HS6 180100) from all origin countries, t (Comext) [only for the fat_reduced_cocoa series] |
 | `imp_040210_all@milk_powder` | dropped | past | yes |  | -0.0023 | -0.0001 | -0.012 | 2 | French imports of Milk and cream in solid forms, of a fat content by weight of <= 1,5% (HS6 040210) from all origin countries, t (Comext) [only for the milk_powder series] |
+| `dv_mkt_uv2@hazelnuts` | dropped | past | yes | -0.0009 | -0.0022 | -0.0012 | -0.006 | 4 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_180500_all, uv_080222_all, uv_080222_tr, uv_151110_all) (same with Turkey hazelnut UV instead of Germany) [only for the hazelnuts series] |
+| `dv_x8@hazelnuts` | dropped | past | yes | -0.0001 | -0.0022 | -0.0010 | -0.006 | 4 | Derived: mean(uv_180100_all, uv_180310_all, uv_180620_all, uv_080222_ge, uv_080222_tr, uv_151110_all, zscore(imp_170199_all), zscore(imp_151110_all)) (market composite with hazelnut origins and palm/sugar tonnage) [only for the hazelnuts series] |
+| `dv_mega_mix@hazelnuts` | dropped | past | yes | -0.0006 | -0.0017 | -0.0007 | -0.005 | 4 | Derived: mean(per_flow(uv_{hs6}_all), uv_180100_all, uv_180310_all, uv_180620_all, uv_080222_all, uv_151110_all, zscore(imp_151110_all), zscore(imp_170199_all)) (single composite: own market UV plus cocoa/hazel/palm UVs plus normalized import tonnage of palm oil and sugar) [only for the hazelnuts series] |
+| `dv_cocoa_yoy_idx@hazelnuts` | dropped | past | yes | +0.0017 | -0.0008 | -0.0003 | -0.003 | 4 | Derived: mean(yoy(uv_180100_all), yoy(uv_180310_all), yoy(uv_180620_all), yoy(uv_180500_all)) (yoy composite of cocoa product import UVs) [only for the hazelnuts series] |
 | `uv_080222_it@hazelnuts` | dropped | past | yes | -0.0006 | -0.0006 | +0.0004 | -0.002 | 1 | Unit value of French imports of Fresh or dried hazelnuts or filberts "Corylus spp.", shelled (HS6 080222) from Italy (incl. San Marino 'SM' -> 1993), EUR/kg (Comext) [only for the hazelnuts series] |
 | `uv_170199_all` | dropped | past |  | +0.0013 | +0.0013 | +0.0005 | +0.007 | 1 | Unit value of French imports of Cane or beet sugar and chemically pure sucrose, in solid form (excl... (HS6 170199) from all origin countries, EUR/kg (Comext) |
 | `fr_dairy_index` | dropped | past |  | +0.0051 | +0.0021 | +0.0006 | -0.010 | 3 | Eurostat production index, France, dairy products (C105) |
@@ -494,7 +513,7 @@ Catalogue series tested by the tuner: 159 (0 retained).
 
 **Decision 2026-03** (window 2026-03..2026-08, final holdout). 3 backtest run(s) in this context, 2 distinct frozen config(s); latest run 2026-12-05 14:43 UTC, [Langfuse](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/b08ff669e64eac8874bb30ee6b88ede5).
 
-Note: this backtest predates the current frozen config (frozen 2026-12-07 23:59 UTC); its `timestral_vibe` row used the variables listed below, not the current ones. It has not been re-run.
+Note: this backtest predates the current frozen config (frozen 2026-12-08 00:17 UTC); its `timestral_vibe` row used the variables listed below, not the current ones. It has not been re-run.
 
 | method | WAPE | WQL | MASE | bias | coverage P10-P90 | variables |
 |---|---:|---:|---:|---:|---:|---|
@@ -513,14 +532,15 @@ Note: this backtest predates the current frozen config (frozen 2026-12-07 23:59 
 | previous | 2026-12-05 13:22 | wape | cocoa_price,hs6_total_imports,uv_151110_all@palm_oil,uv_180500_all@fat_reduced_cocoa,uv_040210_all@milk_powder | 19 | 0 | 0.2063 | 0.1395 | 0.942 | [trace](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6a668a99a8805f8f89921598102ac902) |
 | previous | 2026-12-07 23:10 | wape | (history only) | 343 | 1 | 0.2104 | 0.1414 | 0.975 | [trace](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/8c7b89bce9639194610507564f5e90c0) |
 | previous | 2026-12-07 23:35 | wape | (history only) | 464 | 0 | 0.2104 | 0.1414 | 0.975 | [trace](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/68458fb0e2f59fd4afb96f975695075c) |
-| current | 2026-12-08 00:00 | wape | dv_rel_price,dv_w_uv2 | 388 | 0 | 0.2018 | 0.1349 | 0.943 | [trace](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/caf9f46a4e2ff1c92b5ffb0724769cea) |
+| previous | 2026-12-08 00:00 | wape | dv_rel_price,dv_w_uv2 | 388 | 0 | 0.2018 | 0.1349 | 0.943 | [trace](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/caf9f46a4e2ff1c92b5ffb0724769cea) |
+| current | 2026-12-08 00:17 | wape | (history only) | 309 | 5 | 0.2104 | 0.1414 | 0.975 | [trace](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/e478755e5c44b11c5f70e9b1e1127a03) |
 
-Current vs previous config on the validation folds: WAPE -0.0086, WQL -0.0065, MASE -0.032 (negative = the current config is better).
+Current vs previous config on the validation folds: WAPE +0.0086, WQL +0.0065, MASE +0.032 (negative = the current config is better).
 
 #### Candidate catalogue and pre-screening
 
-Catalogue: 747 series (imp 277, prod 247, uv 207, fred 13, ext 3; prod = production indices, imp = imports in tonnes, uv = import unit values, fred = commodity prices / FX, ext = fetched by the web agent).
-Screening (`bp screen-vars`, 2026-12-07 23:39 UTC): 764 candidates x 19 scope(s), YoY rank correlation at usable lags, data before 2024-09 only (earliest validation fold); top 15 kept per scope. With this many comparisons the top of the list holds chance correlations: only validation decides.
+Catalogue: 748 series (imp 277, prod 247, uv 207, fred 13, ext 4; prod = production indices, imp = imports in tonnes, uv = import unit values, fred = commodity prices / FX, ext = fetched by the web agent).
+Screening (`bp screen-vars`, 2026-12-08 00:01 UTC): 800 candidates x 19 scope(s), YoY rank correlation at usable lags, data before 2024-09 only (earliest validation fold); top 15 kept per scope. With this many comparisons the top of the list holds chance correlations: only validation decides.
 
 | rank | candidate (scope all) | score | r | lag | n | status |
 |---:|---|---:|---:|---:|---:|---|
@@ -545,8 +565,8 @@ Top 3 per material (full top list in `screening.csv`; status of the scoped name 
 | material | top candidates (score, lag, status) |
 |---|---|
 | cane_sugar | `uv_170199_mu` 0.59 L3 dropped; `ext_producer_price_index_by_commodity_proces` 0.57 L3 dropped; `dv_self_uv_lag` 0.55 L3 not tried |
-| fat_reduced_cocoa | `dv_own_uv_z` 0.40 L4 not tried; `dv_own_uv_rm3` 0.40 L3 not tried; `dv_own_uv` 0.38 L4 dropped |
-| hazelnuts | `dv_self_uv_lag` 0.52 L3 not tried; `dv_own_uv` 0.51 L3 dropped; `uv_080222_all` 0.51 L3 dropped |
+| fat_reduced_cocoa | `dv_cocoa_uv_idx` 0.41 L6 dropped; `dv_own_uv_z` 0.40 L4 not tried; `dv_own_uv_rm3` 0.40 L3 not tried |
+| hazelnuts | `dv_cocoa_yoy_idx` 0.59 L8 dropped; `dv_mega_uv` 0.57 L3 dropped; `dv_mkt_uv` 0.57 L3 dropped |
 | honey | `ext_fao_food_price_index_nominal_indices_fro` 0.50 L6 not tried; `fred_proilusdm` 0.48 L8 not tried; `uv_151110_all` 0.47 L7 not tried |
 | lactose | `dv_self_uv_lag` 0.47 L3 not tried; `fred_exuseu` 0.46 L3 not tried; `uv_040210_de` 0.44 L3 not tried |
 | malted_barley_flour | `uv_151190_nl` 0.44 L8 not tried; `imp_110710_gb` 0.43 L7 not tried; `uv_151110_be` 0.43 L8 not tried |
@@ -554,20 +574,28 @@ Top 3 per material (full top list in `screening.csv`; status of the scoped name 
 | palm_kernel_oil | `uv_151110_all` 0.65 L3 dropped; `fred_psoybusdm` 0.63 L4 not tried; `fred_pfoodindexm` 0.62 L4 not tried |
 | palm_oil | `dv_self_uv_lag` 0.62 L3 not tried; `uv_151110_all` 0.55 L3 dropped; `dv_own_uv` 0.54 L3 dropped |
 | raising_agents | `uv_110811_it` 0.48 L4 not tried; `uv_110811_all` 0.48 L7 not tried; `uv_110100_de` 0.47 L4 not tried |
-| salt | `uv_110811_nl` 0.36 L8 not tried; `uv_110811_all` 0.35 L8 not tried; `uv_110811_it` 0.35 L6 not tried |
+| salt | `dv_hazel_yoy_idx` 0.36 L6 not tried; `uv_110811_nl` 0.36 L8 not tried; `uv_110811_all` 0.35 L8 not tried |
 | skimmed_milk_powder | `fred_pbarlusdm` 0.58 L6 not tried; `dv_own_uv_yoy` 0.56 L3 not tried; `dv_own_price_yoy` 0.55 L3 not tried |
 | soy_lecithin | `uv_040210_pt` 0.35 L3 not tried; `fred_exuseu` 0.32 L4 not tried; `prod_lv_c11` 0.32 L4 not tried |
 | sugar | `uv_170199_mu` 0.59 L3 dropped; `ext_producer_price_index_by_commodity_proces` 0.57 L3 dropped; `dv_self_uv_lag` 0.55 L3 not tried |
 | vanillin | `dv_own_price_yoy` 0.44 L8 not tried; `uv_040900_ua` 0.43 L5 not tried; `uv_151190_se` 0.40 L5 not tried |
-| wheat_bran | `prod_tr_c1051` 0.34 L8 not tried; `dv_haz_uv_yoy` 0.33 L6 not tried; `imp_040210_ie` 0.33 L6 not tried |
+| wheat_bran | `prod_tr_c1051` 0.34 L8 not tried; `dv_hazel_yoy_idx` 0.34 L4 not tried; `dv_haz_uv_yoy` 0.33 L6 not tried |
 | wheat_flour | `uv_110811_be` 0.56 L4 dropped; `uv_110811_all` 0.56 L4 dropped; `uv_110811_it` 0.54 L3 dropped |
 | wheat_starch | `uv_110811_nl` 0.81 L5 not tried; `fred_pngaseuusdm` 0.78 L5 not tried; `dv_own_uv_yoy` 0.78 L6 not tried |
 
-Catalogue series tested by the tuner: 152 (2 retained).
+Catalogue series tested by the tuner: 158 (0 retained).
 
 #### Web agent (H) calls by the tuner (latest tuning run)
 
-0 call(s).
+5 call(s): fetch-series 4, discover 1
+
+| tool | status | request | result |
+|---|---|---|---|
+| fetch-series | error | Monthly cocoa grindings (cocoa beans ground, tonnes) for Europe and/or Asia from the European Cocoa Association ECA or Cocoa Association of Asia CAA, because gr | FetchError: the web agent found no downloadable file for this request |
+| fetch-series | error | Monthly EUR/TRY exchange rate (Turkish lira per euro), because Turkish-origin import prices in EUR/kg move with the lira and Turkey dominates the hazelnut flows | HTTPStatusError: Client error '400 Bad Request' for url 'https://api.statistiken.bundesbank.de/.enodia/challenge?redirec |
+| fetch-series | error | Monthly Turkish hazelnut price in USD per kg (export price or TMO/announced price), because Turkey is the dominant origin of French hazelnut imports and its pri | FetchError: the web agent found no downloadable file for this request |
+| fetch-series | ok | Monthly average EUR/TRY exchange rate (Turkish lira per euro) for recent years up to the latest month, from a downloadable API such as api.frankfurter.dev or ex | ext_frankfurter_eur_try_exchange_rates |
+| discover | ok | Dated events announced in 2025 (crop forecasts, supply deficits, export restrictions, harvest estimates, central bank moves) affecting hazelnut, cocoa, dairy/ m | 5 signal(s) |
 
 **Series fetched by the web agent** (any session; status for this target):
 
@@ -576,6 +604,7 @@ Catalogue series tested by the tuner: 152 (2 retained).
 | `ext_producer_price_index_by_commodity_proces` | Producer Price Index by Commodity: Processed Foods and Feeds (U.S. Bureau of Labor Statistic) | https://fred.stlouisfed.org/series/WPU0252 | 2015-01..2026-10 | 1 | dropped |
 | `ext_gistemp_v4_global_mean_surface_temperatu` | GISTEMP v4 - Global Mean Surface Temperature Anomaly (Land-O (NASA Goddard Institute for Spa) | https://data.giss.nasa.gov/gistemp/ | 2015-01..2026-10 | 1 (default) | dropped |
 | `ext_fao_food_price_index_nominal_indices_fro` | FAO Food Price Index (Nominal indices from 1990 onwards, mon (Food and Agriculture Organizat) | https://www.fao.org/worldfoodsituation/foodpricesindex | 2015-01..2026-11 | 1 | dropped |
+| `ext_frankfurter_eur_try_exchange_rates` | Frankfurter — EUR/TRY exchange rates (Frankfurter (open-source proje) | https://frankfurter.dev/ | 2015-01..2026-12 | 1 (default) | dropped |
 
 ## volume
 
@@ -857,7 +886,7 @@ Current vs previous config on the validation folds: WAPE +0.0000, WQL +0.0000, M
 
 #### Candidate catalogue and pre-screening
 
-Catalogue: 747 series (imp 277, prod 247, uv 207, fred 13, ext 3; prod = production indices, imp = imports in tonnes, uv = import unit values, fred = commodity prices / FX, ext = fetched by the web agent).
+Catalogue: 748 series (imp 277, prod 247, uv 207, fred 13, ext 4; prod = production indices, imp = imports in tonnes, uv = import unit values, fred = commodity prices / FX, ext = fetched by the web agent).
 Screening (`bp screen-vars`, 2026-12-07 23:10 UTC): 759 candidates x 19 scope(s), YoY rank correlation at usable lags, data before 2024-09 only (earliest validation fold); top 15 kept per scope. With this many comparisons the top of the list holds chance correlations: only validation decides.
 
 | rank | candidate (scope all) | score | r | lag | n | status |
@@ -914,3 +943,4 @@ Catalogue series tested by the tuner: 191 (0 retained).
 | `ext_producer_price_index_by_commodity_proces` | Producer Price Index by Commodity: Processed Foods and Feeds (U.S. Bureau of Labor Statistic) | https://fred.stlouisfed.org/series/WPU0252 | 2015-01..2026-10 | 1 | dropped |
 | `ext_gistemp_v4_global_mean_surface_temperatu` | GISTEMP v4 - Global Mean Surface Temperature Anomaly (Land-O (NASA Goddard Institute for Spa) | https://data.giss.nasa.gov/gistemp/ | 2015-01..2026-10 | 1 (default) | dropped |
 | `ext_fao_food_price_index_nominal_indices_fro` | FAO Food Price Index (Nominal indices from 1990 onwards, mon (Food and Agriculture Organizat) | https://www.fao.org/worldfoodsituation/foodpricesindex | 2015-01..2026-11 | 1 | not tried |
+| `ext_frankfurter_eur_try_exchange_rates` | Frankfurter — EUR/TRY exchange rates (Frankfurter (open-source proje) | https://frankfurter.dev/ | 2015-01..2026-12 | 1 (default) | not tried |

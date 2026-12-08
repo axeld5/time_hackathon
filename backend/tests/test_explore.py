@@ -487,6 +487,22 @@ def test_bp_job_needs_the_worker(capsys):
 
 
 # --------------------------------------------------------------------------- audit
+def test_audit_outside_is_a_parent_path_not_jq():
+    flagged = {
+        "cat ../README.md": True,
+        "cd .. && ls": True,
+        "ls ..": True,
+        "ls ~/": True,
+        "./bp derive --list | tail -1 | jq '.. | objects | select(has(\"expr\"))'": False,
+        './bp sql "SELECT 1" | jq -r \'.rows[] | .[2] + ".." + .[3]\'': False,
+    }
+    for cmd, want in flagged.items():
+        got = any(
+            w["violation"] == "outside the workspace" for w in run.audit([{"tool": "bash", "input": {"command": cmd}}])
+        )
+        assert got is want, cmd
+
+
 def test_audit_flags_background_jobs_long_sleeps_and_tmp():
     cmds = {
         'nohup ./bp fetch-series --target demand --query "x" > /tmp/fetch1.log 2>&1 &': {
