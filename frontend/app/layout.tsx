@@ -9,7 +9,7 @@ const geistMono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], varia
 const themeScript = `
   (() => {
     let theme;
-    try { theme = localStorage.getItem("riskstral-theme"); } catch {}
+    try { theme = localStorage.getItem("biscuitpilot-theme"); } catch {}
     if (theme !== "dark" && theme !== "light") {
       theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     }
@@ -18,7 +18,7 @@ const themeScript = `
 `;
 
 export const metadata: Metadata = {
-  title: { default: "Riskstral", template: "%s · Riskstral" },
+  title: { default: "BiscuitPilot", template: "%s · BiscuitPilot" },
   description:
     "Forecast, then prescribe: raw-material procurement risk for a biscuit maker (Eurostat supply data, synthetic company data; use case inspired by the Biscuiterie de Quimper).",
 };

@@ -101,7 +101,7 @@ export function SceneApprove({ t }: SceneProps) {
 
       {t >= END && (
         <div className="absolute inset-0 flex flex-col items-start justify-center" style={appear(t, END, 900, 24)}>
-          <Tag level="ink">Riskstral</Tag>
+          <Tag level="ink">BiscuitPilot</Tag>
           <p className="mt-5 text-[104px] font-medium leading-[0.9] tracking-[-0.055em] text-ink">
             Forecast,
             <br />

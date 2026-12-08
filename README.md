@@ -1,4 +1,4 @@
-# Riskstral — forecast, then prescribe
+# BiscuitPilot — forecast, then prescribe
 
 Raw-material procurement for an artisanal-industrial biscuit maker.
 Supply and national production data: **Eurostat (public)**. Company sales, stocks and supplier terms are

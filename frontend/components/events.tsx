@@ -5,7 +5,7 @@ import { fmtDate, fmtPeriodRange } from "@/lib/format";
 import type { MaterialEvent, ProposalEvent } from "@/lib/types";
 import { cx } from "./ui";
 
-// External events found by the H agent (backend prescribe/events.py), Riskstral style: square + mono label,
+// External events found by the H agent (backend prescribe/events.py), BiscuitPilot style: square + mono label,
 // colour never alone (every badge carries its text).
 
 const BADGE = "inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-[11px] uppercase tracking-[0.05em] text-ink";

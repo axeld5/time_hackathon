@@ -1,4 +1,4 @@
-# Riskstral: the 3:00 video
+# BiscuitPilot: the 3:00 video
 
 A shot list for one continuous screen recording: landing → walkthrough on autoplay → one Control Tower decision →
 Experiments and Backtest → close. Timestamps are the cut; the voice-over can be recorded live or laid over afterwards
@@ -25,7 +25,7 @@ The walkthrough runs at `speed=1.2`, so its eight scenes take 1:40 instead of 2:
 
 | Time | Screen (URL) | Action | Voice-over |
 |---|---|---|---|
-| 0:00–0:06 | `/` (landing, top) | Reload. Let the hero play: the logo's three bars stand up and swing into a forecast fan; the Act marker appears where P90 need rises above the stock cover. | "This is Riskstral. It forecasts what a biscuit maker will need, then prescribes what to buy." |
+| 0:00–0:06 | `/` (landing, top) | Reload. Let the hero play: the logo's three bars stand up and swing into a forecast fan; the Act marker appears where P90 need rises above the stock cover. | "This is BiscuitPilot. It forecasts what a biscuit maker will need, then prescribes what to buy." |
 | 0:06–0:11 | `/` | Do nothing: the four figures count up. | "Two hundred and forty-six experiments by a Mistral agent, seven hundred and forty-six public series, a third less price error than last year's value." |
 | 0:11–0:15 | `/#pipeline` | Scroll slowly to the pipeline strip; the packet runs along the eight steps. | "Eight steps, from a public statistic to a signed purchase order." |
 | 0:15–0:18 | `/#results` → bottom | Keep scrolling through Honest results to the closing block. Click **Play the 2-minute walkthrough**. | "And we show where it doesn't win." |
@@ -44,7 +44,7 @@ The walkthrough runs at `speed=1.2`, so its eight scenes take 1:40 instead of 2:
 | 2:24–2:30 | Hazelnuts file | Click **Order**: the purchase order id appears with "outbox". | "The order goes to the outbox. Nothing is sent without a human." |
 | 2:30–2:40 | `/experiments` | Click **Experiments** in the top bar. Hover the frozen variables, then the run chart. | "Every one of the agent's experiments is here, with its score and its Langfuse trace." |
 | 2:40–2:50 | `/backtest` | Click **Backtest**, then the **Prices** tab, then **Demand**. | "On a holdout the agents never saw: a third less error on import prices and volumes. On demand, last year's value wins, and we say so." |
-| 2:50–3:00 | `/` | Click the Riskstral logo. Rest on the hero. | "Riskstral. Forecast, then prescribe." |
+| 2:50–3:00 | `/` | Click the BiscuitPilot logo. Rest on the hero. | "BiscuitPilot. Forecast, then prescribe." |
 
 ## Backup takes
 

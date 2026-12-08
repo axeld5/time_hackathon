@@ -1,4 +1,4 @@
-// Same-origin proxy to the Riskstral API: the browser calls /api/... on the UI, and this handler forwards the
+// Same-origin proxy to the BiscuitPilot API: the browser calls /api/... on the UI, and this handler forwards the
 // call to API_ORIGIN, read at run time (server-only env var). No CORS, and the API can move without a rebuild.
 // Only the method, path, query, JSON body and a few headers are forwarded: never cookies or credentials.
 

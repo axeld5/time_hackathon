@@ -1,5 +1,5 @@
 """
-Read-only smoke and latency check of a deployed Riskstral API (stdlib only: runs anywhere).
+Read-only smoke and latency check of a deployed BiscuitPilot API (stdlib only: runs anywhere).
 
     make prod-check BASE=https://riskstral-api-production.up.railway.app
     python3 scripts/prod_check.py --base http://127.0.0.1:8010 [--storage cloud] [--schema-version 6]

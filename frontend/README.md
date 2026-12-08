@@ -1,6 +1,6 @@
-# Riskstral — frontend
+# BiscuitPilot — frontend
 
-English UI for Riskstral: forecast demand, then prescribe raw-material purchases for a biscuit maker.
+English UI for BiscuitPilot: forecast demand, then prescribe raw-material purchases for a biscuit maker.
 Next.js (App Router, TypeScript, Tailwind v4), **recharts** charts, **react-leaflet** map with OpenStreetMap tiles.
 
 > Supply and national production data: Eurostat (public). Company sales, stocks and supplier terms are synthetic.

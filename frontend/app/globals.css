@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Riskstral design system — warm paper and ink in both themes (cream/black in light, near-black/cream
+ * BiscuitPilot design system — warm paper and ink in both themes (cream/black in light, near-black/cream
  * in dark). Colour signals risk and nothing else: everything is neutral ink; Act (red-orange) and
  * Watch (amber) appear only for risk. Square corners, 1px rules instead of cards, no shadows.
  * Every colour is a token defined here: light values in :root, dark values under

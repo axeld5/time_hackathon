@@ -1,5 +1,5 @@
 #!/bin/sh
-# Riskstral tuner tools for Mistral Vibe. Only these commands are exposed here:
+# BiscuitPilot tuner tools for Mistral Vibe. Only these commands are exposed here:
 # vars | search-vars | experiment | ablate | history | freeze (validation folds only) and
 # fetch-series | discover (web agent: public data series / dated events, traced).
 # Inside `bp tune` / `bp loop` (BP_WORKER_URL set) each call goes to the tuner worker through a stdlib client.

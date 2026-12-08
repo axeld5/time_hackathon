@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore, type MouseEvent } from "react";
 
-const STORAGE_KEY = "riskstral-theme";
+const STORAGE_KEY = "biscuitpilot-theme";
 let preference: "light" | "dark" | undefined;
 
 function isDark() {

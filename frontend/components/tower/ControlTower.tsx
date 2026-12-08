@@ -2,7 +2,7 @@
 
 // Control Tower: every ingredient × every risk dimension in one heat grid; the material file gathers
 // stock vs need, risks, supplier benchmark, market watch and agent indicators for one ingredient; the
-// decisions list is the director's queue. Compact layout, Riskstral design system: tinted cells carry
+// decisions list is the director's queue. Compact layout, BiscuitPilot design system: tinted cells carry
 // the risk level (Act / Watch), healthy cells stay neutral, columns are grouped by question.
 //
 // Data: the latest published plan of the company API (docs/API_CONTRACT.md): inventory projections,

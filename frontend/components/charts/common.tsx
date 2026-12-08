@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { fmtCompact, fmtPeriod } from "@/lib/format";
 import { useReducedMotion } from "@/lib/motion";
 
-/** Riskstral: series are a neutral ink ramp; risk colours (ACT, WATCH) are reserved for risk. */
+/** BiscuitPilot: series are a neutral ink ramp; risk colours (ACT, WATCH) are reserved for risk. */
 export const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)"] as const;
 export const INK = "var(--ink)";
 export const NEUTRAL = SERIES[2];

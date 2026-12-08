@@ -1,4 +1,4 @@
-// Typed client for the Riskstral HTTP API (CONTRACTS.md, "API HTTP", prefix /api).
+// Typed client for the BiscuitPilot HTTP API (CONTRACTS.md, "API HTTP", prefix /api).
 //
 // Where the browser sends its calls, decided at build time:
 //   1. NEXT_PUBLIC_USE_MOCKS=1    in-memory mocks (lib/mocks), no API (the demo build).

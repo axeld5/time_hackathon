@@ -1,4 +1,4 @@
-# Riskstral design system
+# BiscuitPilot design system
 
 The tokens live in `app/globals.css`. This page describes them; the stylesheet is the source of truth.
 
@@ -81,7 +81,7 @@ The light theme predates these targets. Ink, ink-2 and muted pass. `--muted-2` t
 ## Theme
 
 - The theme is the `data-theme` attribute on `<html>`: `light` or `dark`. `color-scheme` is set with it, so native controls and scrollbars follow.
-- An inline script in the `<head>` of `app/layout.tsx` sets the attribute before the first paint. It reads `localStorage["riskstral-theme"]`; without a stored choice it follows `prefers-color-scheme`. `<html>` carries `suppressHydrationWarning` because the attribute is not known on the server.
+- An inline script in the `<head>` of `app/layout.tsx` sets the attribute before the first paint. It reads `localStorage["biscuitpilot-theme"]`; without a stored choice it follows `prefers-color-scheme`. `<html>` carries `suppressHydrationWarning` because the attribute is not known on the server.
 - `components/ThemeToggle.tsx` is the button in the top bar. It flips the attribute and stores the choice, which then wins over the operating system. While nothing is stored, the page follows a change of the system setting live.
 - The switch is animated with the View Transitions API: the new theme is revealed in a circle that grows from the toggle over 450 ms. Without `document.startViewTransition`, or with `prefers-reduced-motion: reduce`, the theme switches instantly. There is no global colour transition.
 - The `theme-color` meta tag cannot read CSS variables. It repeats the two `--paper` values in `app/layout.tsx` and follows the operating system, not the stored choice.
