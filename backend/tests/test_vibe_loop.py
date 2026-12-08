@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from biscuitpilot import config, db, tracing
-from biscuitpilot.forecast import features, folds, holdout, memo, runner
+from biscuitpilot.forecast import features, folds, holdout, memo, metrics, runner
 from biscuitpilot.tuner import cli, leaderboard, loop, output, run, worker
 
 TESTS = Path(__file__).resolve().parent
@@ -248,6 +248,7 @@ def test_margin_rule(monkeypatch):
     }
     monkeypatch.setattr(cli, "find_run", lambda t, vs, hs=None: runs.get(tuple(sorted(vs))))
     monkeypatch.setattr(cli, "baseline", lambda t, lf=None: {})
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.MARGIN)
     check = lambda vs: {(i.kind, i.variable) for i in cli.margin_check("demand", vs, "wape", 0.003)}  # noqa: E731
     assert check([]) == set()  # history only always passes
     assert check(["a"]) == set()  # 0.05 on every fold
@@ -256,6 +257,41 @@ def test_margin_rule(monkeypatch):
     c = check(["a", "c"])
     assert (cli.Violation.NO_ABLATION, "a") in c  # no run of {c} alone
     assert (cli.Violation.BELOW_MARGIN, "c") in c  # {a} is only 0.001 worse
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.POSITIVE)
+    assert (cli.Violation.BELOW_MARGIN, "c") not in check(["a", "c"])  # 0.001 worse is enough now
+
+
+def test_positive_drop_one_keeps_related_variables(monkeypatch):
+    """Two redundant signals (r1, r2) help together; under the strict rule each failed drop-one because the
+    other covers for it. Under DropOneRule.POSITIVE both stay; a passenger (p, removal changes nothing) and a
+    harmful variable (h, removal helps) are still refused."""
+    f1, f2, f3 = (str(d) for d in config.VALIDATION_DECISIONS)
+    flat = lambda s, vs: _fake_run({f1: s, f2: s, f3: s}, vs)  # noqa: E731
+    runs = {
+        (): flat(0.300, []),
+        ("r1",): flat(0.262, ["r1"]),
+        ("r2",): flat(0.261, ["r2"]),
+        ("r1", "r2"): flat(0.260, ["r1", "r2"]),
+        ("p", "r1", "r2"): flat(0.260, ["r1", "r2", "p"]),
+        ("p", "r1"): flat(0.262, ["r1", "p"]),
+        ("p", "r2"): flat(0.261, ["r2", "p"]),
+        ("h", "r1", "r2"): flat(0.265, ["r1", "r2", "h"]),
+        ("h", "r1"): flat(0.267, ["r1", "h"]),
+        ("h", "r2"): flat(0.266, ["r2", "h"]),
+    }
+    runs[("f", "r1", "r2")] = _fake_run({f1: 0.250, f2: 0.250, f3: 0.268}, ["r1", "r2", "f"])  # hurts fold 3
+    runs[("f", "r1")] = _fake_run({f1: 0.263, f2: 0.263, f3: 0.276}, ["r1", "f"])
+    runs[("f", "r2")] = _fake_run({f1: 0.262, f2: 0.262, f3: 0.275}, ["r2", "f"])
+    monkeypatch.setattr(cli, "find_run", lambda t, vs, hs=None: runs.get(tuple(sorted(vs))))
+    monkeypatch.setattr(cli, "baseline", lambda t, lf=None: {})
+    check = lambda vs: {(i.kind, i.variable) for i in cli.margin_check("price", vs, "wape", 0.003)}  # noqa: E731
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.MARGIN)
+    assert check(["r1", "r2"]) == {(cli.Violation.BELOW_MARGIN, "r1"), (cli.Violation.BELOW_MARGIN, "r2")}
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.POSITIVE)
+    assert check(["r1", "r2"]) == set()
+    assert check(["r1", "r2", "p"]) == {(cli.Violation.NO_GAIN, "p")}
+    assert check(["r1", "r2", "h"]) == {(cli.Violation.NO_GAIN, "h")}
+    assert check(["r1", "r2", "f"]) == {(cli.Violation.FOLD_LOSS, "f")}  # better mean, but fold 3 is 0.008 worse
 
 
 def test_freeze_refuses_then_accepts_an_override(loaded_db, capsys, monkeypatch):
@@ -411,3 +447,70 @@ def test_loop_end_to_end_in_parallel_on_one_worker(loaded_db, fake_vibe, capsys)
     board = Path(summary["leaderboard"]["markdown"]).read_text()
     assert all(r["session_id"] in {x["session_id"] for x in leaderboard.rows()} for r in summary["runs"])
     assert "## demand" in board and "## volume" in board
+
+
+# --------------------------------------------------------------------------- experiment protocols
+def _config_in_subprocess(env: dict) -> subprocess.CompletedProcess:
+    code = (
+        "from biscuitpilot import config as c; import json; print(json.dumps({'h': c.HORIZON, "
+        "'val': [str(d) for d in c.VALIDATION_DECISIONS], 'test': [str(d) for d in c.TEST_DECISIONS], "
+        "'model': c.TIMESTRAL_TUNING_MODEL, 'name': c.protocol_name()}))"
+    )
+    return subprocess.run(
+        [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=False
+    )
+
+
+def test_horizon_tiles_the_same_validation_and_holdout_months():
+    six = json.loads(_config_in_subprocess({}).stdout)
+    assert six["val"] == ["2024-09-01", "2025-03-01", "2025-09-01"] and six["test"] == ["2026-03-01"]
+    assert six["name"] == "h6-28M"
+    three = json.loads(_config_in_subprocess({"BP_HORIZON": "3", "BP_TUNING_MODEL": "209M"}).stdout)
+    assert len(three["val"]) == 6 and three["val"][0] == "2024-09-01" and three["val"][-1] == "2025-12-01"
+    assert three["test"] == ["2026-03-01", "2026-06-01"]
+    assert three["model"] == config.TIMESTRAL_FINAL_MODEL and three["name"] == "h3-209M"
+    bad = _config_in_subprocess({"BP_HORIZON": "4"})
+    assert bad.returncode != 0 and "must divide" in bad.stderr
+
+
+def test_other_protocols_need_their_own_database(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "HORIZON", 3)
+    monkeypatch.setattr(db, "CHDB_PATH", db.DEFAULT_CHDB_PATH)
+    with pytest.raises(RuntimeError, match="own local database copy"):
+        db.check_protocol()
+    monkeypatch.setattr(db, "CHDB_PATH", tmp_path / "chdb-h3-28M")
+    db.check_protocol()
+    monkeypatch.setattr(db, "STORAGE", db.Storage.CLOUD)
+    with pytest.raises(RuntimeError):
+        db.check_protocol()
+
+
+def test_holdout_averages_its_windows(loaded_db, monkeypatch):
+    six = holdout.score("demand", [], config.TIMESTRAL_MODELS["28M"])
+    monkeypatch.setattr(config, "HORIZON", 3)
+    monkeypatch.setattr(config, "TEST_DECISIONS", [config.HOLDOUT_START, config.add_periods(config.HOLDOUT_START, 3)])
+    monkeypatch.setattr(config, "VALIDATION_DECISIONS", config.periods(config.VALIDATION_START, 18)[::3])
+    three = holdout.score("demand", [], config.TIMESTRAL_MODELS["28M"])
+    first = config.TEST_DECISIONS[0]
+    monkeypatch.setattr(config, "TEST_DECISIONS", [first])
+    one = holdout.score("demand", [], config.TIMESTRAL_MODELS["28M"])
+    monkeypatch.setattr(config, "TEST_DECISIONS", [config.add_periods(first, 3)])
+    two = holdout.score("demand", [], config.TIMESTRAL_MODELS["28M"])
+    for m in holdout.Method:
+        assert three[m].wape == pytest.approx((one[m].wape + two[m].wape) / 2)
+    assert three[holdout.Method.HISTORY_ONLY].wape != six[holdout.Method.HISTORY_ONLY].wape
+
+
+def test_context_cap_keeps_the_last_months_and_the_full_mase_scale(loaded_db, monkeypatch):
+    d = config.VALIDATION_DECISIONS[-1]
+    full = features.build_inputs("volume", ["weekdays"], d, config.HORIZON)
+    monkeypatch.setattr(config, "CONTEXT_MONTHS", 12)
+    capped = features.build_inputs("volume", ["weekdays"], d, config.HORIZON)
+    assert capped["context"].shape[-1] == 12 and capped["known_covariates"].shape[-1] == 12 + len(
+        capped["future_index"]
+    )
+    assert len(capped["history_index"]) == 12 and capped["history_index"][-1] == full["history_index"][-1]
+    assert np.allclose(metrics.context_history(capped), metrics.context_history(full), rtol=1e-6, equal_nan=True)
+    assert full["scale_history"] is None  # the full-context path is unchanged
+    assert config.protocol_name().endswith("-c12") and not config.default_protocol()
+    assert "last 12 months" in run.build_prompt("volume", 10)

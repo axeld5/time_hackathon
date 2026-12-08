@@ -13,9 +13,11 @@ Background jobs. `./bp search`, `./bp fetch-series` and `./bp discover` take min
 ```sh
 ./bp job job-0123456789             # waits up to 120 s for the job, then prints its status or its result
 ./bp job job-0123456789 --wait 0    # status and last progress lines, without waiting
+./bp job --next                     # every job finished since you last read it (waits up to 120 s for one)
 ./bp job                            # your jobs
 ```
-While it is `running`, call `./bp job <id>` again or run other commands meanwhile. Never use `nohup`, `&`,
+With several jobs running, `./bp job --next` is the one call to make: it returns the results as they come,
+whichever job finishes first. While a job is `running`, call it again or run other commands meanwhile. Never use `nohup`, `&`,
 `sleep` or files in /tmp: the job runs in the tool server, its result comes back through `./bp job`.
 
 Suggested workflow: `history` + baseline -> `vars` / `search-vars` -> `sql` (look at the data) and `derive`
@@ -85,7 +87,8 @@ SQL. Use it to find leads and lags, breaks, the flows and materials that dominat
 ```
 A new candidate `dv_<name>` built from existing series, without code. Functions: `lag(x, k)` (k = 1..24
 months later), `diff(x)`, `yoy(x)` (x / x 12 months earlier - 1), `ratio(a, b)`, `mul(a, b)`,
-`rolling_mean(x, k)` (trailing, k = 2..24), `zscore(x)` (from past values only), and for `price` / `volume`
+`rolling_mean(x, k)` (trailing, k = 2..24), `zscore(x)` (from past values only), `sub(a, b)` (a spread),
+`mean(x1, ..., xn)` (2 to 8 distinct expressions, equal weights: a composite index), and for `price` / `volume`
 `per_flow(<template>)`: each flow gets the catalogue series named by the template with its own
 `{country}` (origin), `{hs6}` (product) or `{nace}` (sector), e.g. `per_flow(uv_{hs6}_all)`. Inputs are
 catalogue names (without `@`), base 'past' variables of `./bp vars` or other `dv_*`. Values are computed as
@@ -137,7 +140,7 @@ of the data shows it (e.g. a visible break in a series at a given month).
 ```sh
 ./bp experiment --target demand --vars weekdays,prod_de_c107 --note "hypothesis: ..."
 ```
-Forecasts the 3 validation folds (6-month horizons) with exactly these variables and returns
+Forecasts every validation fold (the task gives their number and horizon) with exactly these variables and returns
 `metric` (the tuning criterion), `score` (its mean over the folds, lower is better),
 `delta_vs_baseline` (score minus the history-only score; negative = better), `deltas_vs_baseline` and
 `baseline_history_only` for all three metrics, `per_fold`, `bias`, `coverage` (share of actuals inside
@@ -157,7 +160,8 @@ Each call takes a few seconds; several `experiment` calls can be chained in one 
 Scores the set and every drop-one subset (experiments already run with the same variables are reused, not
 re-run) and returns one table, `ablation`: per variable, `score_without` (the set without it), `gain`
 (= score without it minus the set's score; positive = it helps), `per_fold_gain` and a `verdict`: `keep` when
-the gain reaches the margin AND is positive on every fold, else `drop`. `keep` / `drop` list the verdicts.
+the gain is positive (dropping the variable worsens the mean) and no fold is better without it by the margin
+or more, else `drop`. `keep` / `drop` list the verdicts.
 
 ```sh
 ./bp history --target demand
@@ -172,11 +176,18 @@ Freezes the final variable set. It must be a set you already evaluated with `./b
 `--why` must list the variables kept AND dropped, with their effect on the tuning criterion.
 `freeze` checks the margin rule itself and refuses a set that breaks it, saying which part fails:
 - the set must beat the history-only baseline by at least the margin on EVERY validation fold;
-- with 2 or more variables, each one needs a drop-one result (`./bp ablate`) showing that dropping it costs
-  at least the margin on the mean and loses on every fold.
+- with 2 or more variables, each one needs a drop-one result (`./bp ablate`) showing that dropping it
+  worsens the mean and that no fold is better without it by the margin or more. Related variables that help together can all stay; there is no limit on how many
+  variables a set holds. A variable whose removal changes nothing (or helps) is a passenger: drop it.
 When it refuses, it names each failing variable and fold and, if one was already evaluated, the best subset
 that passes (freeze that one); else run `./bp search --target T --prune --vars <set>`, which returns one.
 The margin is set for your run: it cannot be lowered or overridden from here.
+When several variables carry the same signal (e.g. unit values of related inputs), a composite can be
+cleaner than keeping them all: `./bp derive --name input_costs --expr "mean(zscore(a), zscore(b), zscore(c))"`,
+then test `dv_input_costs` against the set of its members and keep whichever scores better. Build a composite
+from ONE hypothesis decided before testing (e.g. "the cocoa-product input costs"), not by trying many mixes:
+each composite you test is another chance to fit noise. Inputs in different units (EUR/kg,
+tonnes, indices) go through `zscore(...)` first; a term cannot be repeated to weight it.
 
 ## Rules
 - Only use `./bp`. Do not read or modify files outside this directory, and do not query databases (other

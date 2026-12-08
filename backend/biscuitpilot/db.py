@@ -57,7 +57,21 @@ try:
 except ValueError:
     raise RuntimeError(f"BP_STORAGE must be 'local' or 'cloud', not {os.environ['BP_STORAGE']!r}") from None
 CLOUD_POOL_SIZE = 32  # HTTP connections kept to ClickHouse Cloud (concurrent snapshot queries x requests)
-CHDB_PATH = Path(os.environ.get("BP_CHDB_PATH", config.DATA_DIR / "chdb"))
+DEFAULT_CHDB_PATH = config.DATA_DIR / "chdb"
+CHDB_PATH = Path(os.environ.get("BP_CHDB_PATH", DEFAULT_CHDB_PATH))
+
+
+def check_protocol() -> None:
+    """A non-default experiment protocol (BP_HORIZON / BP_TUNING_MODEL, config.default_protocol) writes
+    experiments, frozen configs and evals that are not comparable with the main ones, and the tables do not
+    say which protocol produced a row: it must run on its own local chDB copy (BP_CHDB_PATH)."""
+    if config.default_protocol():
+        return
+    if STORAGE is Storage.CLOUD or CHDB_PATH.resolve() == DEFAULT_CHDB_PATH.resolve():
+        raise RuntimeError(
+            f"protocol {config.protocol_name()} (BP_HORIZON / BP_TUNING_MODEL) runs on its own local database "
+            f"copy only: set BP_CHDB_PATH to a copy of {DEFAULT_CHDB_PATH} (e.g. `make protocol-db P=h3-209M`)"
+        )
 
 
 # Serialises access to the embedded chDB session (not thread-safe) across threads of one process
@@ -166,12 +180,14 @@ def close() -> None:
 @lru_cache(maxsize=1)
 def local_client() -> LocalClient:
     """Embedded chDB on `BP_CHDB_PATH` (one process at a time may hold the directory)."""
+    check_protocol()
     return LocalClient(CHDB_PATH)
 
 
 @lru_cache(maxsize=1)
 def cloud_client():
     """ClickHouse Cloud (clickhouse-connect). Raises if the connection settings are missing."""
+    check_protocol()
     missing = [k for k in ("CLICKHOUSE_HOST", "CLICKHOUSE_PASSWORD") if not os.environ.get(k)]
     if missing:
         raise RuntimeError(f"Missing {', '.join(missing)} in .env (needed for ClickHouse Cloud)")

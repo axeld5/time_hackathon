@@ -40,7 +40,11 @@ STATUS_ORDER = {"retained": 0, "dropped": 1, "discovered": 2, "not tried": 3}
 
 
 def reports_dir() -> Path:
-    return Path(os.environ.get("BP_REPORTS_DIR") or config.REPO_ROOT / "reports")
+    """<repo>/reports, or reports/<protocol> for a non-default horizon / tuning model (config.protocol_name)."""
+    default = config.REPO_ROOT / "reports"
+    return Path(
+        os.environ.get("BP_REPORTS_DIR") or (default if config.default_protocol() else default / config.protocol_name())
+    )
 
 
 def _url(trace_id: str | None) -> str:

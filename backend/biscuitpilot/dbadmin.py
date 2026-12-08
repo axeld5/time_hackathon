@@ -10,6 +10,9 @@
     bp db pull [--database NAME] [--tables a,b] [--dry-run]
                                                 copy ClickHouse Cloud into the local database (dev setup:
                                                 the real data without the public APIs; no data is committed)
+    BP_HORIZON=3 BP_TUNING_MODEL=209M bp db protocol-copy [--force]
+                                                copy the local chDB for that experiment protocol
+                                                (data/chdb-<protocol>), tuning results emptied
 
 ClickHouse Cloud is the single shared database: the writers (`bp forecast`, `bp propose`, ...) run
 against it with BP_STORAGE=cloud (`make pipeline-cloud`). `push` is for bootstrapping a Cloud database
@@ -34,6 +37,7 @@ lists a plan whose rows are not there yet.
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 import tempfile
 import uuid
@@ -246,6 +250,31 @@ def _status(c, database: str, label: str) -> None:
         print(f"  {name:<22} {PUSH_POLICY.get(name, '?'):<8} {row_count(c, database, name):>9} rows")
 
 
+# Tuning results scored under one protocol (horizon, tuning model): emptied in a protocol copy, the data kept
+# (public series, company layer, catalogue, screening, derived variable definitions, fetched series).
+PROTOCOL_RESULT_TABLES = ("forecast_experiments", "frozen_configs", "tuning_runs", "holdout_evals")
+
+
+def protocol_copy(force: bool = False) -> Path:
+    """Copy the default local chDB to data/chdb-<protocol> for the protocol in the environment
+    (BP_HORIZON / BP_TUNING_MODEL) and empty its tuning results; returns the path for BP_CHDB_PATH."""
+    if config.default_protocol():
+        raise ValueError("set BP_HORIZON and/or BP_TUNING_MODEL to a non-default protocol first")
+    dest = config.DATA_DIR / f"chdb-{config.protocol_name()}"
+    if dest.exists():
+        if not force:
+            raise ValueError(f"{dest} exists (its experiments would be kept): use it, or --force to start over")
+        shutil.rmtree(dest)
+    db.close()
+    shutil.copytree(db.DEFAULT_CHDB_PATH, dest, symlinks=True)  # Atomic databases: relative links
+    db.CHDB_PATH = dest
+    c = db.local_client()
+    for t in PROTOCOL_RESULT_TABLES:
+        c.command(f"TRUNCATE TABLE IF EXISTS {config.DATABASE}.{t}")
+    db.close()
+    return dest
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(argv or [])
     if argv and argv[0] == "db":
@@ -268,8 +297,18 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--database", default=None, help="cloud database (default: the local one's name)")
     q.add_argument("--tables", default="", help="comma-separated subset")
     q.add_argument("--dry-run", action="store_true")
+    pc = sub.add_parser("protocol-copy", help="local chDB copy for BP_HORIZON / BP_TUNING_MODEL experiments")
+    pc.add_argument("--force", action="store_true", help="replace an existing copy")
     a = ap.parse_args(argv)
 
+    if a.cmd == "protocol-copy":
+        dest = protocol_copy(a.force)
+        print(
+            f"{config.protocol_name()}: {dest} (tuning results emptied). Run with "
+            f"BP_HORIZON={config.HORIZON} BP_TUNING_MODEL={config.protocol_name().split('-')[1]} "
+            f"{f'BP_CONTEXT={config.CONTEXT_MONTHS} ' if config.CONTEXT_MONTHS else ''}BP_CHDB_PATH={dest}"
+        )
+        return 0
     if a.cmd == "migrate":
         c = db.cloud_client() if a.cloud else db.local_client()
         database = a.database or config.DATABASE

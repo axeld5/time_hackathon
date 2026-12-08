@@ -27,7 +27,8 @@ Async jobs. `fetch-series`, `discover` (minutes of web browsing) and `search` (h
 a thread of the worker: the call answers at once `{"job_id", "status": "running", "poll": "./bp job <id>"}`
 and `./bp job <id> [--wait S]` (served by the worker itself) blocks up to S seconds (default 120, at most
 240, under the agent shell's 300 s command limit) and returns the status, the last progress lines and, once
-done, the command's own result line. A session only sees its own jobs. The web-agent jobs take the database
+done, the command's own result line. `./bp job --next [--wait S]` returns every job finished since its
+result was last read, waiting for the first one if none is ready (instead of polling each id). A session only sees its own jobs. The web-agent jobs take the database
 lock per query only and clear the input caches when done (they add signals and catalogue series); `search`
 takes the model lock per batched step (`step()`), so the other sessions' commands interleave with it.
 No call ever holds the HTTP connection for minutes any more (the agent's shell timed out on a foreground
@@ -81,8 +82,30 @@ JOB_ID = re.compile(r"^job-[0-9a-f]{10}$")
 DEFAULT_WAIT_S = 120
 MAX_WAIT_S = 240  # below the agent shell's command timeout (300 s)
 PROGRESS_TAIL = 3
+NEXT_TICK_S = 0.5  # `job --next` re-checks every running job this often
 
-_STEP_LOCK: ContextVar[threading.Lock | None] = ContextVar("bp_step_lock", default=None)
+
+class FairLock:
+    """First come, first served: a command waiting behind a running `search` gets the lock before the
+    search's next step (a `threading.Lock` lets the releasing thread take it straight back, which starved
+    `freeze` past the agent shell's timeout when three 209M searches shared the worker)."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._next = self._serving = 0
+
+    def __enter__(self) -> None:
+        with self._cond:
+            ticket, self._next = self._next, self._next + 1
+            self._cond.wait_for(lambda: self._serving == ticket)
+
+    def __exit__(self, *exc) -> None:
+        with self._cond:
+            self._serving += 1
+            self._cond.notify_all()
+
+
+_STEP_LOCK: ContextVar[FairLock | None] = ContextVar("bp_step_lock", default=None)
 
 
 @contextmanager
@@ -114,6 +137,7 @@ class Job:
     stderr: str = ""
     elapsed_s: float = 0.0
     done: threading.Event = field(default_factory=threading.Event)
+    delivered: bool = False  # its result was shown once (`./bp job --next` skips it)
 
     def view(self) -> dict:
         lines = output.lines(self.stdout.getvalue())
@@ -185,7 +209,7 @@ class Worker:
         self.started = time.monotonic()
         self.requests = 0
         self.dropped_replies = 0
-        self.serial = threading.Lock()
+        self.serial = FairLock()
         self._stack = ExitStack()
         self._thread: threading.Thread | None = None
         worker = self
@@ -352,18 +376,42 @@ class Worker:
         p = argparse.ArgumentParser(prog="bp job", add_help=False)
         p.add_argument("job_id", nargs="?", default="")
         p.add_argument("--wait", type=float, default=DEFAULT_WAIT_S)
+        p.add_argument("--next", action="store_true")
         try:
             a, _ = p.parse_known_args(args)
         except SystemExit:
-            a = argparse.Namespace(job_id="", wait=0)
+            a = argparse.Namespace(job_id="", wait=0, next=False)
         mine = {k: j for k, j in self.jobs.items() if j.owner == owner}
+        if a.next:
+            return _answer(self._next(list(mine.values()), min(float(a.wait), MAX_WAIT_S)))
         if not a.job_id:  # the session's jobs, without their results
             return _answer({"jobs": [{k: v for k, v in j.view().items() if k != "result"} for j in mine.values()]})
         job = mine.get(a.job_id) if JOB_ID.match(a.job_id) else None
         if job is None:
             return _refusal(f"unknown job {a.job_id!r} (this session's jobs: {sorted(mine) or 'none'})")
         job.done.wait(max(0.0, min(float(a.wait), MAX_WAIT_S)))
+        if job.status is not JobStatus.RUNNING:
+            job.delivered = True
         return _answer(job.view())
+
+    @staticmethod
+    def _next(mine: list[Job], wait_s: float) -> dict:
+        """`./bp job --next`: the results of the jobs finished since they were last read, waiting up to
+        `wait_s` for the first one if none is ready (one call instead of polling every job id)."""
+        deadline = time.monotonic() + max(0.0, wait_s)
+        while True:
+            ready = [j for j in mine if j.status is not JobStatus.RUNNING and not j.delivered]
+            running = [j for j in mine if j.status is JobStatus.RUNNING]
+            if ready or not running or time.monotonic() >= deadline:
+                break
+            running[0].done.wait(min(NEXT_TICK_S, max(0.0, deadline - time.monotonic())))
+        for j in ready:
+            j.delivered = True
+        return {
+            "finished": [j.view() for j in ready],
+            "still_running": [{k: v for k, v in j.view().items() if k != "poll"} for j in running if j not in ready],
+            "next": "./bp job --next --wait 120" if running else "no job left running",
+        }
 
     def start(self, preload: bool = True) -> Worker:
         """Serve in a background thread; the input caches stay on until `stop()`."""

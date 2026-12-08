@@ -1,0 +1,4 @@
+target,config,frozen_at,metric,vars,experiments,h_calls,wape,wql,mase,tuner_trace
+demand,current,2026-12-08 09:17,wape,"dv_mix8,fr_food_index",99,0,0.0574,0.0382,0.813,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/bcf55f480da68e9bf65f1a793ddd4e5e
+price,current,2026-12-08 09:16,wape,"dv_own_uv_rm3,cocoa_price_record_surge,dv_self_uv_lag,palm_oil_supply_constraints_2025",141,0,0.198,0.1334,0.924,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/b007b99f596d341aff2e661ae3373cb1
+volume,current,2026-12-08 09:35,mase,"eu_wheat_production_decline_2024,prod_hu_c10,prod_cz_b08,uv_040221_pt",206,0,0.265,0.1732,1.038,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/064ff4d6994fb9286b60cc8e7282420c

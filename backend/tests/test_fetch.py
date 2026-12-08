@@ -80,7 +80,7 @@ def test_publication_lag_stated_or_conservative_default():
     )
 
 
-def test_prompt_is_generic():
+def test_prompt_is_generic(loaded_db):
     from biscuitpilot import context
 
     task = fetch.build_task("monthly index of something")

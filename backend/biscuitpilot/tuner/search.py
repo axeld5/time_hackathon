@@ -3,7 +3,7 @@
 under the margin rule), so one agent turn explores hundreds of variable sets.
 
     bp search --target price [--from-search "unit value"] [--material palm_oil] [--vars a,b,c] [--top 20]
-              [--start a,b] [--budget 150] [--max-size 8] [--max-time 600] [--note "hypothesis"]
+              [--start a,b] [--budget 150] [--max-size N] [--max-time 600] [--note "hypothesis"]
     bp search --target price --prune --vars a,b,c,d      # backward pruning only: a compliant subset of a set
 
 Pool: `--vars` (explicit names), `--from-search "<words>"` (the `bp search-vars --query` hits),
@@ -14,14 +14,15 @@ target. The pool may mix all of these.
    pool candidate (all in one batched Timestral call per chunk, cli.evaluate_many) and adds the candidate with
    the best mean gain, if it improves the mean at all (`--strict`: only if the gain is >= the margin AND
    positive on every fold). Variables that only help together get in this way; step 2 judges them. It stops
-   when no candidate qualifies, at `--max-size`, or when the budget / time is spent.
-2. Backward pruning: while a kept variable's drop-one gain is under the margin or not positive on every fold
-   (or the set does not beat history only by the margin on every fold), the weakest variable is dropped.
+   when no candidate qualifies, when the budget / time is spent, or at `--max-size` if given (no size limit
+   by default).
+2. Backward pruning: while a kept variable fails its drop-one test (cli.drop_one_issue, config.DROP_ONE_RULE)
+   or the set does not beat history only by the margin on every fold, the weakest variable is dropped.
    The result passes `freeze`'s margin rule by construction (checked with cli.margin_check).
 
 Every evaluated set is a `forecast_experiments` row (note `search <id>: <step>`), so `history`, `ablate` and
-`freeze` see them; sets already run are reused and cost nothing. `--budget` counts NEW experiments (3 folds
-each). Validation folds only: everything goes through cli.evaluate_many -> folds.assert_tuning_allowed.
+`freeze` see them; sets already run are reused and cost nothing. `--budget` counts NEW experiments (every
+validation fold each). Validation folds only: everything goes through cli.evaluate_many -> folds.assert_tuning_allowed.
 
 Output: `path` (each step), `best` (the lowest score seen, rule or not), `compliant` (the set to freeze, with
 the command), `top` (best 5 sets). Inside `bp tune` it runs as an async job of the worker (`./bp job <id>`).
@@ -44,7 +45,6 @@ DEFAULT_BUDGET = 150
 MAX_BUDGET = 600
 DEFAULT_TOP = 20
 MAX_POOL = 80
-DEFAULT_MAX_SIZE = 8
 DEFAULT_MAX_TIME_S = 600
 CHUNK = 6  # variable sets per batched step (holds the worker's model lock: keep it short)
 
@@ -129,13 +129,13 @@ class Search:
         output.emit({"search_id": self.search_id, "evaluated": self.evaluated, **step}, output.Event.PROGRESS)
 
     # ------------------------------------------------------------------ the two phases
-    def forward(self, start: list[str], pool: list[str], max_size: int) -> list[str]:
+    def forward(self, start: list[str], pool: list[str], max_size: int | None = None) -> list[str]:
         current = list(start)
         (cur,) = self.runs([current], "start")
         if cur is None:
             raise ValueError("no budget left to evaluate the start set")
         rnd = 0
-        while len(current) < max_size and not self.out_of_budget:
+        while (max_size is None or len(current) < max_size) and not self.out_of_budget:
             rnd += 1
             cands = [c for c in pool if c not in current]
             if not cands:
@@ -193,9 +193,9 @@ class Search:
                     return None
                 for v, w in zip(current, without):
                     gain, per_fold = self.gains(w, full)
-                    if not self.passes(gain, per_fold) and (weakest is None or gain < weakest[0]):
-                        why = "below the margin" if gain < self.min_gain else "not positive on every fold"
-                        weakest = (gain, v, why)
+                    issue = cli.drop_one_issue(v, gain, per_fold, self.metric, self.min_gain)
+                    if issue is not None and (weakest is None or gain < weakest[0]):
+                        weakest = (gain, v, issue.kind.value)
             if weakest is None and base is not None:
                 gain, per_fold = self.gains(base, full)
                 if any(g < self.min_gain for g in per_fold.values()):  # the set vs history only, fold by fold
@@ -242,7 +242,7 @@ def run(
     pool: list[str],
     start: list[str] | None = None,
     budget: int = DEFAULT_BUDGET,
-    max_size: int = DEFAULT_MAX_SIZE,
+    max_size: int | None = None,
     max_time_s: float = DEFAULT_MAX_TIME_S,
     metric: str | None = None,
     note: str = "",
@@ -316,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--top", type=int, default=DEFAULT_TOP, help=f"candidates taken from search-vars (max {MAX_POOL})")
     p.add_argument("--start", default="", help="initial set (default: history only)")
     p.add_argument("--budget", type=int, default=DEFAULT_BUDGET, help=f"new experiments at most (max {MAX_BUDGET})")
-    p.add_argument("--max-size", type=int, default=DEFAULT_MAX_SIZE)
+    p.add_argument("--max-size", type=int, default=None, help="largest set (default: no limit)")
     p.add_argument("--max-time", type=float, default=DEFAULT_MAX_TIME_S, help="seconds")
     p.add_argument("--prune", action="store_true", help="backward pruning of --vars only")
     p.add_argument("--strict", action="store_true", help="forward steps must pass the margin rule themselves")

@@ -124,18 +124,26 @@ class ExitReason(StrEnum):
     ERROR = "error"
 
 
-def exit_reason(export: dict, returncode: int) -> ExitReason:
+def exit_reason(export: dict, returncode: int, timed_out: bool = False) -> ExitReason:
+    """`timed_out`: the run lasted its whole time limit (Vibe prints `Stopped: deadline` and exits non-zero
+    without saying why in its export)."""
     text = " ".join(str(export.get(k) or "") for k in ("outcome", "stop_reason")).lower()
     for reason, words in (
         (ExitReason.TURN_LIMIT, ("turn",)),
-        (ExitReason.TIME_LIMIT, ("time",)),
+        (ExitReason.TIME_LIMIT, ("time", "deadline")),
         (ExitReason.PRICE_LIMIT, ("price", "cost", "budget")),
         (ExitReason.TOKEN_LIMIT, ("token",)),
         (ExitReason.FINISHED, ("finish", "complete", "success", "done")),
     ):
         if any(w in text for w in words):
             return reason
-    return ExitReason.FINISHED if returncode == 0 else ExitReason.ERROR
+    match returncode, timed_out:
+        case 0, _:
+            return ExitReason.FINISHED
+        case _, True:
+            return ExitReason.TIME_LIMIT
+        case _:
+            return ExitReason.ERROR
 
 
 def run_cost(export: dict) -> float | None:
@@ -281,7 +289,8 @@ def vibe_run(
             export = json.loads(export_path.read_text()) if export_path.exists() else {}
             duration_s = time.monotonic() - started
             cost_usd = run_cost(export)
-            reason = exit_reason(export, returncode)
+            timed_out = limits.time_limit_s is not None and duration_s >= limits.time_limit_s
+            reason = exit_reason(export, returncode, timed_out)
             usage = export.get("usage") or {}
             if answer_gen:
                 answer_gen.update(

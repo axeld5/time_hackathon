@@ -56,11 +56,20 @@ web page, PDF or ZIP) with one value per month (or per day or week; per quarter 
 finer exists), covering {start_year} to the most recent period. Prefer official statistics offices,
 international organisations and central banks, whose data portals or APIs return CSV or JSON. Open the pages
 and check that the link is a data file and what it contains.
+These APIs answer CSV directly (look the dataset code and series key up on their pages first):
+- Eurostat: https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/<DATASET>/<KEY>?format=SDMX-CSV&startPeriod={start_year}-01
+  (e.g. ei_bsco_m/M.BS-CSMCI.SA.BAL.EU27_2020 = EU consumer confidence; the last key part is the country);
+  date column TIME_PERIOD, value column OBS_VALUE.
+- ECB: https://data-api.ecb.europa.eu/service/data/<FLOW>/<KEY>?format=csvdata&startPeriod={start_year}-01
+  (e.g. EXR/M.USD.EUR.SP00.A = monthly US dollars per euro); date column TIME_PERIOD, value column OBS_VALUE.
+A site that answers with a bot challenge, a login or a cookie wall is not usable: take another publisher.
 Report: whether you found one, the dataset name, the publisher, the landing page URL, the direct download
 URL, the file format, the frequency, the unit, the licence, how many months after the end of a period its
 value is published (as stated by the publisher, if stated), the names of the date column and of the value
 column in the file, and, if the file holds several series, a column=value filter selecting the requested one.
-Only report what you saw on the pages you opened."""
+Only report what you saw on the pages you opened. Time is short: once the data file is verified, answer at
+once. Do not open extra pages for the licence, the landing page or the release timing; leave them empty if
+you have not already seen them."""
 
 
 class FoundSeries(BaseModel):

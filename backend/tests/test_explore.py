@@ -191,6 +191,10 @@ def _add_series(index_id: str, name: str, values: np.ndarray, periods) -> None:
         "fred_pcocousdm@hazelnuts",
         "weekdays",  # a calendar ('known') variable
         "yoy(lag(yoy(lag(yoy(lag(yoy(fred_pcocousdm, 1)))))))",
+        "mean(fred_pcocousdm)",
+        "mean(" + ", ".join(["fred_pcocousdm"] * 9) + ")",
+        "sub(fred_pcocousdm)",
+        "mean(fred_pcocousdm, zscore(fred_pcocousdm), fred_pcocousdm)",  # a repeated term = a hidden weight
     ],
 )
 def test_derive_refuses_bad_expressions(loaded_db, expr):
@@ -238,6 +242,30 @@ def test_derived_variable_is_point_in_time(loaded_db):
     # and through the model inputs, at every fold, like any 'past' covariate
     inputs = features.build_inputs("price", ["dv_pit"], d1)
     assert inputs["past_names"] == ["dv_pit"] and np.isfinite(inputs["past_covariates"]).all()
+
+
+def test_composite_is_the_mean_of_its_parts(loaded_db):
+    """mean(...) averages its expressions where they have values; sub(a, b) is a spread."""
+    periods = config.periods(config.HISTORY_START, config.periods_between(config.HISTORY_START, config.HISTORY_END))
+    rng = np.random.default_rng(2)
+    _add_series("EXT/cmp_a/lag1", "ext_cmp_a", 100 + np.cumsum(rng.normal(0, 1, len(periods))), periods)
+    _add_series("EXT/cmp_b/lag2", "ext_cmp_b", 50 + np.cumsum(rng.normal(0, 1, len(periods))), periods)
+    derived.define("price", "cmp_za", "zscore(ext_cmp_a)")
+    derived.define("price", "cmp_zb", "zscore(ext_cmp_b)")
+    res = derived.define("price", "cmp", "mean(zscore(ext_cmp_a), zscore(ext_cmp_b))", "composite")
+    assert res["publication_lag"] == 2 and res["inputs"] == ["ext_cmp_a", "ext_cmp_b"]
+    derived.define("price", "cmp_spread", "sub(dv_cmp_za, dv_cmp_zb)")
+    d = config.VALIDATION_DECISIONS[0]
+    ids = features.series_ids_for("price")
+    hist = features.history_index(config.add_periods(d, -config.target_lag("price")))
+    a, b, m, sp = (
+        derived.values(n, "price", ids, hist, d) for n in ("dv_cmp_za", "dv_cmp_zb", "dv_cmp", "dv_cmp_spread")
+    )
+    both = np.isfinite(a) & np.isfinite(b)
+    np.testing.assert_allclose(m[both], (a[both] + b[both]) / 2)
+    only_a = np.isfinite(a) & ~np.isfinite(b)  # input b is published a month later
+    np.testing.assert_allclose(m[only_a], a[only_a])
+    np.testing.assert_allclose(sp[both], a[both] - b[both])
 
 
 def test_derived_variable_is_a_candidate_everywhere(loaded_db, capsys):
@@ -303,18 +331,22 @@ def test_search_finds_the_known_good_set(monkeypatch):
     monkeypatch.setattr(cli, "experiments_df", lambda *a, **k: pd.DataFrame())
     monkeypatch.setattr(cli, "_write_rows", lambda run_id, target, vs, res, note, agent, tid: written.append(note))
     res = search.run("demand", ["d", "c", "e", "a", "b"], budget=100, metric="wape")
-    assert sorted(res["compliant"]["vars"]) == ["a", "b"]
-    assert res["compliant"]["passes_margin_rule"] and res["compliant"]["delta_vs_baseline"] == pytest.approx(-0.04)
+    # c helps a little on every fold: kept (DropOneRule.POSITIVE); e costs fold 3 more than the margin: pruned
+    assert sorted(res["compliant"]["vars"]) == ["a", "b", "c"]
+    assert res["compliant"]["passes_margin_rule"] and res["compliant"]["delta_vs_baseline"] == pytest.approx(-0.0405)
     assert set(res["best"]["vars"]) >= {"a", "b"} and res["best"]["score"] <= res["compliant"]["score"]
     actions = [p["action"] for p in res["path"]]
-    assert actions[:2] == ["add a", "add b"] and any(a.startswith("drop") for a in actions)  # c / e pruned
+    assert actions[:2] == ["add a", "add b"] and "drop e" in actions
     assert res["evaluated"] == len(written) and all(n.startswith(f"search {res['search_id']}: ") for n in written)
     strict = search.run("demand", ["d", "c", "e", "a", "b"], budget=100, metric="wape", rule=search.ForwardRule.MARGIN)
     assert sorted(strict["compliant"]["vars"]) == ["a", "b"]
     small = search.run("demand", ["d", "c", "e", "a", "b"], budget=4, metric="wape")  # out of budget early
     assert small["evaluated"] <= 4 and small["stopped"] == "budget"
     pruned = search.run("demand", ["a", "b", "c", "d"], budget=100, metric="wape", prune_only=True)
-    assert sorted(pruned["compliant"]["vars"]) == ["a", "b"]
+    assert sorted(pruned["compliant"]["vars"]) == ["a", "b", "c"]
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.MARGIN)  # the strict rule drops c too
+    strict = search.run("demand", ["a", "b", "c", "d"], budget=100, metric="wape", prune_only=True)
+    assert sorted(strict["compliant"]["vars"]) == ["a", "b"]
 
 
 def test_search_on_fixture_data_records_its_experiments(loaded_db, capsys):
@@ -364,6 +396,7 @@ def test_freeze_refusal_names_the_failures_and_the_compliant_subset(monkeypatch)
 
     monkeypatch.setattr(cli, "RunIndex", Index)
     monkeypatch.setattr(cli, "find_run", lambda t, vs, hs=None: runs.get(frozenset(vs)))
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.MARGIN)  # b helps by 0.0003 only
     issues = cli.margin_check("demand", ["a", "b"], "wape", 0.003)
     msg = cli.refusal("demand", ["a", "b"], issues, "wape", 0.003)
     assert "b: dropping it costs only" in msg and "Failing variables: b" in msg
@@ -404,6 +437,32 @@ def test_web_agent_tools_are_async_jobs(served, monkeypatch):
     assert bad["returncode"] == 2
 
 
+def test_job_next_returns_whichever_job_finishes_first(served, monkeypatch):
+    from biscuitpilot.discover import fetch
+
+    monkeypatch.setattr(fetch, "fetch", _slow_fetch)
+    url = served.register({"BP_AGENT": "vibe", "BP_SESSION_ID": "tune-test-next"})
+    me = worker.Worker.token(url)
+    nothing = output.parse(served.run(["job", "--next", "--wait", "5"], {}, me)["stdout"])
+    assert nothing["finished"] == [] and nothing["next"] == "no job left running"  # returns at once
+    ids = {
+        output.parse(served.run(["fetch-series", "--target", "price", "--query", q], {}, me)["stdout"])["job_id"]
+        for q in ("monthly freight index", "monthly energy index")
+    }
+    seen: set[str] = set()
+    for _ in range(4):
+        got = output.parse(served.run(["job", "--next", "--wait", "30"], {}, me)["stdout"])
+        assert got["finished"], got  # waited for one
+        assert all(j["status"] == "done" and j["result"]["name"] == "ext_fake_series" for j in got["finished"])
+        seen |= {j["job_id"] for j in got["finished"]}
+        if seen == ids:
+            break
+    assert seen == ids
+    again = output.parse(served.run(["job", "--next", "--wait", "0"], {}, me)["stdout"])
+    assert again["finished"] == []  # each result is delivered once
+    assert served.drain(url, 1) == []
+
+
 def test_search_is_an_async_job_through_the_wrapper(served, monkeypatch, tmp_path):
     import subprocess
 
@@ -433,6 +492,22 @@ def test_bp_job_needs_the_worker(capsys):
 
 
 # --------------------------------------------------------------------------- audit
+def test_audit_outside_is_a_parent_path_not_jq():
+    flagged = {
+        "cat ../README.md": True,
+        "cd .. && ls": True,
+        "ls ..": True,
+        "ls ~/": True,
+        "./bp derive --list | tail -1 | jq '.. | objects | select(has(\"expr\"))'": False,
+        './bp sql "SELECT 1" | jq -r \'.rows[] | .[2] + ".." + .[3]\'': False,
+    }
+    for cmd, want in flagged.items():
+        got = any(
+            w["violation"] == "outside the workspace" for w in run.audit([{"tool": "bash", "input": {"command": cmd}}])
+        )
+        assert got is want, cmd
+
+
 def test_audit_flags_background_jobs_long_sleeps_and_tmp():
     cmds = {
         'nohup ./bp fetch-series --target demand --query "x" > /tmp/fetch1.log 2>&1 &': {
@@ -575,3 +650,69 @@ def test_memory_summary_reads_no_holdout_table(loaded_db, monkeypatch):
     memory.summary(info)
     assert seen and not any("holdout" in s or "tuning_runs" in s or "backtests" in s for s in seen)
     memo.clear()
+
+
+def test_auto_freeze_finishes_missing_drop_one_runs(monkeypatch):
+    """A session set that beats history on every fold but whose drop-one runs Vibe never finished is
+    ablated and frozen, rather than skipped (h3-209M price, 2026-12-08)."""
+    best, ok = ["a", "b"], ["c", "d"]
+    ablated: list[list[str]] = []
+    runs = [
+        {"agent": "vibe", "ts": "2", "vars": best, "mean_wape": 0.18},
+        {"agent": "vibe", "ts": "2", "vars": ok, "mean_wape": 0.19},
+    ]
+
+    def check(target, vs, metric, min_gain, index):
+        match vs:
+            case ["a", "b"]:
+                return [cli.MarginIssue(cli.Violation.FOLD_GAIN, "fold 4", fold="f4", gain=0.001)]
+            case ["c", "d"] if not ablated:
+                return [cli.MarginIssue(cli.Violation.NO_ABLATION, f"{v}: no run", v) for v in vs]
+        return []
+
+    class Index:
+        def __init__(self, target):
+            pass
+
+        def get(self, vs):
+            return {"mean_wape": 0.19}
+
+    monkeypatch.setattr(cli, "runs", lambda target: runs)
+    monkeypatch.setattr(cli, "margin_check", check)
+    monkeypatch.setattr(cli, "ablate", lambda target, vs, *a: ablated.append(vs))
+    monkeypatch.setattr(cli, "RunIndex", Index)
+    monkeypatch.setattr(cli, "baseline", lambda target: None)
+    monkeypatch.setattr(cli, "freeze", lambda target, vs, why, *a: {"vars": vs, "why": why})
+    out = run.auto_freeze("price", "s", "1", "wape", 0.003, "time_limit")
+    assert ablated == [ok] and out["vars"] == ok and "passes the margin rule" in out["why"]
+
+
+def test_deadline_stop_is_a_time_limit():
+    from biscuitpilot.tracing import ExitReason, exit_reason
+
+    assert exit_reason({}, 1, timed_out=True) is ExitReason.TIME_LIMIT
+    assert exit_reason({"outcome": "Stopped: deadline"}, 1) is ExitReason.TIME_LIMIT
+    assert exit_reason({}, 1) is ExitReason.ERROR and exit_reason({}, 0, timed_out=True) is ExitReason.FINISHED
+
+
+def test_worker_lock_is_first_come_first_served():
+    import threading
+    import time
+
+    from biscuitpilot.tuner.worker import FairLock
+
+    lock, order = FairLock(), []
+
+    def search():  # takes the lock again right after each step
+        for i in range(3):
+            with lock:
+                order.append(f"step{i}")
+                time.sleep(0.05)
+
+    t = threading.Thread(target=search)
+    t.start()
+    time.sleep(0.02)
+    with lock:  # queued during step0: served before step1
+        order.append("freeze")
+    t.join()
+    assert order.index("freeze") == 1
