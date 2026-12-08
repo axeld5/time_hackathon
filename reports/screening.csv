@@ -3,17 +3,17 @@ demand,all,1,imp_283630_pl,0.4091,0.4091,3,101,1,dropped,True,2024-09-01
 demand,all,2,imp_170199_all,0.3985,0.3985,5,99,1,dropped,True,2024-09-01
 demand,all,3,dv_cocoa_yoy,0.3881,-0.3881,6,86,1,dropped,True,2024-09-01
 demand,all,4,uv_250100_mg,0.3869,0.3869,7,93,1,dropped,True,2024-09-01
-demand,all,5,imp_291241_it,0.3602,0.3602,8,96,1,dropped,True,2024-09-01
-demand,all,6,imp_080222_tr,0.3549,-0.3549,6,98,1,dropped,True,2024-09-01
-demand,all,7,imp_170211_ie,0.3547,-0.3547,7,97,1,dropped,True,2024-09-01
-demand,all,8,prod_es_c107,0.3536,0.3536,3,101,1,dropped,True,2024-09-01
-demand,all,9,imp_151190_be,0.3518,0.3518,8,96,1,dropped,True,2024-09-01
-demand,all,10,imp_180310_es,0.3517,-0.3517,4,100,1,dropped,True,2024-09-01
-demand,all,11,imp_170199_be,0.3494,0.3494,5,99,1,dropped,True,2024-09-01
-demand,all,12,imp_110710_gb,0.3398,0.3398,3,101,1,dropped,True,2024-09-01
-demand,all,13,imp_283630_us,0.3355,0.3355,8,96,1,dropped,True,2024-09-01
-demand,all,14,uv_230230_be,0.333,0.333,5,99,1,dropped,True,2024-09-01
-demand,all,15,prod_mk_c10,0.3301,-0.3301,7,97,1,dropped,True,2024-09-01
+demand,all,5,dv_haz_tr_yoy,0.3756,-0.3756,6,86,1,dropped,True,2024-09-01
+demand,all,6,imp_291241_it,0.3602,0.3602,8,96,1,dropped,True,2024-09-01
+demand,all,7,dv_haz_tr_lag2,0.3549,-0.3549,4,98,1,dropped,True,2024-09-01
+demand,all,8,imp_080222_tr,0.3549,-0.3549,6,98,1,dropped,True,2024-09-01
+demand,all,9,imp_170211_ie,0.3547,-0.3547,7,97,1,dropped,True,2024-09-01
+demand,all,10,prod_es_c107,0.3536,0.3536,3,101,1,dropped,True,2024-09-01
+demand,all,11,imp_151190_be,0.3518,0.3518,8,96,1,dropped,True,2024-09-01
+demand,all,12,imp_180310_es,0.3517,-0.3517,4,100,1,dropped,True,2024-09-01
+demand,all,13,imp_170199_be,0.3494,0.3494,5,99,1,dropped,True,2024-09-01
+demand,all,14,imp_110710_gb,0.3398,0.3398,3,101,1,dropped,True,2024-09-01
+demand,all,15,imp_283630_us,0.3355,0.3355,8,96,1,dropped,True,2024-09-01
 price,all,1,dv_self_uv_lag,0.455,0.4513,3,99,63,dropped,True,2024-09-01
 price,all,2,dv_own_uv,0.4055,0.3892,3,99,67,dropped,True,2024-09-01
 price,all,3,dv_own_price_yoy,0.397,0.3871,3,87,64,dropped,True,2024-09-01
@@ -70,10 +70,10 @@ price,hazelnuts,8,uv_080222_tr@hazelnuts,0.4556,0.4556,3,99,3,dropped,True,2024-
 price,hazelnuts,9,uv_040510_dk@hazelnuts,0.4509,-0.4509,5,69,4,not tried,False,2024-09-01
 price,hazelnuts,10,uv_040510_de@hazelnuts,0.4483,-0.4483,4,98,4,not tried,True,2024-09-01
 price,hazelnuts,11,uv_180310_cm@hazelnuts,0.4473,0.4473,6,89,4,dropped,True,2024-09-01
-price,hazelnuts,12,uv_180310_all@hazelnuts,0.4324,0.4324,8,92,4,dropped,True,2024-09-01
-price,hazelnuts,13,uv_040510_all@hazelnuts,0.4291,-0.4291,5,97,4,dropped,True,2024-09-01
-price,hazelnuts,14,uv_040510_nl@hazelnuts,0.4225,-0.4225,5,97,4,not tried,True,2024-09-01
-price,hazelnuts,15,uv_180310_gh@hazelnuts,0.4196,0.4196,7,84,4,not tried,False,2024-09-01
+price,hazelnuts,12,dv_haz_uv_yoy@hazelnuts,0.4439,0.4439,7,83,4,not tried,False,2024-09-01
+price,hazelnuts,13,uv_180310_all@hazelnuts,0.4324,0.4324,8,92,4,dropped,True,2024-09-01
+price,hazelnuts,14,uv_040510_all@hazelnuts,0.4291,-0.4291,5,97,4,dropped,True,2024-09-01
+price,hazelnuts,15,uv_040510_nl@hazelnuts,0.4225,-0.4225,5,97,4,not tried,True,2024-09-01
 price,honey,1,ext_fao_food_price_index_nominal_indices_fro@honey,0.5001,0.5001,6,96,4,not tried,True,2024-09-01
 price,honey,2,fred_proilusdm@honey,0.4828,0.4828,8,94,4,not tried,True,2024-09-01
 price,honey,3,uv_151110_all@honey,0.472,0.472,7,95,4,not tried,True,2024-09-01
@@ -190,10 +190,10 @@ price,salt,8,uv_110100_mu@salt,0.3311,0.1469,3,99,3,not tried,False,2024-09-01
 price,salt,9,uv_110811_be@salt,0.331,0.1265,3,99,3,not tried,True,2024-09-01
 price,salt,10,uv_283630_tr@salt,0.3297,0.21,4,97,3,not tried,True,2024-09-01
 price,salt,11,uv_110100_all@salt,0.3257,0.217,4,98,3,not tried,False,2024-09-01
-price,salt,12,prod_lv_c107@salt,0.3232,-0.2086,7,95,3,not tried,False,2024-09-01
-price,salt,13,fred_exuseu@salt,0.3207,-0.1747,3,99,3,not tried,True,2024-09-01
-price,salt,14,uv_151190_be@salt,0.3171,0.1587,5,95,3,not tried,True,2024-09-01
-price,salt,15,prod_bg_c11@salt,0.3154,0.1094,6,96,3,not tried,False,2024-09-01
+price,salt,12,dv_haz_uv_yoy@salt,0.3246,0.0608,6,84,3,not tried,False,2024-09-01
+price,salt,13,prod_lv_c107@salt,0.3232,-0.2086,7,95,3,not tried,False,2024-09-01
+price,salt,14,fred_exuseu@salt,0.3207,-0.1747,3,99,3,not tried,True,2024-09-01
+price,salt,15,uv_151190_be@salt,0.3171,0.1587,5,95,3,not tried,True,2024-09-01
 price,skimmed_milk_powder,1,fred_pbarlusdm@skimmed_milk_powder,0.5822,0.5822,6,96,4,not tried,True,2024-09-01
 price,skimmed_milk_powder,2,dv_own_uv_yoy@skimmed_milk_powder,0.556,0.556,3,87,4,not tried,True,2024-09-01
 price,skimmed_milk_powder,3,dv_own_price_yoy@skimmed_milk_powder,0.5463,0.5463,3,87,4,not tried,True,2024-09-01
@@ -255,20 +255,20 @@ price,vanillin,13,uv_040510_it@vanillin,0.3404,0.3404,6,39,2,not tried,False,202
 price,vanillin,14,uv_180310_all@vanillin,0.3354,-0.3354,4,49,3,not tried,True,2024-09-01
 price,vanillin,15,uv_180400_all@vanillin,0.3335,-0.3335,8,49,3,not tried,False,2024-09-01
 price,wheat_bran,1,prod_tr_c1051@wheat_bran,0.3408,0.0827,8,91,4,not tried,False,2024-09-01
-price,wheat_bran,2,imp_040210_ie@wheat_bran,0.3295,-0.0076,6,93,4,not tried,False,2024-09-01
-price,wheat_bran,3,imp_040900_ar@wheat_bran,0.3204,-0.114,6,93,4,not tried,False,2024-09-01
-price,wheat_bran,4,prod_lt_c104@wheat_bran,0.3129,-0.0152,3,96,4,not tried,False,2024-09-01
-price,wheat_bran,5,uv_292320_all@wheat_bran,0.3081,-0.0034,8,82,4,not tried,False,2024-09-01
-price,wheat_bran,6,fred_pwheamtusdm@wheat_bran,0.3038,0.0856,5,94,4,not tried,True,2024-09-01
-price,wheat_bran,7,uv_180310_gh@wheat_bran,0.3002,0.0013,6,83,4,not tried,False,2024-09-01
-price,wheat_bran,8,prod_tr_b08@wheat_bran,0.2979,0.1163,8,91,4,not tried,True,2024-09-01
-price,wheat_bran,9,prod_de_c1106@wheat_bran,0.2952,-0.1421,3,96,4,not tried,False,2024-09-01
-price,wheat_bran,10,uv_230230_nl@wheat_bran,0.2941,-0.0817,7,91,3,not tried,False,2024-09-01
-price,wheat_bran,11,imp_110100_vn@wheat_bran,0.2879,-0.2784,4,95,4,not tried,False,2024-09-01
-price,wheat_bran,12,imp_230230_nl@wheat_bran,0.2877,0.0819,6,96,3,not tried,False,2024-09-01
-price,wheat_bran,13,imp_151190_nl@wheat_bran,0.2874,0.1606,4,95,4,not tried,False,2024-09-01
-price,wheat_bran,14,prod_lt_c20@wheat_bran,0.2874,0.0664,7,92,4,not tried,False,2024-09-01
-price,wheat_bran,15,imp_040221_it@wheat_bran,0.2873,0.2873,7,92,4,not tried,False,2024-09-01
+price,wheat_bran,2,dv_haz_uv_yoy@wheat_bran,0.3305,-0.1285,6,81,4,not tried,False,2024-09-01
+price,wheat_bran,3,imp_040210_ie@wheat_bran,0.3295,-0.0076,6,93,4,not tried,False,2024-09-01
+price,wheat_bran,4,imp_040900_ar@wheat_bran,0.3204,-0.114,6,93,4,not tried,False,2024-09-01
+price,wheat_bran,5,prod_lt_c104@wheat_bran,0.3129,-0.0152,3,96,4,not tried,False,2024-09-01
+price,wheat_bran,6,uv_292320_all@wheat_bran,0.3081,-0.0034,8,82,4,not tried,False,2024-09-01
+price,wheat_bran,7,fred_pwheamtusdm@wheat_bran,0.3038,0.0856,5,94,4,not tried,True,2024-09-01
+price,wheat_bran,8,uv_180310_gh@wheat_bran,0.3002,0.0013,6,83,4,not tried,False,2024-09-01
+price,wheat_bran,9,prod_tr_b08@wheat_bran,0.2979,0.1163,8,91,4,not tried,True,2024-09-01
+price,wheat_bran,10,prod_de_c1106@wheat_bran,0.2952,-0.1421,3,96,4,not tried,False,2024-09-01
+price,wheat_bran,11,uv_230230_nl@wheat_bran,0.2941,-0.0817,7,91,3,not tried,False,2024-09-01
+price,wheat_bran,12,imp_110100_vn@wheat_bran,0.2879,-0.2784,4,95,4,not tried,False,2024-09-01
+price,wheat_bran,13,imp_230230_nl@wheat_bran,0.2877,0.0819,6,96,3,not tried,False,2024-09-01
+price,wheat_bran,14,imp_151190_nl@wheat_bran,0.2874,0.1606,4,95,4,not tried,False,2024-09-01
+price,wheat_bran,15,prod_lt_c20@wheat_bran,0.2874,0.0664,7,92,4,not tried,False,2024-09-01
 price,wheat_flour,1,uv_110811_be@wheat_flour,0.5585,0.5585,4,98,4,dropped,True,2024-09-01
 price,wheat_flour,2,uv_110811_all@wheat_flour,0.5567,0.5567,4,98,4,dropped,True,2024-09-01
 price,wheat_flour,3,uv_110811_it@wheat_flour,0.5424,0.5424,3,99,4,dropped,True,2024-09-01

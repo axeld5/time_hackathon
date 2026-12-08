@@ -88,7 +88,7 @@ SQL. Use it to find leads and lags, breaks, the flows and materials that dominat
 A new candidate `dv_<name>` built from existing series, without code. Functions: `lag(x, k)` (k = 1..24
 months later), `diff(x)`, `yoy(x)` (x / x 12 months earlier - 1), `ratio(a, b)`, `mul(a, b)`,
 `rolling_mean(x, k)` (trailing, k = 2..24), `zscore(x)` (from past values only), `sub(a, b)` (a spread),
-`mean(x1, ..., xn)` (2 to 8 expressions: a composite index), and for `price` / `volume`
+`mean(x1, ..., xn)` (2 to 8 distinct expressions, equal weights: a composite index), and for `price` / `volume`
 `per_flow(<template>)`: each flow gets the catalogue series named by the template with its own
 `{country}` (origin), `{hs6}` (product) or `{nace}` (sector), e.g. `per_flow(uv_{hs6}_all)`. Inputs are
 catalogue names (without `@`), base 'past' variables of `./bp vars` or other `dv_*`. Values are computed as
@@ -183,7 +183,10 @@ The margin is set for your run: it cannot be lowered or overridden from here.
 When a set beats history only on every fold but its members fail drop-one, they usually carry the SAME
 signal (each one is redundant given the others). Put them into one composite variable instead of choosing:
 `./bp derive --name input_costs --expr "mean(zscore(a), zscore(b), zscore(c))"`, then test `dv_input_costs`
-alone and with the variables that are not redundant with it. A composite counts as one variable for the rule.
+alone and with the variables that are not redundant with it. A composite counts as one variable for the rule,
+so build it from ONE hypothesis decided before testing (e.g. "the cocoa-product input costs"), not by trying
+many mixes: each composite you test is another chance to fit noise. Inputs in different units (EUR/kg,
+tonnes, indices) go through `zscore(...)` first; a term cannot be repeated to weight it.
 
 ## Rules
 - Only use `./bp`. Do not read or modify files outside this directory, and do not query databases (other

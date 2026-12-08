@@ -14,8 +14,9 @@ Grammar (parsed here, never evaluated as code):
     ratio(a, b)          a / b (b = 0 -> missing)
     mul(a, b)            a * b
     sub(a, b)            a - b (a spread, e.g. of two z-scores)
-    mean(x1, ..., xn)    the average of 2..8 expressions where they have values (a composite index: put
-                         several redundant signals into ONE variable, usually mean(zscore(a), zscore(b), ...))
+    mean(x1, ..., xn)    the average of 2..8 distinct expressions where they have values (a composite index:
+                         several redundant signals in ONE variable, usually mean(zscore(a), zscore(b), ...)).
+                         No repeated term: equal weights only, so a composite hides no tuned weights.
     rolling_mean(x, k)   trailing mean of the last k periods (2 <= k <= 24)
     zscore(x)            (x - expanding mean) / expanding std, from data up to t only (>= 12 points)
     per_flow(template)   import targets only: each flow gets the catalogue series named by the template with
@@ -197,6 +198,11 @@ def parse(expr: str) -> Call | Input | Template:
             if pos >= len(toks) or toks[pos] != ")":
                 raise DeriveError(f"{fn}() takes {len(kinds)} argument(s): missing ')'")
             pos += 1
+            if fn is Fn.MEAN and len({to_text(a) for a in args}) < len(args):
+                raise DeriveError(
+                    "mean() takes each expression once: repeating one to weight it is a tuning knob the margin "
+                    "rule cannot see"
+                )
             if fn in INT_RANGE:
                 lo, hi = INT_RANGE[fn]
                 if not lo <= args[1] <= hi:

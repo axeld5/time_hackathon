@@ -2,11 +2,13 @@ target,config,frozen_at,metric,vars,experiments,h_calls,wape,wql,mase,tuner_trac
 demand,previous,2026-12-05 12:45,wape,working_days_fr,15,0,0.0587,0.0396,0.829,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/7fd2549e1d743e2dda7b453677971ed1
 demand,previous,2026-12-05 13:21,wape,"working_days_fr,de_biscuit_index",25,0,0.0579,0.0391,0.818,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/5a126ea1d9c909e7f4dbb300d6c4c064
 demand,previous,2026-12-07 23:04,wape,working_days_fr,323,2,0.0587,0.0396,0.829,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/4c68343319e9351988bcf10c8d5f9bc8
-demand,current,2026-12-07 23:32,wape,working_days_fr,289,2,0.0587,0.0396,0.829,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/a05356cb7115bcc310d86664ba3afe29
+demand,previous,2026-12-07 23:32,wape,working_days_fr,289,2,0.0587,0.0396,0.829,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/a05356cb7115bcc310d86664ba3afe29
+demand,current,2026-12-07 23:58,wape,working_days_fr,313,2,0.0587,0.0396,0.829,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/c763f94e22f6a595da0953896dbfd221
 price,previous,2026-12-05 12:48,wape,,35,0,0.2104,0.1414,0.975,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/f3593e87f482e6057997d491246da696
 price,previous,2026-12-05 13:22,wape,"cocoa_price,hs6_total_imports,uv_151110_all@palm_oil,uv_180500_all@fat_reduced_cocoa,uv_040210_all@milk_powder",19,0,0.2063,0.1395,0.942,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6a668a99a8805f8f89921598102ac902
 price,previous,2026-12-07 23:10,wape,,343,1,0.2104,0.1414,0.975,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/8c7b89bce9639194610507564f5e90c0
-price,current,2026-12-07 23:35,wape,,464,0,0.2104,0.1414,0.975,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/68458fb0e2f59fd4afb96f975695075c
+price,previous,2026-12-07 23:35,wape,,464,0,0.2104,0.1414,0.975,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/68458fb0e2f59fd4afb96f975695075c
+price,current,2026-12-08 00:00,wape,"dv_rel_price,dv_w_uv2",388,0,0.2018,0.1349,0.943,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/caf9f46a4e2ff1c92b5ffb0724769cea
 volume,previous,2026-12-05 12:51,mase,,30,0,0.2773,0.1801,1.061,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/8a19c227311995251c397f247fb8618e
 volume,previous,2026-12-05 13:25,mase,,13,2,0.2773,0.1801,1.061,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6c83db3ef2af32429043e0ba88f750e7
 volume,previous,2026-12-07 21:35,mase,,8,0,0.2773,0.1801,1.061,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/bb78dc6fcf87b262dfdf79a5dd8d1c04

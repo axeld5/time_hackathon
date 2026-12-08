@@ -194,6 +194,7 @@ def _add_series(index_id: str, name: str, values: np.ndarray, periods) -> None:
         "mean(fred_pcocousdm)",
         "mean(" + ", ".join(["fred_pcocousdm"] * 9) + ")",
         "sub(fred_pcocousdm)",
+        "mean(fred_pcocousdm, zscore(fred_pcocousdm), fred_pcocousdm)",  # a repeated term = a hidden weight
     ],
 )
 def test_derive_refuses_bad_expressions(loaded_db, expr):
