@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 
 ENV_KEYS = ("BP_SESSION_ID", "BP_AGENT", "BP_METRIC", "BP_MIN_GAIN")  # = tracing.REQUEST_ENV_KEYS
-TIMEOUT_S = 900  # a web-agent tool (fetch-series) may take several minutes
+TIMEOUT_S = 290  # below the agent shell's 300 s: long commands are async jobs (`./bp job <id> --wait`)
 EXIT_UNREACHABLE = 3
 
 

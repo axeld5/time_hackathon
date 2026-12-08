@@ -105,7 +105,13 @@ def _score(run: dict, metric: str) -> float:
 
 # --------------------------------------------------------------------------- core
 def list_variables(target: str) -> list[dict]:
-    return features.available_variables(target, folds.earliest_fold())
+    """Base variables and signals available at the earliest fold, then the derived variables (`bp derive`)."""
+    from ..forecast import derived
+
+    out = features.available_variables(target, folds.earliest_fold())
+    for e in derived.entries(target).to_dict("records"):
+        out.append({"name": e["name"], "kind": "past", "source": "derived", "description": e["description"]})
+    return out
 
 
 def tunable_variables(target: str) -> set[str]:
@@ -127,25 +133,17 @@ def unknown_variables(target: str, variables: list[str]) -> list[str]:
     ]
 
 
-def evaluate(
-    target: str, variables: list[str], model: str | None = None, horizon: int = config.HORIZON, lf=None
-) -> dict:
-    """Forecast every validation fold with `variables`; per-fold and mean metrics. The folds share their
-    database reads (memo) and, when their covariates match, one batched Timestral call."""
-    model = model or config.TIMESTRAL_TUNING_MODEL
-    with memo.active():
-        unknown = unknown_variables(target, variables)
-        if unknown:
-            raise ValueError(
-                f"unknown variables for {target}: {unknown}. Run `bp vars --target {target}` or "
-                f"`bp search-vars --target {target}`."
-            )
-        plans = []
-        for fold in folds.validation_folds(horizon):
-            folds.assert_tuning_allowed(fold, horizon)
-            used = [v for v in variables if features.is_available(target, v, fold)]  # not yet published = absent
-            plans.append((fold, used, features.build_inputs(target, used, fold, horizon)))
-        all_preds = runner.predict_many([inputs for _, _, inputs in plans], model)
+def _fold_plans(target: str, variables: list[str], horizon: int) -> list[tuple]:
+    """(fold, variables used, inputs) per validation fold: a variable not yet published at a fold is absent."""
+    plans = []
+    for fold in folds.validation_folds(horizon):
+        folds.assert_tuning_allowed(fold, horizon)
+        used = [v for v in variables if features.is_available(target, v, fold)]
+        plans.append((fold, used, features.build_inputs(target, used, fold, horizon)))
+    return plans
+
+
+def _summarize(variables: list[str], plans: list[tuple], all_preds: list[dict], model: str, lf=None) -> dict:
     per_fold = []
     for (fold, used, inputs), preds in zip(plans, all_preds):
         act = inputs["actuals"]
@@ -173,6 +171,36 @@ def evaluate(
         "mean_mase": _r(np.nanmean([f["mase"] for f in per_fold]), 3),
         "per_fold": per_fold,
     }
+
+
+def evaluate_many(
+    target: str, var_sets: list[list[str]], model: str | None = None, horizon: int = config.HORIZON, lf=None
+) -> list[dict]:
+    """`evaluate` for several variable sets in one go: every fold of every set is predicted in as few
+    batched Timestral calls as possible (runner.predict_many), the database reads shared (memo)."""
+    model = model or config.TIMESTRAL_TUNING_MODEL
+    with memo.active():
+        unknown = unknown_variables(target, list(dict.fromkeys(v for vs in var_sets for v in vs)))
+        if unknown:
+            raise ValueError(
+                f"unknown variables for {target}: {unknown}. Run `bp vars --target {target}` or "
+                f"`bp search-vars --target {target}`."
+            )
+        plans = [_fold_plans(target, vs, horizon) for vs in var_sets]
+        flat = runner.predict_many([inputs for p in plans for _, _, inputs in p], model)
+    out, k = [], 0
+    for vs, p in zip(var_sets, plans):
+        out.append(_summarize(vs, p, flat[k : k + len(p)], model, lf))
+        k += len(p)
+    return out
+
+
+def evaluate(
+    target: str, variables: list[str], model: str | None = None, horizon: int = config.HORIZON, lf=None
+) -> dict:
+    """Forecast every validation fold with `variables`; per-fold and mean metrics. The folds share their
+    database reads (memo) and, when their covariates match, one batched Timestral call."""
+    return evaluate_many(target, [variables], model, horizon, lf)[0]
 
 
 def _write_rows(
@@ -294,6 +322,47 @@ def find_run(target: str, variables: list[str], history_start=None) -> dict | No
             "per_fold": per_fold,
         }
     return None
+
+
+def _run_entry(run_id: str, g: pd.DataFrame) -> dict:
+    per_fold = {
+        str(pd.Timestamp(r.fold).date()): {m: float(getattr(r, m)) for m in config.TUNING_METRICS}
+        for r in g.itertuples()
+    }
+    return {
+        "run_id": run_id,
+        "vars": list(g["vars"].iloc[0]),
+        **{f"mean_{m}": _r(g[m].mean(), 4) for m in config.TUNING_METRICS},
+        "per_fold": per_fold,
+    }
+
+
+class RunIndex:
+    """The complete experiment runs of a target by variable set (the latest per set), read once: `bp search`
+    and the freeze suggestions look up hundreds of sets without a query each."""
+
+    def __init__(self, target: str, history_start=None):
+        self.target = target
+        self.runs: dict[frozenset[str], dict] = {}
+        df = experiments_df(target, history_start)
+        n_folds = len(config.VALIDATION_DECISIONS)
+        for run_id, g in df.groupby("run_id", sort=False) if len(df) else ():
+            if len(g) >= n_folds:
+                self.runs[frozenset(g["vars"].iloc[0])] = _run_entry(run_id, g)  # later runs overwrite
+
+    def get(self, variables) -> dict | None:
+        return self.runs.get(frozenset(variables))
+
+    def add(self, run_id: str, variables: list[str], res: dict) -> dict:
+        """Record an evaluation (`evaluate` output) written as `run_id`; returns its find_run-style entry."""
+        entry = {
+            "run_id": run_id,
+            "vars": list(variables),
+            **{f"mean_{m}": res[f"mean_{m}"] for m in config.TUNING_METRICS},
+            "per_fold": {f["fold"]: {m: float(f[m]) for m in config.TUNING_METRICS} for f in res["per_fold"]},
+        }
+        self.runs[frozenset(variables)] = entry
+        return entry
 
 
 def run_experiment(target: str, variables: list[str], note: str = "", metric: str | None = None) -> dict:
@@ -431,40 +500,113 @@ def ablate(
 
 
 def margin_check(
-    target: str, variables: list[str], metric: str | None = None, min_gain: float | None = None
+    target: str,
+    variables: list[str],
+    metric: str | None = None,
+    min_gain: float | None = None,
+    index: RunIndex | None = None,
 ) -> list[MarginIssue]:
-    """The margin-rule violations of a candidate frozen set (empty = the rule holds). See the module doc."""
+    """The margin-rule violations of a candidate frozen set (empty = the rule holds). See the module doc.
+    `index` looks the runs up in memory (else one query per set)."""
     metric = resolve_metric(target, metric)
     min_gain = resolve_min_gain(metric, min_gain)
     if not variables:
         return []
-    found = find_run(target, variables)
+    lookup = index.get if index is not None else (lambda vs: find_run(target, list(vs)))
+    found = lookup(variables)
     if found is None:
         raise ValueError("no experiment was run with exactly these variables; run `bp experiment` with them first")
-    baseline(target)  # makes sure the history-only rows exist (auto baseline)
-    base = find_run(target, [])
+    base = lookup([])
+    if base is None:
+        baseline(target)  # makes sure the history-only rows exist (auto baseline)
+        base = find_run(target, [])
+        if index is not None and base is not None:
+            index.runs[frozenset()] = base
     issues = [
-        MarginIssue(Violation.FOLD_GAIN, f"gain {g:+.4f} vs history only on fold {f} < {min_gain}", fold=f, gain=_r(g))
+        MarginIssue(
+            Violation.FOLD_GAIN,
+            f"fold {f}: the set beats history only by {g:+.4f} {metric} "
+            f"({found['per_fold'][f][metric]:.4f} vs {base['per_fold'][f][metric]:.4f}), below the margin {min_gain}",
+            fold=f,
+            gain=_r(g),
+        )
         for f, g in _fold_gains(base, found, metric).items()
         if g < min_gain
     ]
     if len(variables) < 2:
         return issues
     for v in variables:
-        without = find_run(target, [x for x in variables if x != v])
+        without = lookup([x for x in variables if x != v])
         if without is None:
-            issues.append(MarginIssue(Violation.NO_ABLATION, f"no experiment without {v}: run `bp ablate`", v))
+            issues.append(
+                MarginIssue(Violation.NO_ABLATION, f"{v}: no experiment of the set without it (run `bp ablate`)", v)
+            )
             continue
         gains = _fold_gains(without, found, metric)
         gain = without[f"mean_{metric}"] - found[f"mean_{metric}"]
         if gain < min_gain:
             issues.append(
-                MarginIssue(Violation.BELOW_MARGIN, f"dropping {v} costs {gain:+.4f} < {min_gain}", v, gain=_r(gain))
+                MarginIssue(
+                    Violation.BELOW_MARGIN,
+                    f"{v}: dropping it costs only {gain:+.4f} {metric} on the mean (< {min_gain})",
+                    v,
+                    gain=_r(gain),
+                )
             )
         elif any(g <= 0 for g in gains.values()):
-            lost = [f for f, g in gains.items() if g <= 0]
-            issues.append(MarginIssue(Violation.INCONSISTENT, f"{v} does not help on fold(s) {lost}", v, gain=_r(gain)))
+            lost = {f: _r(g) for f, g in gains.items() if g <= 0}
+            issues.append(
+                MarginIssue(
+                    Violation.INCONSISTENT, f"{v}: does not help on fold(s) {lost} (gain <= 0)", v, gain=_r(gain)
+                )
+            )
     return issues
+
+
+def compliant_subset(
+    target: str, variables: list[str], metric: str, min_gain: float, index: RunIndex | None = None
+) -> dict | None:
+    """The best already-evaluated non-empty subset of `variables` that passes the margin rule (no new
+    experiment), or None."""
+    index = index or RunIndex(target)
+    want = set(variables)
+    best = None
+    for vs, run in index.runs.items():
+        if not vs or not vs <= want or vs == want:
+            continue
+        if best is not None and _score(run, metric) >= _score(best, metric):
+            continue
+        if not margin_check(target, list(vs), metric, min_gain, index):
+            best = run
+    return best
+
+
+def refusal(
+    target: str, variables: list[str], issues: list[MarginIssue], metric: str, min_gain: float, human: bool = False
+) -> str:
+    """Why `freeze` refuses, variable by variable and fold by fold, and what to freeze instead."""
+    failing = list(dict.fromkeys(i.variable for i in issues if i.variable))
+    folds_ = list(dict.fromkeys(i.fold for i in issues if i.fold))
+    lines = [f"margin rule ({metric}, min gain {min_gain}) fails for {','.join(variables)}:"]
+    lines += [f"- {i.detail}" for i in issues]
+    if failing:
+        lines.append(f"Failing variables: {','.join(failing)}.")
+    if folds_:
+        lines.append(f"Failing folds (set vs history only): {', '.join(folds_)}.")
+    sub = compliant_subset(target, variables, metric, min_gain)
+    if sub is not None:
+        lines.append(
+            f"Compliant subset already evaluated: {','.join(sub['vars'])} ({metric} {sub[f'mean_{metric}']:.4f}): "
+            f'`./bp freeze --target {target} --vars {",".join(sub["vars"])} --why "..."`.'
+        )
+    else:
+        lines.append(
+            f"No evaluated subset passes yet: `./bp search --target {target} --prune --vars {','.join(variables)}` "
+            'drops the failing variables one by one and returns a set that passes (or freeze "").'
+        )
+    if human:
+        lines.append('Or freeze anyway with --override "<reason>" (recorded in the rationale).')
+    return "\n".join(lines)
 
 
 def freeze(
@@ -490,12 +632,7 @@ def freeze(
         raise ValueError("no experiment was run with exactly these variables; run `bp experiment` with them first")
     issues = margin_check(target, variables, metric, min_gain)
     if issues and not override.strip():
-        raise MarginError(
-            f"margin rule ({metric}, min gain {min_gain}) fails: "
-            + "; ".join(i.detail for i in issues)
-            + ". Run `bp ablate --vars ...` and drop what does not pass"
-            + ("." if agent else ', or freeze anyway with --override "<reason>" (recorded in the rationale).')
-        )
+        raise MarginError(refusal(target, variables, issues, metric, min_gain, human=not agent))
     rationale = why
     if issues:
         rationale += f" [margin override: {override.strip()}; " + "; ".join(i.detail for i in issues) + "]"
