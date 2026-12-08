@@ -3,17 +3,17 @@ demand,all,1,imp_283630_pl,0.4091,0.4091,3,101,1,dropped,True,2024-09-01
 demand,all,2,imp_170199_all,0.3985,0.3985,5,99,1,dropped,True,2024-09-01
 demand,all,3,dv_cocoa_yoy,0.3881,-0.3881,6,86,1,dropped,True,2024-09-01
 demand,all,4,uv_250100_mg,0.3869,0.3869,7,93,1,dropped,True,2024-09-01
-demand,all,5,dv_haz_tr_yoy,0.3756,-0.3756,6,86,1,dropped,True,2024-09-01
-demand,all,6,imp_291241_it,0.3602,0.3602,8,96,1,dropped,True,2024-09-01
-demand,all,7,dv_haz_tr_lag2,0.3549,-0.3549,4,98,1,dropped,True,2024-09-01
-demand,all,8,imp_080222_tr,0.3549,-0.3549,6,98,1,dropped,True,2024-09-01
-demand,all,9,imp_170211_ie,0.3547,-0.3547,7,97,1,dropped,True,2024-09-01
-demand,all,10,prod_es_c107,0.3536,0.3536,3,101,1,dropped,True,2024-09-01
-demand,all,11,imp_151190_be,0.3518,0.3518,8,96,1,dropped,True,2024-09-01
-demand,all,12,imp_180310_es,0.3517,-0.3517,4,100,1,dropped,True,2024-09-01
-demand,all,13,imp_170199_be,0.3494,0.3494,5,99,1,dropped,True,2024-09-01
-demand,all,14,imp_110710_gb,0.3398,0.3398,3,101,1,dropped,True,2024-09-01
-demand,all,15,imp_283630_us,0.3355,0.3355,8,96,1,dropped,True,2024-09-01
+demand,all,5,dv_cimp,0.3818,-0.3818,4,89,1,dropped,True,2024-09-01
+demand,all,6,dv_eu_prod_comp,0.3811,-0.3811,7,86,1,dropped,True,2024-09-01
+demand,all,7,dv_haz_tr_yoy,0.3756,-0.3756,6,86,1,dropped,True,2024-09-01
+demand,all,8,dv_eu4raw,0.3648,-0.3648,7,97,1,dropped,True,2024-09-01
+demand,all,9,imp_291241_it,0.3602,0.3602,8,96,1,dropped,True,2024-09-01
+demand,all,10,dv_mix8,0.3585,-0.3585,7,86,1,dropped,True,2024-09-01
+demand,all,11,dv_haz_tr_lag2,0.3549,-0.3549,4,98,1,dropped,True,2024-09-01
+demand,all,12,imp_080222_tr,0.3549,-0.3549,6,98,1,dropped,True,2024-09-01
+demand,all,13,imp_170211_ie,0.3547,-0.3547,7,97,1,dropped,True,2024-09-01
+demand,all,14,prod_es_c107,0.3536,0.3536,3,101,1,dropped,True,2024-09-01
+demand,all,15,imp_151190_be,0.3518,0.3518,8,96,1,dropped,True,2024-09-01
 price,all,1,dv_self_uv_lag,0.455,0.4513,3,99,63,dropped,True,2024-09-01
 price,all,2,dv_own_uv,0.4055,0.3892,3,99,67,dropped,True,2024-09-01
 price,all,3,dv_own_price_yoy,0.397,0.3871,3,87,64,dropped,True,2024-09-01
@@ -300,20 +300,20 @@ price,wheat_starch,13,uv_040510_de@wheat_starch,0.7129,0.7129,4,98,4,not tried,T
 price,wheat_starch,14,uv_040900_ua@wheat_starch,0.7072,0.7072,3,83,4,not tried,True,2024-09-01
 price,wheat_starch,15,uv_040510_be@wheat_starch,0.7071,0.7071,3,99,4,not tried,True,2024-09-01
 volume,all,1,dv_self_imp,0.1897,0.171,3,99,68,dropped,True,2024-09-01
-volume,all,2,uv_151190_se,0.171,-0.0134,6,65,71,dropped,True,2024-09-01
-volume,all,3,uv_040510_dk,0.1702,0.0046,6,68,71,dropped,True,2024-09-01
-volume,all,4,uv_040210_all,0.1683,-0.0009,5,97,71,dropped,True,2024-09-01
-volume,all,5,fred_exuseu,0.1663,0.0082,7,95,71,dropped,True,2024-09-01
-volume,all,6,uv_040210_de,0.1661,0.0078,5,97,70,dropped,True,2024-09-01
-volume,all,7,dv_cocoa_yoy,0.1651,0.0148,8,82,71,dropped,True,2024-09-01
-volume,all,8,uv_040510_be,0.1627,0.0044,7,95,71,dropped,True,2024-09-01
-volume,all,9,uv_040510_all,0.1619,0.0055,7,95,71,dropped,True,2024-09-01
-volume,all,10,uv_040510_ie,0.1617,0.0112,7,95,71,dropped,True,2024-09-01
-volume,all,11,uv_110811_be,0.161,-0.016,8,94,70,dropped,True,2024-09-01
-volume,all,12,uv_110811_all,0.1608,-0.0018,8,94,71,dropped,True,2024-09-01
-volume,all,13,uv_080222_tr,0.1602,-0.0299,6,96,70,dropped,True,2024-09-01
-volume,all,14,uv_110811_it,0.1596,-0.0203,8,94,70,dropped,True,2024-09-01
-volume,all,15,uv_151110_all,0.1596,0.0437,6,96,71,dropped,True,2024-09-01
+volume,all,2,dv_haz_uv_yoy,0.175,-0.0544,7,83,71,dropped,True,2024-09-01
+volume,all,3,dv_hazel_yoy_idx,0.1713,-0.0456,6,84,71,dropped,True,2024-09-01
+volume,all,4,uv_151190_se,0.171,-0.0134,6,65,71,dropped,True,2024-09-01
+volume,all,5,uv_040510_dk,0.1702,0.0046,6,68,71,dropped,True,2024-09-01
+volume,all,6,uv_040210_all,0.1683,-0.0009,5,97,71,dropped,True,2024-09-01
+volume,all,7,dv_meta2,0.1669,-0.0467,6,74,71,dropped,True,2024-09-01
+volume,all,8,fred_exuseu,0.1663,0.0082,7,95,71,dropped,True,2024-09-01
+volume,all,9,uv_040210_de,0.1661,0.0078,5,97,70,dropped,True,2024-09-01
+volume,all,10,dv_cocoa_yoy,0.1651,0.0148,8,82,71,dropped,True,2024-09-01
+volume,all,11,uv_040510_be,0.1627,0.0044,7,95,71,dropped,True,2024-09-01
+volume,all,12,uv_040510_all,0.1619,0.0055,7,95,71,dropped,True,2024-09-01
+volume,all,13,uv_040510_ie,0.1617,0.0112,7,95,71,dropped,True,2024-09-01
+volume,all,14,uv_110811_be,0.161,-0.016,8,94,70,dropped,True,2024-09-01
+volume,all,15,uv_110811_all,0.1608,-0.0018,8,94,71,dropped,True,2024-09-01
 volume,cane_sugar,1,uv_170114_it@cane_sugar,0.292,0.292,5,61,4,dropped,True,2024-09-01
 volume,cane_sugar,2,uv_170211_dk@cane_sugar,0.2798,0.0081,3,89,4,not tried,True,2024-09-01
 volume,cane_sugar,3,prod_gr_c20@cane_sugar,0.2592,-0.2592,7,95,4,not tried,True,2024-09-01
@@ -330,35 +330,35 @@ volume,cane_sugar,13,prod_fr_c1072@cane_sugar,0.2386,-0.1956,7,95,4,not tried,Tr
 volume,cane_sugar,14,imp_180100_cm@cane_sugar,0.2367,0.0356,8,94,4,not tried,True,2024-09-01
 volume,cane_sugar,15,prod_es_c1072@cane_sugar,0.2361,0.0136,7,95,4,not tried,True,2024-09-01
 volume,fat_reduced_cocoa,1,imp_151110_nl@fat_reduced_cocoa,0.3173,-0.131,7,95,4,dropped,True,2024-09-01
-volume,fat_reduced_cocoa,2,prod_mk_b08@fat_reduced_cocoa,0.2818,-0.0879,6,96,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,3,imp_110100_pt@fat_reduced_cocoa,0.2669,0.1401,5,97,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,4,prod_fr_c102@fat_reduced_cocoa,0.2631,0.09,3,99,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,5,prod_es_c1073@fat_reduced_cocoa,0.2619,0.0337,8,94,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,6,uv_151321_nl@fat_reduced_cocoa,0.2618,-0.104,5,86,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,7,dv_cocoa_yoy@fat_reduced_cocoa,0.2594,-0.0109,5,85,4,not tried,True,2024-09-01
-volume,fat_reduced_cocoa,8,prod_it_c1041@fat_reduced_cocoa,0.2583,-0.0074,8,94,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,9,prod_de_c1073@fat_reduced_cocoa,0.257,0.0858,6,96,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,10,imp_110100_gb@fat_reduced_cocoa,0.2547,-0.0024,5,97,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,11,prod_gr_c1071@fat_reduced_cocoa,0.2495,0.0191,7,95,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,12,uv_080222_es@fat_reduced_cocoa,0.2395,0.1076,8,94,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,13,prod_tr_c1071@fat_reduced_cocoa,0.2389,-0.0512,5,97,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,14,imp_040510_lu@fat_reduced_cocoa,0.2372,0.0748,7,95,4,not tried,False,2024-09-01
-volume,fat_reduced_cocoa,15,prod_lv_c101@fat_reduced_cocoa,0.2368,-0.0426,7,95,4,not tried,False,2024-09-01
-volume,hazelnuts,1,uv_292320_be@hazelnuts,0.2889,0.0109,7,54,4,not tried,False,2024-09-01
-volume,hazelnuts,2,imp_283630_lu@hazelnuts,0.2585,-0.0019,5,97,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,2,dv_meta2@fat_reduced_cocoa,0.3069,-0.0474,4,76,4,not tried,True,2024-09-01
+volume,fat_reduced_cocoa,3,prod_mk_b08@fat_reduced_cocoa,0.2818,-0.0879,6,96,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,4,imp_110100_pt@fat_reduced_cocoa,0.2669,0.1401,5,97,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,5,prod_fr_c102@fat_reduced_cocoa,0.2631,0.09,3,99,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,6,prod_es_c1073@fat_reduced_cocoa,0.2619,0.0337,8,94,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,7,uv_151321_nl@fat_reduced_cocoa,0.2618,-0.104,5,86,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,8,dv_cocoa_yoy@fat_reduced_cocoa,0.2594,-0.0109,5,85,4,not tried,True,2024-09-01
+volume,fat_reduced_cocoa,9,prod_it_c1041@fat_reduced_cocoa,0.2583,-0.0074,8,94,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,10,prod_de_c1073@fat_reduced_cocoa,0.257,0.0858,6,96,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,11,imp_110100_gb@fat_reduced_cocoa,0.2547,-0.0024,5,97,4,not tried,True,2024-09-01
+volume,fat_reduced_cocoa,12,prod_gr_c1071@fat_reduced_cocoa,0.2495,0.0191,7,95,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,13,uv_080222_es@fat_reduced_cocoa,0.2395,0.1076,8,94,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,14,prod_tr_c1071@fat_reduced_cocoa,0.2389,-0.0512,5,97,4,not tried,False,2024-09-01
+volume,fat_reduced_cocoa,15,imp_040510_lu@fat_reduced_cocoa,0.2372,0.0748,7,95,4,not tried,False,2024-09-01
+volume,hazelnuts,1,uv_292320_be@hazelnuts,0.2889,0.0109,7,54,4,dropped,True,2024-09-01
+volume,hazelnuts,2,imp_283630_lu@hazelnuts,0.2585,-0.0019,5,97,4,dropped,True,2024-09-01
 volume,hazelnuts,3,imp_250100_in@hazelnuts,0.2538,-0.0359,3,99,4,dropped,True,2024-09-01
-volume,hazelnuts,4,uv_170211_at@hazelnuts,0.2496,-0.1115,3,60,4,not tried,False,2024-09-01
-volume,hazelnuts,5,prod_hu_c10@hazelnuts,0.245,0.0959,7,95,4,not tried,True,2024-09-01
-volume,hazelnuts,6,dv_own_price_yoy@hazelnuts,0.2361,0.2361,8,82,4,not tried,True,2024-09-01
-volume,hazelnuts,7,uv_170219_nl@hazelnuts,0.2307,-0.0041,5,97,4,not tried,False,2024-09-01
-volume,hazelnuts,8,imp_040210_gb@hazelnuts,0.2292,-0.0274,8,94,4,not tried,True,2024-09-01
-volume,hazelnuts,9,prod_gr_c11@hazelnuts,0.2285,0.0648,8,94,4,not tried,False,2024-09-01
-volume,hazelnuts,10,prod_it_c1071@hazelnuts,0.2265,0.0366,7,95,4,not tried,False,2024-09-01
-volume,hazelnuts,11,ext_gistemp_v4_global_mean_surface_temperatu@hazelnuts,0.2237,0.0001,3,99,4,not tried,True,2024-09-01
-volume,hazelnuts,12,imp_180620_pl@hazelnuts,0.2237,0.1006,4,98,4,not tried,False,2024-09-01
-volume,hazelnuts,13,imp_110100_gb@hazelnuts,0.2222,-0.1042,6,96,4,not tried,False,2024-09-01
-volume,hazelnuts,14,uv_040900_es@hazelnuts,0.2213,-0.0422,7,95,4,not tried,True,2024-09-01
-volume,hazelnuts,15,imp_250100_all@hazelnuts,0.2198,-0.0072,8,94,4,not tried,False,2024-09-01
+volume,hazelnuts,4,uv_170211_at@hazelnuts,0.2496,-0.1115,3,60,4,dropped,True,2024-09-01
+volume,hazelnuts,5,prod_hu_c10@hazelnuts,0.245,0.0959,7,95,4,dropped,True,2024-09-01
+volume,hazelnuts,6,dv_own_price_yoy@hazelnuts,0.2361,0.2361,8,82,4,dropped,True,2024-09-01
+volume,hazelnuts,7,uv_170219_nl@hazelnuts,0.2307,-0.0041,5,97,4,dropped,True,2024-09-01
+volume,hazelnuts,8,imp_040210_gb@hazelnuts,0.2292,-0.0274,8,94,4,dropped,True,2024-09-01
+volume,hazelnuts,9,prod_gr_c11@hazelnuts,0.2285,0.0648,8,94,4,dropped,True,2024-09-01
+volume,hazelnuts,10,prod_it_c1071@hazelnuts,0.2265,0.0366,7,95,4,dropped,True,2024-09-01
+volume,hazelnuts,11,ext_gistemp_v4_global_mean_surface_temperatu@hazelnuts,0.2237,0.0001,3,99,4,dropped,True,2024-09-01
+volume,hazelnuts,12,imp_180620_pl@hazelnuts,0.2237,0.1006,4,98,4,dropped,True,2024-09-01
+volume,hazelnuts,13,imp_110100_gb@hazelnuts,0.2222,-0.1042,6,96,4,dropped,True,2024-09-01
+volume,hazelnuts,14,uv_040900_es@hazelnuts,0.2213,-0.0422,7,95,4,dropped,True,2024-09-01
+volume,hazelnuts,15,imp_250100_all@hazelnuts,0.2198,-0.0072,8,94,4,dropped,True,2024-09-01
 volume,honey,1,dv_cocoa_yoy@honey,0.3427,0.2587,8,82,4,not tried,True,2024-09-01
 volume,honey,2,uv_170211_dk@honey,0.3181,-0.228,8,84,4,not tried,True,2024-09-01
 volume,honey,3,uv_040221_all@honey,0.2841,-0.2354,7,95,4,not tried,True,2024-09-01
@@ -374,51 +374,51 @@ volume,honey,12,prod_mk_c10@honey,0.2532,0.1652,8,94,4,not tried,False,2024-09-0
 volume,honey,13,prod_lv_c101@honey,0.2521,0.1254,8,94,4,not tried,False,2024-09-01
 volume,honey,14,uv_110710_de@honey,0.2488,-0.0546,8,94,4,not tried,False,2024-09-01
 volume,honey,15,uv_110100_vn@honey,0.2478,0.0672,6,65,4,not tried,False,2024-09-01
-volume,lactose,1,uv_151110_be@lactose,0.2746,0.1077,4,95,4,not tried,True,2024-09-01
-volume,lactose,2,uv_151110_all@lactose,0.2717,0.118,5,97,4,not tried,True,2024-09-01
-volume,lactose,3,imp_170211_it@lactose,0.2662,0.1313,5,97,3,not tried,False,2024-09-01
-volume,lactose,4,uv_151110_nl@lactose,0.2657,0.1902,5,97,4,not tried,False,2024-09-01
-volume,lactose,5,fred_psunousdm@lactose,0.2651,0.185,7,95,4,not tried,True,2024-09-01
-volume,lactose,6,uv_080222_es@lactose,0.2615,0.0687,8,94,4,not tried,False,2024-09-01
-volume,lactose,7,uv_151190_all@lactose,0.2605,0.1072,4,98,4,not tried,True,2024-09-01
-volume,lactose,8,uv_080222_nl@lactose,0.2599,0.0056,5,97,4,not tried,False,2024-09-01
-volume,lactose,9,uv_040900_bg@lactose,0.2585,0.0093,4,94,4,not tried,False,2024-09-01
-volume,lactose,10,dv_rel_price@lactose,0.2496,0.1064,5,92,4,not tried,True,2024-09-01
-volume,lactose,11,imp_170199_gb@lactose,0.2452,-0.1105,7,95,4,not tried,False,2024-09-01
-volume,lactose,12,fred_pmaizmtusdm@lactose,0.2451,0.0424,4,98,4,not tried,True,2024-09-01
-volume,lactose,13,imp_283630_nl@lactose,0.2443,0.0517,3,99,4,not tried,False,2024-09-01
-volume,lactose,14,fred_psoybusdm@lactose,0.2439,0.0881,6,96,4,not tried,True,2024-09-01
-volume,lactose,15,imp_180500_de@lactose,0.2437,-0.0274,6,96,4,not tried,False,2024-09-01
+volume,lactose,1,dv_meta2@lactose,0.3019,-0.132,5,75,4,not tried,True,2024-09-01
+volume,lactose,2,dv_x7@lactose,0.2769,-0.0448,7,95,4,not tried,False,2024-09-01
+volume,lactose,3,uv_151110_be@lactose,0.2746,0.1077,4,95,4,not tried,True,2024-09-01
+volume,lactose,4,dv_try_z@lactose,0.2739,0.1354,3,88,4,not tried,True,2024-09-01
+volume,lactose,5,uv_151110_all@lactose,0.2717,0.118,5,97,4,not tried,True,2024-09-01
+volume,lactose,6,imp_170211_it@lactose,0.2662,0.1313,5,97,3,not tried,False,2024-09-01
+volume,lactose,7,uv_151110_nl@lactose,0.2657,0.1902,5,97,4,not tried,False,2024-09-01
+volume,lactose,8,fred_psunousdm@lactose,0.2651,0.185,7,95,4,not tried,True,2024-09-01
+volume,lactose,9,uv_080222_es@lactose,0.2615,0.0687,8,94,4,not tried,False,2024-09-01
+volume,lactose,10,uv_151190_all@lactose,0.2605,0.1072,4,98,4,not tried,True,2024-09-01
+volume,lactose,11,uv_080222_nl@lactose,0.2599,0.0056,5,97,4,not tried,False,2024-09-01
+volume,lactose,12,uv_040900_bg@lactose,0.2585,0.0093,4,94,4,not tried,False,2024-09-01
+volume,lactose,13,dv_mkt_uv2@lactose,0.2515,-0.0375,8,94,4,not tried,False,2024-09-01
+volume,lactose,14,dv_rel_price@lactose,0.2496,0.1064,5,92,4,not tried,True,2024-09-01
+volume,lactose,15,dv_mkt_uv@lactose,0.2464,-0.0581,7,95,4,not tried,False,2024-09-01
 volume,malted_barley_flour,1,uv_180310_gh@malted_barley_flour,0.3705,-0.3705,7,84,3,not tried,False,2024-09-01
 volume,malted_barley_flour,2,fred_psugaisausdm@malted_barley_flour,0.3476,-0.2148,6,96,3,dropped,True,2024-09-01
 volume,malted_barley_flour,3,dv_own_uv_yoy@malted_barley_flour,0.3315,-0.3315,7,83,3,not tried,True,2024-09-01
 volume,malted_barley_flour,4,prod_tr_c1051@malted_barley_flour,0.329,0.329,8,94,3,not tried,False,2024-09-01
 volume,malted_barley_flour,5,uv_170199_be@malted_barley_flour,0.329,-0.329,4,98,3,not tried,False,2024-09-01
-volume,malted_barley_flour,6,dv_self_imp@malted_barley_flour,0.317,0.317,3,99,3,not tried,True,2024-09-01
-volume,malted_barley_flour,7,imp_180400_gb@malted_barley_flour,0.3129,-0.1141,6,96,3,not tried,False,2024-09-01
-volume,malted_barley_flour,8,fred_exuseu@malted_barley_flour,0.31,0.31,7,95,3,not tried,True,2024-09-01
-volume,malted_barley_flour,9,prod_tr_c2013@malted_barley_flour,0.3085,0.3085,3,99,3,not tried,False,2024-09-01
-volume,malted_barley_flour,10,prod_bg_b08@malted_barley_flour,0.3019,0.3019,3,99,3,not tried,False,2024-09-01
-volume,malted_barley_flour,11,imp_040210_ie@malted_barley_flour,0.3008,-0.2518,8,94,3,not tried,False,2024-09-01
-volume,malted_barley_flour,12,fred_ppoilusdm@malted_barley_flour,0.3007,-0.0566,4,98,3,not tried,True,2024-09-01
-volume,malted_barley_flour,13,dv_market_yoy@malted_barley_flour,0.2948,0.2948,3,87,3,not tried,True,2024-09-01
-volume,malted_barley_flour,14,uv_110710_gb@malted_barley_flour,0.2886,0.2886,6,96,2,not tried,False,2024-09-01
-volume,malted_barley_flour,15,imp_110811_be@malted_barley_flour,0.2885,-0.1807,7,95,3,not tried,False,2024-09-01
+volume,malted_barley_flour,6,dv_try_yoy@malted_barley_flour,0.3226,0.3226,4,86,3,not tried,True,2024-09-01
+volume,malted_barley_flour,7,dv_hazel_yoy_idx@malted_barley_flour,0.3187,-0.3187,7,83,3,not tried,True,2024-09-01
+volume,malted_barley_flour,8,dv_self_imp@malted_barley_flour,0.317,0.317,3,99,3,not tried,True,2024-09-01
+volume,malted_barley_flour,9,imp_180400_gb@malted_barley_flour,0.3129,-0.1141,6,96,3,not tried,False,2024-09-01
+volume,malted_barley_flour,10,fred_exuseu@malted_barley_flour,0.31,0.31,7,95,3,not tried,True,2024-09-01
+volume,malted_barley_flour,11,dv_haz_uv_yoy@malted_barley_flour,0.3089,-0.3008,7,83,3,not tried,True,2024-09-01
+volume,malted_barley_flour,12,prod_tr_c2013@malted_barley_flour,0.3085,0.3085,3,99,3,not tried,False,2024-09-01
+volume,malted_barley_flour,13,dv_mix8@malted_barley_flour,0.3062,-0.3062,4,87,3,not tried,False,2024-09-01
+volume,malted_barley_flour,14,prod_bg_b08@malted_barley_flour,0.3019,0.3019,3,99,3,not tried,False,2024-09-01
+volume,malted_barley_flour,15,imp_040210_ie@malted_barley_flour,0.3008,-0.2518,8,94,3,not tried,False,2024-09-01
 volume,milk_powder,1,fred_pmaizmtusdm@milk_powder,0.2947,0.2045,5,97,4,dropped,True,2024-09-01
 volume,milk_powder,2,prod_es_c1073@milk_powder,0.2872,-0.1897,4,98,4,not tried,False,2024-09-01
 volume,milk_powder,3,uv_291241_be@milk_powder,0.2835,0.085,7,67,4,not tried,False,2024-09-01
-volume,milk_powder,4,uv_180100_ec@milk_powder,0.2672,-0.2672,3,99,4,not tried,False,2024-09-01
-volume,milk_powder,5,uv_110100_it@milk_powder,0.2593,-0.2593,7,95,4,not tried,False,2024-09-01
-volume,milk_powder,6,uv_180400_cm@milk_powder,0.2576,-0.1498,3,99,4,not tried,False,2024-09-01
-volume,milk_powder,7,imp_151190_be@milk_powder,0.256,0.256,8,94,4,not tried,False,2024-09-01
-volume,milk_powder,8,uv_170211_ie@milk_powder,0.2506,0.2506,6,85,4,not tried,True,2024-09-01
-volume,milk_powder,9,prod_bg_b08@milk_powder,0.2481,0.075,5,97,4,not tried,False,2024-09-01
-volume,milk_powder,10,fred_pwheamtusdm@milk_powder,0.2474,0.1498,5,97,4,not tried,True,2024-09-01
-volume,milk_powder,11,uv_170114_it@milk_powder,0.2441,0.2441,8,58,4,not tried,True,2024-09-01
-volume,milk_powder,12,uv_170219_all@milk_powder,0.2434,-0.2019,4,88,4,not tried,False,2024-09-01
-volume,milk_powder,13,prod_fr_b08@milk_powder,0.2413,0.2413,7,95,4,not tried,False,2024-09-01
-volume,milk_powder,14,imp_110811_nl@milk_powder,0.239,0.1679,8,94,4,not tried,False,2024-09-01
-volume,milk_powder,15,imp_110710_gb@milk_powder,0.2386,0.2115,3,99,4,not tried,True,2024-09-01
+volume,milk_powder,4,dv_try_yoy@milk_powder,0.2721,0.2651,7,83,4,not tried,True,2024-09-01
+volume,milk_powder,5,uv_180100_ec@milk_powder,0.2672,-0.2672,3,99,4,not tried,False,2024-09-01
+volume,milk_powder,6,dv_hazel_yoy_idx@milk_powder,0.2602,-0.1653,6,84,4,not tried,True,2024-09-01
+volume,milk_powder,7,uv_110100_it@milk_powder,0.2593,-0.2593,7,95,4,not tried,False,2024-09-01
+volume,milk_powder,8,uv_180400_cm@milk_powder,0.2576,-0.1498,3,99,4,not tried,False,2024-09-01
+volume,milk_powder,9,dv_mix8@milk_powder,0.256,-0.1905,8,83,4,not tried,False,2024-09-01
+volume,milk_powder,10,imp_151190_be@milk_powder,0.256,0.256,8,94,4,not tried,False,2024-09-01
+volume,milk_powder,11,uv_170211_ie@milk_powder,0.2506,0.2506,6,85,4,not tried,True,2024-09-01
+volume,milk_powder,12,prod_bg_b08@milk_powder,0.2481,0.075,5,97,4,not tried,False,2024-09-01
+volume,milk_powder,13,fred_pwheamtusdm@milk_powder,0.2474,0.1498,5,97,4,not tried,True,2024-09-01
+volume,milk_powder,14,uv_170114_it@milk_powder,0.2441,0.2441,8,58,4,not tried,True,2024-09-01
+volume,milk_powder,15,uv_170219_all@milk_powder,0.2434,-0.2019,4,88,4,not tried,False,2024-09-01
 volume,palm_kernel_oil,1,dv_self_uv_lag@palm_kernel_oil,0.4047,0.4047,8,78,1,not tried,True,2024-09-01
 volume,palm_kernel_oil,2,dv_own_price_yoy@palm_kernel_oil,0.2901,0.2901,8,53,2,not tried,True,2024-09-01
 volume,palm_kernel_oil,3,dv_rel_price@palm_kernel_oil,0.2872,0.2872,8,70,2,not tried,True,2024-09-01
@@ -430,25 +430,25 @@ volume,palm_kernel_oil,8,imp_180100_ci@palm_kernel_oil,0.2234,-0.0777,8,94,4,not
 volume,palm_kernel_oil,9,uv_170211_de@palm_kernel_oil,0.2228,-0.1005,6,96,4,not tried,False,2024-09-01
 volume,palm_kernel_oil,10,uv_180620_pl@palm_kernel_oil,0.2228,-0.1493,4,91,4,not tried,False,2024-09-01
 volume,palm_kernel_oil,11,uv_040900_gr@palm_kernel_oil,0.2207,0.0907,8,84,4,not tried,False,2024-09-01
-volume,palm_kernel_oil,12,uv_151329_nl@palm_kernel_oil,0.2191,0.0449,5,79,3,not tried,True,2024-09-01
-volume,palm_kernel_oil,13,uv_040900_ro@palm_kernel_oil,0.2185,-0.1915,3,86,4,not tried,False,2024-09-01
-volume,palm_kernel_oil,14,imp_180620_nl@palm_kernel_oil,0.2177,0.2177,6,96,4,not tried,False,2024-09-01
-volume,palm_kernel_oil,15,uv_170211_dk@palm_kernel_oil,0.2175,-0.0609,8,84,4,not tried,True,2024-09-01
+volume,palm_kernel_oil,12,dv_meta2@palm_kernel_oil,0.2191,-0.0644,8,72,4,not tried,True,2024-09-01
+volume,palm_kernel_oil,13,uv_151329_nl@palm_kernel_oil,0.2191,0.0449,5,79,3,not tried,True,2024-09-01
+volume,palm_kernel_oil,14,uv_040900_ro@palm_kernel_oil,0.2185,-0.1915,3,86,4,not tried,False,2024-09-01
+volume,palm_kernel_oil,15,imp_180620_nl@palm_kernel_oil,0.2177,0.2177,6,96,4,not tried,False,2024-09-01
 volume,palm_oil,1,uv_180400_gb@palm_oil,0.2949,0.0059,4,73,4,dropped,True,2024-09-01
 volume,palm_oil,2,prod_lv_c11@palm_oil,0.2703,0.0935,7,95,4,dropped,True,2024-09-01
 volume,palm_oil,3,uv_170199_br@palm_oil,0.2617,0.1986,7,92,4,dropped,True,2024-09-01
 volume,palm_oil,4,prod_tr_b089@palm_oil,0.2607,-0.0275,5,97,4,dropped,True,2024-09-01
-volume,palm_oil,5,uv_040900_es@palm_oil,0.2581,-0.1166,3,99,4,dropped,True,2024-09-01
-volume,palm_oil,6,prod_bg_c20@palm_oil,0.2544,0.1758,6,96,4,dropped,True,2024-09-01
-volume,palm_oil,7,uv_151190_it@palm_oil,0.2544,-0.2544,6,96,3,dropped,True,2024-09-01
-volume,palm_oil,8,prod_tr_b08@palm_oil,0.2541,-0.1154,5,97,4,dropped,True,2024-09-01
-volume,palm_oil,9,imp_180400_nl@palm_oil,0.2533,-0.0073,6,96,4,dropped,True,2024-09-01
-volume,palm_oil,10,uv_040210_dk@palm_oil,0.2497,0.0105,3,79,4,dropped,True,2024-09-01
-volume,palm_oil,11,prod_de_c2014@palm_oil,0.2494,-0.0701,3,99,4,dropped,True,2024-09-01
-volume,palm_oil,12,dv_own_price_yoy@palm_oil,0.2482,0.0151,8,82,4,dropped,True,2024-09-01
-volume,palm_oil,13,uv_180400_all@palm_oil,0.2469,0.0127,7,95,4,dropped,True,2024-09-01
-volume,palm_oil,14,imp_110811_at@palm_oil,0.2419,-0.1261,5,97,4,dropped,True,2024-09-01
-volume,palm_oil,15,uv_170211_all@palm_oil,0.2411,0.1852,4,98,4,dropped,True,2024-09-01
+volume,palm_oil,5,dv_cocoa_yoy_idx@palm_oil,0.2583,0.1155,6,84,4,not tried,False,2024-09-01
+volume,palm_oil,6,uv_040900_es@palm_oil,0.2581,-0.1166,3,99,4,dropped,True,2024-09-01
+volume,palm_oil,7,prod_bg_c20@palm_oil,0.2544,0.1758,6,96,4,dropped,True,2024-09-01
+volume,palm_oil,8,uv_151190_it@palm_oil,0.2544,-0.2544,6,96,3,dropped,True,2024-09-01
+volume,palm_oil,9,prod_tr_b08@palm_oil,0.2541,-0.1154,5,97,4,dropped,True,2024-09-01
+volume,palm_oil,10,imp_180400_nl@palm_oil,0.2533,-0.0073,6,96,4,dropped,True,2024-09-01
+volume,palm_oil,11,uv_040210_dk@palm_oil,0.2497,0.0105,3,79,4,dropped,True,2024-09-01
+volume,palm_oil,12,prod_de_c2014@palm_oil,0.2494,-0.0701,3,99,4,dropped,True,2024-09-01
+volume,palm_oil,13,dv_own_price_yoy@palm_oil,0.2482,0.0151,8,82,4,dropped,True,2024-09-01
+volume,palm_oil,14,uv_180400_all@palm_oil,0.2469,0.0127,7,95,4,dropped,True,2024-09-01
+volume,palm_oil,15,imp_110811_at@palm_oil,0.2419,-0.1261,5,97,4,dropped,True,2024-09-01
 volume,raising_agents,1,imp_283630_be@raising_agents,0.2977,0.1082,6,96,3,dropped,True,2024-09-01
 volume,raising_agents,2,uv_283630_es@raising_agents,0.283,-0.0903,8,94,3,dropped,True,2024-09-01
 volume,raising_agents,3,uv_040510_be@raising_agents,0.271,-0.0613,8,94,4,dropped,True,2024-09-01
@@ -456,59 +456,59 @@ volume,raising_agents,4,uv_151190_nl@raising_agents,0.2638,-0.1681,3,99,4,droppe
 volume,raising_agents,5,imp_151110_nl@raising_agents,0.2637,0.0598,3,99,4,dropped,True,2024-09-01
 volume,raising_agents,6,uv_151190_gb@raising_agents,0.259,-0.2075,8,78,4,dropped,True,2024-09-01
 volume,raising_agents,7,uv_040510_ie@raising_agents,0.2589,-0.0534,8,94,4,dropped,True,2024-09-01
-volume,raising_agents,8,uv_151329_all@raising_agents,0.2551,-0.1578,7,90,4,dropped,True,2024-09-01
-volume,raising_agents,9,uv_040510_all@raising_agents,0.2505,-0.0389,8,94,4,dropped,True,2024-09-01
-volume,raising_agents,10,dv_self_imp@raising_agents,0.2487,0.2487,3,99,4,not tried,True,2024-09-01
-volume,raising_agents,11,uv_170114_de@raising_agents,0.2476,0.1088,6,96,4,dropped,True,2024-09-01
-volume,raising_agents,12,imp_151321_all@raising_agents,0.246,-0.1672,6,94,4,dropped,True,2024-09-01
-volume,raising_agents,13,uv_040221_de@raising_agents,0.245,-0.0392,7,95,4,dropped,True,2024-09-01
-volume,raising_agents,14,uv_040510_nl@raising_agents,0.2433,-0.026,8,94,4,dropped,True,2024-09-01
-volume,raising_agents,15,uv_151190_all@raising_agents,0.2429,-0.1636,4,98,4,dropped,True,2024-09-01
+volume,raising_agents,8,dv_cocoa_big@raising_agents,0.2557,-0.0314,7,95,4,not tried,False,2024-09-01
+volume,raising_agents,9,uv_151329_all@raising_agents,0.2551,-0.1578,7,90,4,dropped,True,2024-09-01
+volume,raising_agents,10,uv_040510_all@raising_agents,0.2505,-0.0389,8,94,4,dropped,True,2024-09-01
+volume,raising_agents,11,dv_self_imp@raising_agents,0.2487,0.2487,3,99,4,not tried,True,2024-09-01
+volume,raising_agents,12,uv_170114_de@raising_agents,0.2476,0.1088,6,96,4,dropped,True,2024-09-01
+volume,raising_agents,13,imp_151321_all@raising_agents,0.246,-0.1672,6,94,4,dropped,True,2024-09-01
+volume,raising_agents,14,uv_040221_de@raising_agents,0.245,-0.0392,7,95,4,dropped,True,2024-09-01
+volume,raising_agents,15,uv_040510_nl@raising_agents,0.2433,-0.026,8,94,4,dropped,True,2024-09-01
 volume,salt,1,imp_250100_se@salt,0.3117,0.2245,7,95,4,dropped,True,2024-09-01
 volume,salt,2,uv_170114_it@salt,0.2909,0.1402,8,58,4,dropped,True,2024-09-01
 volume,salt,3,uv_151190_se@salt,0.2901,-0.106,4,66,4,dropped,True,2024-09-01
 volume,salt,4,imp_180400_it@salt,0.2713,-0.138,4,98,4,dropped,True,2024-09-01
 volume,salt,5,imp_283630_it@salt,0.2657,0.141,7,95,4,dropped,True,2024-09-01
-volume,salt,6,imp_250100_ch@salt,0.2605,0.0384,8,94,4,dropped,True,2024-09-01
-volume,salt,7,prod_gr_c1082@salt,0.2569,-0.1207,8,94,4,dropped,True,2024-09-01
-volume,salt,8,dv_own_price_yoy@salt,0.2565,-0.1779,4,86,3,not tried,True,2024-09-01
-volume,salt,9,uv_170211_ie@salt,0.249,0.0608,3,88,4,dropped,True,2024-09-01
-volume,salt,10,imp_040900_pt@salt,0.2477,0.1577,5,97,4,dropped,True,2024-09-01
-volume,salt,11,imp_110710_gb@salt,0.2451,0.1714,3,99,4,dropped,True,2024-09-01
-volume,salt,12,dv_self_imp@salt,0.245,0.2026,4,98,3,not tried,True,2024-09-01
-volume,salt,13,imp_170211_ie@salt,0.2432,-0.1828,6,96,4,dropped,True,2024-09-01
-volume,salt,14,uv_040210_pt@salt,0.236,-0.0373,7,74,4,dropped,True,2024-09-01
-volume,salt,15,fred_pngaseuusdm@salt,0.2354,0.1371,6,96,4,dropped,True,2024-09-01
-volume,skimmed_milk_powder,1,dv_own_price_yoy@skimmed_milk_powder,0.292,-0.001,6,84,4,not tried,True,2024-09-01
+volume,salt,6,dv_try_yoy@salt,0.2636,0.2202,6,84,4,dropped,True,2024-09-01
+volume,salt,7,imp_250100_ch@salt,0.2605,0.0384,8,94,4,dropped,True,2024-09-01
+volume,salt,8,dv_hazel_yoy_idx@salt,0.257,-0.1727,6,84,4,dropped,True,2024-09-01
+volume,salt,9,prod_gr_c1082@salt,0.2569,-0.1207,8,94,4,dropped,True,2024-09-01
+volume,salt,10,dv_own_price_yoy@salt,0.2565,-0.1779,4,86,3,dropped,True,2024-09-01
+volume,salt,11,dv_haz_uv_yoy@salt,0.2544,-0.1975,8,82,4,dropped,True,2024-09-01
+volume,salt,12,uv_170211_ie@salt,0.249,0.0608,3,88,4,dropped,True,2024-09-01
+volume,salt,13,imp_040900_pt@salt,0.2477,0.1577,5,97,4,dropped,True,2024-09-01
+volume,salt,14,imp_110710_gb@salt,0.2451,0.1714,3,99,4,dropped,True,2024-09-01
+volume,salt,15,dv_self_imp@salt,0.245,0.2026,4,98,3,dropped,True,2024-09-01
+volume,skimmed_milk_powder,1,dv_own_price_yoy@skimmed_milk_powder,0.292,-0.001,6,84,4,dropped,True,2024-09-01
 volume,skimmed_milk_powder,2,uv_110811_nl@skimmed_milk_powder,0.2852,0.0487,6,96,4,dropped,True,2024-09-01
-volume,skimmed_milk_powder,3,uv_151190_se@skimmed_milk_powder,0.2745,-0.1202,6,65,4,not tried,True,2024-09-01
-volume,skimmed_milk_powder,4,uv_040900_ar@skimmed_milk_powder,0.2703,0.0268,8,85,4,not tried,False,2024-09-01
-volume,skimmed_milk_powder,5,prod_it_c108@skimmed_milk_powder,0.2645,0.0974,7,95,4,not tried,False,2024-09-01
-volume,skimmed_milk_powder,6,uv_151190_be@skimmed_milk_powder,0.2636,-0.0988,6,94,4,not tried,True,2024-09-01
-volume,skimmed_milk_powder,7,uv_110811_all@skimmed_milk_powder,0.262,0.0472,6,96,4,not tried,True,2024-09-01
-volume,skimmed_milk_powder,8,uv_180310_ci@skimmed_milk_powder,0.2609,-0.1473,7,95,4,not tried,False,2024-09-01
-volume,skimmed_milk_powder,9,prod_cz_b08@skimmed_milk_powder,0.2588,0.1088,7,95,4,not tried,True,2024-09-01
-volume,skimmed_milk_powder,10,prod_it_c1082@skimmed_milk_powder,0.2582,0.0979,7,95,4,not tried,False,2024-09-01
-volume,skimmed_milk_powder,11,uv_110710_be@skimmed_milk_powder,0.2575,-0.1038,5,93,4,not tried,False,2024-09-01
-volume,skimmed_milk_powder,12,dv_own_uv_yoy@skimmed_milk_powder,0.2574,0.0286,7,83,4,not tried,True,2024-09-01
-volume,skimmed_milk_powder,13,prod_es_c1072@skimmed_milk_powder,0.2569,0.061,7,95,4,not tried,True,2024-09-01
-volume,skimmed_milk_powder,14,imp_040900_nl@skimmed_milk_powder,0.2554,-0.0034,6,96,4,not tried,False,2024-09-01
-volume,skimmed_milk_powder,15,prod_tr_c103@skimmed_milk_powder,0.2547,0.0235,7,95,4,not tried,True,2024-09-01
+volume,skimmed_milk_powder,3,uv_151190_se@skimmed_milk_powder,0.2745,-0.1202,6,65,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,4,uv_040900_ar@skimmed_milk_powder,0.2703,0.0268,8,85,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,5,prod_it_c108@skimmed_milk_powder,0.2645,0.0974,7,95,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,6,uv_151190_be@skimmed_milk_powder,0.2636,-0.0988,6,94,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,7,uv_110811_all@skimmed_milk_powder,0.262,0.0472,6,96,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,8,uv_180310_ci@skimmed_milk_powder,0.2609,-0.1473,7,95,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,9,prod_cz_b08@skimmed_milk_powder,0.2588,0.1088,7,95,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,10,prod_it_c1082@skimmed_milk_powder,0.2582,0.0979,7,95,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,11,uv_110710_be@skimmed_milk_powder,0.2575,-0.1038,5,93,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,12,dv_own_uv_yoy@skimmed_milk_powder,0.2574,0.0286,7,83,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,13,prod_es_c1072@skimmed_milk_powder,0.2569,0.061,7,95,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,14,imp_040900_nl@skimmed_milk_powder,0.2554,-0.0034,6,96,4,dropped,True,2024-09-01
+volume,skimmed_milk_powder,15,prod_tr_c103@skimmed_milk_powder,0.2547,0.0235,7,95,4,dropped,True,2024-09-01
 volume,soy_lecithin,1,prod_nl_b08@soy_lecithin,0.3139,-0.0882,7,95,4,not tried,True,2024-09-01
 volume,soy_lecithin,2,uv_110100_it@soy_lecithin,0.31,0.0313,8,94,4,not tried,False,2024-09-01
-volume,soy_lecithin,3,uv_110100_vn@soy_lecithin,0.2829,0.0604,6,65,4,not tried,False,2024-09-01
-volume,soy_lecithin,4,prod_tr_c104@soy_lecithin,0.2784,0.0248,4,98,4,not tried,True,2024-09-01
-volume,soy_lecithin,5,prod_tr_c1041@soy_lecithin,0.2776,0.0311,4,98,4,not tried,False,2024-09-01
-volume,soy_lecithin,6,dv_self_imp@soy_lecithin,0.2769,0.2769,3,99,4,not tried,True,2024-09-01
-volume,soy_lecithin,7,uv_040210_pt@soy_lecithin,0.2721,0.0915,6,75,4,not tried,True,2024-09-01
-volume,soy_lecithin,8,uv_170211_ie@soy_lecithin,0.2714,-0.0419,8,83,4,not tried,True,2024-09-01
-volume,soy_lecithin,9,prod_de_b089@soy_lecithin,0.2701,-0.0667,3,99,4,not tried,True,2024-09-01
-volume,soy_lecithin,10,prod_it_c201@soy_lecithin,0.2686,-0.013,6,96,4,not tried,False,2024-09-01
-volume,soy_lecithin,11,uv_180310_de@soy_lecithin,0.2653,-0.079,5,95,4,not tried,False,2024-09-01
-volume,soy_lecithin,12,imp_040510_lu@soy_lecithin,0.2632,0.1586,5,97,4,not tried,False,2024-09-01
-volume,soy_lecithin,13,uv_040221_nl@soy_lecithin,0.2627,0.0642,4,98,4,not tried,False,2024-09-01
-volume,soy_lecithin,14,uv_110100_all@soy_lecithin,0.2605,0.0418,8,94,4,not tried,True,2024-09-01
-volume,soy_lecithin,15,prod_it_c20@soy_lecithin,0.2578,-0.0249,3,99,4,not tried,False,2024-09-01
+volume,soy_lecithin,3,dv_cyoyo6@soy_lecithin,0.2991,0.1075,8,82,4,not tried,False,2024-09-01
+volume,soy_lecithin,4,uv_110100_vn@soy_lecithin,0.2829,0.0604,6,65,4,not tried,False,2024-09-01
+volume,soy_lecithin,5,prod_tr_c104@soy_lecithin,0.2784,0.0248,4,98,4,not tried,True,2024-09-01
+volume,soy_lecithin,6,prod_tr_c1041@soy_lecithin,0.2776,0.0311,4,98,4,not tried,False,2024-09-01
+volume,soy_lecithin,7,dv_self_imp@soy_lecithin,0.2769,0.2769,3,99,4,not tried,True,2024-09-01
+volume,soy_lecithin,8,uv_040210_pt@soy_lecithin,0.2721,0.0915,6,75,4,not tried,True,2024-09-01
+volume,soy_lecithin,9,uv_170211_ie@soy_lecithin,0.2714,-0.0419,8,83,4,not tried,True,2024-09-01
+volume,soy_lecithin,10,prod_de_b089@soy_lecithin,0.2701,-0.0667,3,99,4,not tried,True,2024-09-01
+volume,soy_lecithin,11,prod_it_c201@soy_lecithin,0.2686,-0.013,6,96,4,not tried,False,2024-09-01
+volume,soy_lecithin,12,uv_180310_de@soy_lecithin,0.2653,-0.079,5,95,4,not tried,False,2024-09-01
+volume,soy_lecithin,13,imp_040510_lu@soy_lecithin,0.2632,0.1586,5,97,4,not tried,False,2024-09-01
+volume,soy_lecithin,14,uv_040221_nl@soy_lecithin,0.2627,0.0642,4,98,4,not tried,False,2024-09-01
+volume,soy_lecithin,15,uv_110100_all@soy_lecithin,0.2605,0.0418,8,94,4,not tried,True,2024-09-01
 volume,sugar,1,uv_170114_it@sugar,0.292,0.292,5,61,4,dropped,True,2024-09-01
 volume,sugar,2,uv_170211_dk@sugar,0.2798,0.0081,3,89,4,dropped,True,2024-09-01
 volume,sugar,3,prod_gr_c20@sugar,0.2592,-0.2592,7,95,4,dropped,True,2024-09-01
@@ -525,20 +525,20 @@ volume,sugar,13,prod_fr_c1072@sugar,0.2386,-0.1956,7,95,4,dropped,True,2024-09-0
 volume,sugar,14,imp_180100_cm@sugar,0.2367,0.0356,8,94,4,dropped,True,2024-09-01
 volume,sugar,15,prod_es_c1072@sugar,0.2361,0.0136,7,95,4,dropped,True,2024-09-01
 volume,vanillin,1,dv_own_price_yoy@vanillin,0.3818,-0.3818,6,45,2,not tried,True,2024-09-01
-volume,vanillin,2,prod_it_b089@vanillin,0.229,0.0298,5,97,4,not tried,False,2024-09-01
-volume,vanillin,3,uv_283630_pl@vanillin,0.2287,-0.0025,4,76,4,not tried,False,2024-09-01
-volume,vanillin,4,dv_rel_price@vanillin,0.2258,0.0428,5,45,3,not tried,True,2024-09-01
-volume,vanillin,5,imp_170199_de@vanillin,0.2256,-0.0179,7,95,4,not tried,False,2024-09-01
-volume,vanillin,6,imp_170211_nl@vanillin,0.2239,0.044,6,96,4,not tried,False,2024-09-01
-volume,vanillin,7,prod_fr_c104@vanillin,0.2196,0.0012,8,94,4,not tried,False,2024-09-01
-volume,vanillin,8,prod_it_c107@vanillin,0.2173,-0.2173,6,96,4,not tried,False,2024-09-01
-volume,vanillin,9,uv_250100_it@vanillin,0.2129,-0.1666,7,62,4,not tried,False,2024-09-01
-volume,vanillin,10,imp_250100_se@vanillin,0.212,0.212,7,95,4,not tried,True,2024-09-01
-volume,vanillin,11,uv_180400_be@vanillin,0.2105,0.2105,6,88,4,not tried,False,2024-09-01
-volume,vanillin,12,uv_080222_it@vanillin,0.2098,0.1048,5,97,4,not tried,False,2024-09-01
-volume,vanillin,13,imp_170199_us@vanillin,0.2081,-0.1186,5,97,4,not tried,False,2024-09-01
-volume,vanillin,14,imp_080222_nl@vanillin,0.2064,-0.2064,4,98,4,not tried,False,2024-09-01
-volume,vanillin,15,uv_040210_gb@vanillin,0.2057,-0.2057,4,79,4,not tried,False,2024-09-01
+volume,vanillin,2,dv_eu5it@vanillin,0.2442,-0.2442,7,84,4,not tried,False,2024-09-01
+volume,vanillin,3,dv_mix8@vanillin,0.229,-0.0434,8,83,4,not tried,False,2024-09-01
+volume,vanillin,4,prod_it_b089@vanillin,0.229,0.0298,5,97,4,not tried,False,2024-09-01
+volume,vanillin,5,uv_283630_pl@vanillin,0.2287,-0.0025,4,76,4,not tried,False,2024-09-01
+volume,vanillin,6,dv_rel_price@vanillin,0.2258,0.0428,5,45,3,not tried,True,2024-09-01
+volume,vanillin,7,imp_170199_de@vanillin,0.2256,-0.0179,7,95,4,not tried,False,2024-09-01
+volume,vanillin,8,imp_170211_nl@vanillin,0.2239,0.044,6,96,4,not tried,False,2024-09-01
+volume,vanillin,9,prod_fr_c104@vanillin,0.2196,0.0012,8,94,4,not tried,False,2024-09-01
+volume,vanillin,10,prod_it_c107@vanillin,0.2173,-0.2173,6,96,4,not tried,False,2024-09-01
+volume,vanillin,11,uv_250100_it@vanillin,0.2129,-0.1666,7,62,4,not tried,False,2024-09-01
+volume,vanillin,12,imp_250100_se@vanillin,0.212,0.212,7,95,4,not tried,True,2024-09-01
+volume,vanillin,13,uv_180400_be@vanillin,0.2105,0.2105,6,88,4,not tried,False,2024-09-01
+volume,vanillin,14,uv_080222_it@vanillin,0.2098,0.1048,5,97,4,not tried,False,2024-09-01
+volume,vanillin,15,imp_170199_us@vanillin,0.2081,-0.1186,5,97,4,not tried,False,2024-09-01
 volume,wheat_bran,1,fred_exuseu@wheat_bran,0.3558,-0.2071,5,97,4,not tried,True,2024-09-01
 volume,wheat_bran,2,prod_tr_c1051@wheat_bran,0.341,-0.2693,3,99,4,not tried,False,2024-09-01
 volume,wheat_bran,3,dv_own_price_yoy@wheat_bran,0.332,-0.332,3,87,3,not tried,True,2024-09-01
@@ -556,31 +556,31 @@ volume,wheat_bran,14,prod_es_c106@wheat_bran,0.2917,0.0454,7,95,4,not tried,Fals
 volume,wheat_bran,15,uv_110100_lu@wheat_bran,0.2893,0.1394,3,99,4,not tried,False,2024-09-01
 volume,wheat_flour,1,uv_170211_it@wheat_flour,0.311,0.1198,5,97,4,dropped,True,2024-09-01
 volume,wheat_flour,2,uv_283630_all@wheat_flour,0.3005,0.0492,6,94,4,dropped,True,2024-09-01
-volume,wheat_flour,3,uv_040510_fi@wheat_flour,0.2757,-0.1747,3,99,4,dropped,True,2024-09-01
-volume,wheat_flour,4,uv_180310_es@wheat_flour,0.2733,0.2306,7,93,4,dropped,True,2024-09-01
-volume,wheat_flour,5,prod_at_b08@wheat_flour,0.2701,-0.1234,7,95,4,dropped,True,2024-09-01
-volume,wheat_flour,6,uv_180620_ci@wheat_flour,0.2699,0.217,4,98,4,dropped,True,2024-09-01
-volume,wheat_flour,7,uv_283630_es@wheat_flour,0.269,0.0986,6,96,4,dropped,True,2024-09-01
-volume,wheat_flour,8,uv_180310_cm@wheat_flour,0.2658,0.2658,5,90,4,dropped,True,2024-09-01
-volume,wheat_flour,9,uv_180400_de@wheat_flour,0.2644,0.1777,5,97,4,dropped,True,2024-09-01
-volume,wheat_flour,10,uv_180100_gh@wheat_flour,0.2628,0.2125,7,95,4,dropped,True,2024-09-01
-volume,wheat_flour,11,imp_040510_pl@wheat_flour,0.2621,-0.1031,7,95,4,dropped,True,2024-09-01
-volume,wheat_flour,12,uv_040510_dk@wheat_flour,0.2616,-0.2494,8,66,4,dropped,True,2024-09-01
-volume,wheat_flour,13,uv_170199_lu@wheat_flour,0.2611,0.0712,6,95,4,dropped,True,2024-09-01
-volume,wheat_flour,14,dv_self_imp@wheat_flour,0.2599,0.2599,3,99,4,not tried,True,2024-09-01
-volume,wheat_flour,15,uv_170114_mu@wheat_flour,0.2592,-0.0358,3,72,4,dropped,True,2024-09-01
+volume,wheat_flour,3,ext_frankfurter_eur_try_exchange_rates@wheat_flour,0.2965,0.0655,4,98,4,not tried,True,2024-09-01
+volume,wheat_flour,4,uv_040510_fi@wheat_flour,0.2757,-0.1747,3,99,4,dropped,True,2024-09-01
+volume,wheat_flour,5,uv_180310_es@wheat_flour,0.2733,0.2306,7,93,4,dropped,True,2024-09-01
+volume,wheat_flour,6,prod_at_b08@wheat_flour,0.2701,-0.1234,7,95,4,dropped,True,2024-09-01
+volume,wheat_flour,7,uv_180620_ci@wheat_flour,0.2699,0.217,4,98,4,dropped,True,2024-09-01
+volume,wheat_flour,8,uv_283630_es@wheat_flour,0.269,0.0986,6,96,4,dropped,True,2024-09-01
+volume,wheat_flour,9,dv_mega_uv@wheat_flour,0.2689,0.2689,3,99,4,not tried,False,2024-09-01
+volume,wheat_flour,10,dv_mkt_uv@wheat_flour,0.2684,0.2684,3,99,4,not tried,False,2024-09-01
+volume,wheat_flour,11,dv_x8@wheat_flour,0.2684,0.2532,5,97,4,not tried,False,2024-09-01
+volume,wheat_flour,12,uv_180310_cm@wheat_flour,0.2658,0.2658,5,90,4,dropped,True,2024-09-01
+volume,wheat_flour,13,uv_180400_de@wheat_flour,0.2644,0.1777,5,97,4,dropped,True,2024-09-01
+volume,wheat_flour,14,uv_180100_gh@wheat_flour,0.2628,0.2125,7,95,4,dropped,True,2024-09-01
+volume,wheat_flour,15,imp_040510_pl@wheat_flour,0.2621,-0.1031,7,95,4,dropped,True,2024-09-01
 volume,wheat_starch,1,uv_180310_all@wheat_starch,0.3397,0.1194,3,97,4,dropped,True,2024-09-01
 volume,wheat_starch,2,prod_de_c1106@wheat_starch,0.3325,0.1249,5,97,4,not tried,False,2024-09-01
 volume,wheat_starch,3,prod_de_c2013@wheat_starch,0.3256,-0.1379,8,94,4,not tried,False,2024-09-01
-volume,wheat_starch,4,prod_fr_c106@wheat_starch,0.315,-0.0976,7,95,4,not tried,False,2024-09-01
-volume,wheat_starch,5,prod_de_b08@wheat_starch,0.3138,-0.1321,7,95,4,not tried,False,2024-09-01
-volume,wheat_starch,6,uv_040510_pt@wheat_starch,0.3129,-0.1358,5,91,4,not tried,True,2024-09-01
-volume,wheat_starch,7,dv_own_price_yoy@wheat_starch,0.3121,-0.0762,6,84,4,not tried,True,2024-09-01
-volume,wheat_starch,8,uv_040900_ua@wheat_starch,0.3047,-0.1328,5,81,4,not tried,False,2024-09-01
-volume,wheat_starch,9,uv_180100_all@wheat_starch,0.3038,0.1047,4,98,4,not tried,False,2024-09-01
-volume,wheat_starch,10,prod_cz_b08@wheat_starch,0.3027,-0.1701,7,95,4,not tried,True,2024-09-01
-volume,wheat_starch,11,prod_tr_b089@wheat_starch,0.3008,-0.0573,5,97,4,not tried,True,2024-09-01
-volume,wheat_starch,12,uv_180310_es@wheat_starch,0.2973,0.1937,7,93,4,not tried,True,2024-09-01
-volume,wheat_starch,13,uv_180310_gh@wheat_starch,0.2911,0.1146,3,86,4,not tried,False,2024-09-01
-volume,wheat_starch,14,uv_180100_be@wheat_starch,0.2901,0.0824,4,98,4,not tried,False,2024-09-01
-volume,wheat_starch,15,uv_180310_ci@wheat_starch,0.2881,0.1515,7,95,4,not tried,False,2024-09-01
+volume,wheat_starch,4,dv_cocoa_lvl@wheat_starch,0.3245,0.1169,3,99,4,not tried,False,2024-09-01
+volume,wheat_starch,5,prod_fr_c106@wheat_starch,0.315,-0.0976,7,95,4,not tried,False,2024-09-01
+volume,wheat_starch,6,prod_de_b08@wheat_starch,0.3138,-0.1321,7,95,4,not tried,False,2024-09-01
+volume,wheat_starch,7,uv_040510_pt@wheat_starch,0.3129,-0.1358,5,91,4,not tried,True,2024-09-01
+volume,wheat_starch,8,dv_own_price_yoy@wheat_starch,0.3121,-0.0762,6,84,4,not tried,True,2024-09-01
+volume,wheat_starch,9,uv_040900_ua@wheat_starch,0.3047,-0.1328,5,81,4,not tried,False,2024-09-01
+volume,wheat_starch,10,uv_180100_all@wheat_starch,0.3038,0.1047,4,98,4,not tried,False,2024-09-01
+volume,wheat_starch,11,prod_cz_b08@wheat_starch,0.3027,-0.1701,7,95,4,not tried,True,2024-09-01
+volume,wheat_starch,12,prod_tr_b089@wheat_starch,0.3008,-0.0573,5,97,4,not tried,True,2024-09-01
+volume,wheat_starch,13,uv_180310_es@wheat_starch,0.2973,0.1937,7,93,4,not tried,True,2024-09-01
+volume,wheat_starch,14,uv_180310_gh@wheat_starch,0.2911,0.1146,3,86,4,not tried,False,2024-09-01
+volume,wheat_starch,15,uv_180100_be@wheat_starch,0.2901,0.0824,4,98,4,not tried,False,2024-09-01
