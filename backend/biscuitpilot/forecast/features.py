@@ -19,6 +19,9 @@ Leakage rules (the backtest is only honest if these hold):
   prod_<iso2>_<nace>, imp_<hs6>_<iso2>, uv_<hs6>_<iso2>, fred_<id>, ext_<slug>) are 'past' covariates read with
   the same SQL cutoff as the base indices (d - config.index_lag(index_id)); with a scope suffix
   `@<material_id>` only the series of that material get the values, the others a masked (all-NaN) row;
+- derived variables (dv_<name>, `bp derive`, forecast/derived.py) are catalogue-like 'past' covariates whose
+  values are computed at d from their inputs, each read with its own SQL cutoff (d - its publication lag),
+  with backward-looking operations only;
 - per-series ('matched') past covariates give each supplier series the index of ITS material sector /
   origin country / HS6 code (config.Variable.index_id template, e.g. '{country}/{nace}') or its own flow's
   unit value; same SQL cutoffs as above (Eurostat lag 1, Comext lag 2). A series without any published
@@ -229,7 +232,14 @@ def catalogue_variable(name: str, target: str, decision=None) -> dict | None:
     value published at that decision."""
     _check_target(target)
     base, scope = catalogue.split_scope(name)
-    entry = _catalogue_entry(base)
+    if base.startswith("dv_"):  # a derived variable (forecast/derived.py): catalogue-like, values computed
+        from . import derived
+
+        entry = derived.entry(base) if derived.usable(base, target) else None
+        source = "derived"
+    else:
+        entry = _catalogue_entry(base)
+        source = "catalogue"
     if entry is None or catalogue.excluded(target, entry["index_id"]):
         return None
     if scope != "all" and (config.TARGETS[target] == "channel_id" or not _scope_relevant(scope, target)):
@@ -242,10 +252,11 @@ def catalogue_variable(name: str, target: str, decision=None) -> dict | None:
     return {
         "name": name,
         "kind": "past",
-        "source": "catalogue",
+        "source": source,
         "description": desc,
         "index_id": entry["index_id"],
         "scope": scope,
+        "per_series": bool(entry.get("per_series", False)),
     }
 
 
@@ -461,8 +472,14 @@ def build_inputs(
         per_series = base is not None and base.per_series
         if meta["source"] == "external_signals":
             x = _signal_matrix(name, target, ids, full, d)
-        elif meta["source"] == "catalogue":
-            x = np.tile(_index_values(meta["index_id"], hist, d), (B, 1))
+        elif meta["source"] in ("catalogue", "derived"):
+            if meta["source"] == "catalogue":
+                x = np.tile(_index_values(meta["index_id"], hist, d), (B, 1))
+            else:  # computed from its inputs as published at d (forecast/derived.py)
+                from . import derived
+
+                x = derived.values(catalogue.split_scope(name)[0], target, ids, hist, d)
+                per_series = meta["per_series"]
             if meta["scope"] != "all":  # only the series of that material / supplier
                 per_series = True
                 sups = _suppliers_by_id()

@@ -74,16 +74,34 @@ def _stack_left_padded(parts: list[dict], key: str) -> np.ndarray | None:
     return None if arrays[0] is None else np.concatenate(arrays, axis=0)
 
 
+MAX_BATCH_ROWS = 128  # series stacked in one model call: compute-bound on CPU, small batches are fastest
+
+
+def _chunks(idx: list[int], inputs_list: list[dict]) -> list[list[int]]:
+    """Split a group of inputs so that one model call stacks at most MAX_BATCH_ROWS series."""
+    out, cur, rows = [], [], 0
+    for i in idx:
+        b = inputs_list[i]["context"].shape[0]
+        if cur and rows + b > MAX_BATCH_ROWS:
+            out.append(cur)
+            cur, rows = [], 0
+        cur.append(i)
+        rows += b
+    return out + ([cur] if cur else [])
+
+
 def predict_many(inputs_list: list[dict], model: str | None = None) -> list[dict[str, np.ndarray]]:
-    """`predict` for several `build_inputs` (e.g. the validation folds of one experiment) in as few model
-    calls as possible: inputs with the same covariates, horizon and nowcast steps are stacked on the batch
-    axis, shorter contexts left-padded with missing values (Timestral masks them: same forecasts to ~1e-7)."""
+    """`predict` for several `build_inputs` (the validation folds of one experiment, or of many variable sets
+    in `bp search`) in as few model calls as possible: inputs with the same NUMBER of past and known covariates,
+    horizon and nowcast steps are stacked on the batch axis (each row is forecast independently: which
+    covariate sits in which channel does not matter across rows), shorter contexts left-padded with missing
+    values (Timestral masks them: same forecasts to ~1e-7), at most MAX_BATCH_ROWS rows per call."""
     out: list[dict[str, np.ndarray] | None] = [None] * len(inputs_list)
     groups: dict[tuple, list[int]] = {}
     for i, x in enumerate(inputs_list):
-        layout = (tuple(x["past_names"]), tuple(x["known_names"]), len(x["future_index"]), int(x["n_nowcast"]))
+        layout = (len(x["past_names"]), len(x["known_names"]), len(x["future_index"]), int(x["n_nowcast"]))
         groups.setdefault(layout, []).append(i)
-    for idx in groups.values():
+    for idx in (chunk for group in groups.values() for chunk in _chunks(group, inputs_list)):
         if len(idx) == 1:
             out[idx[0]] = predict(inputs_list[idx[0]], model)
             continue

@@ -21,9 +21,18 @@ Protocol (localhost HTTP, JSON):
 
 Only the agent workspace's commands are served (ALLOWED): never `eval` or `backtest`, so the holdout stays
 out of the tuner's reach even through the socket. Commands run one at a time (one lock: the database session
-and the model are used serially), except the web-agent tools (`discover`, `fetch-series`), which wait on the
-network for minutes and only take the database lock per query; the input caches are cleared after them
-(they add signals and catalogue series). The client side is tuner/client.py (stdlib only, fast start).
+and the model are used serially).
+
+Async jobs. `fetch-series`, `discover` (minutes of web browsing) and `search` (hundreds of experiments) run in
+a thread of the worker: the call answers at once `{"job_id", "status": "running", "poll": "./bp job <id>"}`
+and `./bp job <id> [--wait S]` (served by the worker itself) blocks up to S seconds (default 120, at most
+240, under the agent shell's 300 s command limit) and returns the status, the last progress lines and, once
+done, the command's own result line. A session only sees its own jobs. The web-agent jobs take the database
+lock per query only and clear the input caches when done (they add signals and catalogue series); `search`
+takes the model lock per batched step (`step()`), so the other sessions' commands interleave with it.
+No call ever holds the HTTP connection for minutes any more (the agent's shell timed out on a foreground
+`fetch-series`, the worker then wrote to a closed socket: BrokenPipe, now also caught).
+The client side is tuner/client.py (stdlib only, fast start).
 """
 
 from __future__ import annotations
@@ -39,6 +48,9 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from enum import StrEnum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, TextIO
 
@@ -46,9 +58,82 @@ from .. import config, tracing
 from ..forecast import memo, runner
 from . import output
 
-ALLOWED = ("vars", "search-vars", "experiment", "ablate", "history", "freeze", "fetch-series", "discover")
+ALLOWED = (
+    "vars",
+    "search-vars",
+    "experiment",
+    "ablate",
+    "history",
+    "freeze",
+    "sql",
+    "derive",
+    "search",
+    "job",
+    "fetch-series",
+    "discover",
+)
 WEB_AGENT = ("fetch-series", "discover")  # long network waits: not serialised; they write new inputs
+ASYNC = (*WEB_AGENT, "search")  # answered with a job id at once; `./bp job <id>` gives the result
+STEPPED = ("search",)  # take the model lock per step (worker `step()`), not for their whole run
+WRITES_INPUTS = ("derive",)  # serialised, but the input caches are cleared after them
 SESSION_PATH = re.compile(r"^/s/([0-9a-f]{32})/run$")
+JOB_ID = re.compile(r"^job-[0-9a-f]{10}$")
+DEFAULT_WAIT_S = 120
+MAX_WAIT_S = 240  # below the agent shell's command timeout (300 s)
+PROGRESS_TAIL = 3
+
+_STEP_LOCK: ContextVar[threading.Lock | None] = ContextVar("bp_step_lock", default=None)
+
+
+@contextmanager
+def step() -> Iterator[None]:
+    """One step of a long job (`search`): holds the worker's model / database lock for its duration only."""
+    lock = _STEP_LOCK.get()
+    if lock is None:
+        yield
+        return
+    with lock:
+        yield
+
+
+class JobStatus(StrEnum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+@dataclass
+class Job:
+    job_id: str
+    owner: str  # session token, or "" for a standalone worker's caller
+    argv: list[str]
+    started: float = field(default_factory=time.monotonic)
+    status: JobStatus = JobStatus.RUNNING
+    returncode: int | None = None
+    stdout: io.StringIO = field(default_factory=io.StringIO)
+    stderr: str = ""
+    elapsed_s: float = 0.0
+    done: threading.Event = field(default_factory=threading.Event)
+
+    def view(self) -> dict:
+        lines = output.lines(self.stdout.getvalue())
+        progress = [x for x in lines if x.get("event") == output.Event.PROGRESS]
+        out: dict[str, Any] = {
+            "job_id": self.job_id,
+            "command": " ".join(self.argv[:1]),
+            "status": self.status.value,
+            "elapsed_s": round(self.elapsed_s or time.monotonic() - self.started, 1),
+        }
+        if self.status is JobStatus.RUNNING:
+            out["progress"] = progress[-PROGRESS_TAIL:]
+            out["poll"] = f"./bp job {self.job_id} --wait {DEFAULT_WAIT_S}"
+        else:
+            try:
+                out["result"] = output.parse(self.stdout.getvalue())
+            except ValueError:
+                out["result"] = {"event": "error", "error": (self.stderr or "no output")[-400:]}
+            out["returncode"] = self.returncode
+        return out
 
 
 class _ThreadStream(io.TextIOBase):
@@ -95,8 +180,11 @@ class Worker:
         self.model = model
         self.open_access = open_access  # serve `POST /run` with the caller's own settings (standalone only)
         self.sessions: dict[str, dict[str, str]] = {}  # token -> the session's BP_* settings
+        self.jobs: dict[str, Job] = {}
+        self.calls: dict[str, list[dict]] = {}  # token -> [{command, returncode, error}] (failures for the loop)
         self.started = time.monotonic()
         self.requests = 0
+        self.dropped_replies = 0
         self.serial = threading.Lock()
         self._stack = ExitStack()
         self._thread: threading.Thread | None = None
@@ -108,11 +196,14 @@ class Worker:
 
             def _send(self, code: int, body: dict) -> None:
                 data = json.dumps(body, ensure_ascii=False, default=str).encode()
-                self.send_response(code)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.send_response(code)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                except (BrokenPipeError, ConnectionResetError):  # the caller gave up (shell timeout): its loss
+                    worker.dropped_replies += 1
 
             def do_GET(self) -> None:
                 match self.path:
@@ -133,15 +224,17 @@ class Worker:
                 except (ValueError, TypeError) as e:
                     self._send(400, {"error": f"bad request: {e}"})
                     return
+                owner = ""
                 if session is not None:  # the registered settings, whatever the caller sent
-                    env = worker.sessions.get(session.group(1))
+                    owner = session.group(1)
+                    env = worker.sessions.get(owner)
                     if env is None:
                         self._send(200, _refusal("unknown or finished tuning session"))
                         return
                 elif not worker.open_access:
                     self._send(200, _refusal("this worker only serves its registered tuning sessions"))
                     return
-                self._send(200, worker.run(argv, env))
+                self._send(200, worker.run(argv, env, owner))
 
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
@@ -159,6 +252,8 @@ class Worker:
             "database": config.DATABASE,
             "uptime_s": round(time.monotonic() - self.started, 1),
             "requests": self.requests,
+            "jobs_running": sum(j.status is JobStatus.RUNNING for j in self.jobs.values()),
+            "dropped_replies": self.dropped_replies,
             "memo": memo.stats(),
         }
 
@@ -168,26 +263,107 @@ class Worker:
         self.sessions[token] = {k: str(v) for k, v in env.items() if k in tracing.REQUEST_ENV_KEYS and v}
         return f"{self.url}/s/{token}"
 
-    def unregister(self, session_url: str) -> None:
-        self.sessions.pop(session_url.rstrip("/").rsplit("/", 1)[-1], None)
+    @staticmethod
+    def token(session_url: str) -> str:
+        return session_url.rstrip("/").rsplit("/", 1)[-1]
 
-    def run(self, argv: list[str], env: dict[str, str]) -> dict:
-        """Run one allowed command with its own stdout/stderr and BP_* settings."""
+    def unregister(self, session_url: str) -> None:
+        self.sessions.pop(self.token(session_url), None)
+
+    def session_calls(self, session_url: str) -> list[dict]:
+        """The commands of a session that failed: {command, returncode, error} (validation-only messages)."""
+        return list(self.calls.get(self.token(session_url), []))
+
+    def drain(self, session_url: str, timeout_s: float) -> list[str]:
+        """Wait up to `timeout_s` for the session's running jobs; returns the ids still running."""
+        owner, deadline = self.token(session_url), time.monotonic() + timeout_s
+        for job in [j for j in self.jobs.values() if j.owner == owner]:
+            job.done.wait(max(0.0, deadline - time.monotonic()))
+        return [j.job_id for j in self.jobs.values() if j.owner == owner and j.status is JobStatus.RUNNING]
+
+    def run(self, argv: list[str], env: dict[str, str], owner: str = "") -> dict:
+        """Run one allowed command with its own stdout/stderr and BP_* settings (`owner` = session token)."""
         t0 = time.monotonic()
         self.requests += 1
         cmd = argv[0] if argv else ""
         if cmd not in ALLOWED:
             return _refusal(f"only `bp {'|'.join(ALLOWED)}` are served here")
+        if cmd == "job":
+            return self._poll(argv[1:], owner)
+        if cmd in ASYNC and not any(a in ("-h", "--help") for a in argv):
+            return self._submit(argv, env, owner)
         out, err = _routed_streams()
         with out.capture() as o, err.capture() as e, tracing.request_env(env):
-            if cmd in WEB_AGENT:
+            with self.serial:
                 code = _safe_dispatch(argv)
-                memo.clear()
-            else:
-                with self.serial:
-                    code = _safe_dispatch(argv)
+                if cmd in WRITES_INPUTS:
+                    memo.clear()
             stdout, stderr = o.getvalue(), e.getvalue()
+        self._record(owner, argv, code, stdout)
         return {"returncode": code, "stdout": stdout, "stderr": stderr, "elapsed_s": round(time.monotonic() - t0, 3)}
+
+    def _record(self, owner: str, argv: list[str], code: int, stdout: str) -> None:
+        if code == 0:
+            return
+        try:
+            err = output.parse(stdout).get("error", "")
+        except ValueError:
+            err = ""
+        self.calls.setdefault(owner, []).append(
+            {"command": " ".join(argv[:3]), "returncode": code, "error": str(err)[:400]}
+        )
+
+    # --------------------------------------------------------------- async jobs
+    def _submit(self, argv: list[str], env: dict[str, str], owner: str) -> dict:
+        job = Job(f"job-{uuid.uuid4().hex[:10]}", owner, list(argv))
+        self.jobs[job.job_id] = job
+        threading.Thread(target=self._run_job, args=(job, dict(env)), name=job.job_id, daemon=True).start()
+        return _answer(
+            {
+                "job_id": job.job_id,
+                "command": argv[0],
+                "status": job.status.value,
+                "poll": f"./bp job {job.job_id} --wait {DEFAULT_WAIT_S}",
+                "note": f"runs in the background; `./bp job {job.job_id}` waits up to {DEFAULT_WAIT_S} s for it "
+                "(no sleep needed) and returns its result. Run other commands meanwhile.",
+            }
+        )
+
+    def _run_job(self, job: Job, env: dict[str, str]) -> None:
+        cmd = job.argv[0]
+        out, err = _routed_streams()
+        token = _STEP_LOCK.set(self.serial if cmd in STEPPED else None)
+        try:
+            with out.capture() as o, err.capture() as e, tracing.request_env(env):
+                job.stdout = o  # readable while the job runs (progress lines)
+                code = _safe_dispatch(job.argv)
+                job.stderr = e.getvalue()
+        finally:
+            _STEP_LOCK.reset(token)
+        if cmd in WEB_AGENT:
+            memo.clear()
+        job.returncode = code
+        job.elapsed_s = time.monotonic() - job.started
+        job.status = JobStatus.DONE if code == 0 else JobStatus.FAILED
+        self._record(job.owner, job.argv, code, job.stdout.getvalue())
+        job.done.set()
+
+    def _poll(self, args: list[str], owner: str) -> dict:
+        p = argparse.ArgumentParser(prog="bp job", add_help=False)
+        p.add_argument("job_id", nargs="?", default="")
+        p.add_argument("--wait", type=float, default=DEFAULT_WAIT_S)
+        try:
+            a, _ = p.parse_known_args(args)
+        except SystemExit:
+            a = argparse.Namespace(job_id="", wait=0)
+        mine = {k: j for k, j in self.jobs.items() if j.owner == owner}
+        if not a.job_id:  # the session's jobs, without their results
+            return _answer({"jobs": [{k: v for k, v in j.view().items() if k != "result"} for j in mine.values()]})
+        job = mine.get(a.job_id) if JOB_ID.match(a.job_id) else None
+        if job is None:
+            return _refusal(f"unknown job {a.job_id!r} (this session's jobs: {sorted(mine) or 'none'})")
+        job.done.wait(max(0.0, min(float(a.wait), MAX_WAIT_S)))
+        return _answer(job.view())
 
     def start(self, preload: bool = True) -> Worker:
         """Serve in a background thread; the input caches stay on until `stop()`."""
@@ -205,6 +381,11 @@ class Worker:
         if self._thread:
             self._thread.join(timeout=5)
         self._stack.close()
+
+
+def _answer(body: dict) -> dict:
+    line = json.dumps({"event": output.Event.RESULT.value, **body}, ensure_ascii=False, default=str)
+    return {"returncode": 0, "stdout": line + "\n", "stderr": "", "elapsed_s": 0.0}
 
 
 def _refusal(message: str) -> dict:
@@ -255,6 +436,9 @@ def serving(port: int = 0, model: str = config.TIMESTRAL_TUNING_MODEL, preload: 
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(argv or [])
+    if argv and argv[0] == "job":  # jobs live in a worker: `./bp job` goes through it (tuner/client.py)
+        output.error("`bp job` is served by `bp worker` only (inside `bp tune` / `bp loop`, or BP_WORKER_URL)")
+        return 2
     if argv and argv[0] == "worker":
         argv = argv[1:]
     p = argparse.ArgumentParser(prog="bp worker", description="Serve the tuner tools from one process")

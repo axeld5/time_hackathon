@@ -108,6 +108,24 @@ CREATE TABLE decisions
 ENGINE = MergeTree
 ORDER BY (proposal_id, decided_at, decision_id);
 
+CREATE TABLE derived_variables
+(
+    `name` String,
+    `expr` String,
+    `inputs` Array(String),
+    `publication_lag` UInt8,
+    `per_series` UInt8,
+    `target` LowCardinality(String),
+    `description` String,
+    `first_period` Date,
+    `n_points` UInt32,
+    `session_id` String,
+    `agent` String,
+    `created_at` DateTime64(3, 'UTC')
+)
+ENGINE = ReplacingMergeTree(created_at)
+ORDER BY name;
+
 CREATE TABLE external_signals
 (
     `signal_id` String,

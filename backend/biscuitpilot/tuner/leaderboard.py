@@ -26,7 +26,7 @@ from .. import config, db
 from ..forecast import report
 from ..forecast.holdout import Method
 from ..prescribe import approvals
-from . import cli
+from . import cli, run
 
 COLUMNS = (
     "session_id",
@@ -53,6 +53,7 @@ COLUMNS = (
     "exit_reason",
     "margin_flags",
     "margin_override",
+    "freeze_source",
     "langfuse_url",
 )
 
@@ -112,8 +113,10 @@ def _validation(r, metric: str) -> tuple[float | None, float | None]:
     return score, base
 
 
-def rows(target: str | None = None) -> list[dict]:
-    """The leaderboard rows: newest run first (rank them with `ranked`)."""
+def rows(target: str | None = None, freeze_source: bool = False) -> list[dict]:
+    """The leaderboard rows: newest run first (rank them with `ranked`). `freeze_source` adds who froze the set
+    (`agent`, `auto` = `bp tune` froze it after Vibe stopped without freezing, `none`) for the reports
+    (not in the API payload)."""
     runs = _runs()
     if runs.empty:
         return []
@@ -154,6 +157,8 @@ def rows(target: str | None = None) -> list[dict]:
                 "langfuse_url": approvals.safe_trace_url(r.trace_id or None),
             }
         )
+        if freeze_source:
+            out[-1]["freeze_source"] = run.freeze_source(r.rationale) if len(r.frozen_vars) or r.rationale else "none"
     out.sort(key=lambda x: x["started_at"], reverse=True)
     return out
 
@@ -193,7 +198,8 @@ def _markdown(items: list[dict]) -> str:
         "",
         "Margin flags: kept variables or folds breaking the margin rule at the freeze (-1 = not checked, "
         "`override` = frozen with `--override`). Source `backfill` = rebuilt from the Langfuse traces of the "
-        "2026-12-05 hackathon runs (`bp eval --backfill`).",
+        "2026-12-05 hackathon runs (`bp eval --backfill`). Exit `(auto-freeze)` = Vibe stopped without freezing "
+        "and `bp tune` froze the session's best margin-compliant set itself (`source=auto` in the rationale).",
         "",
     ]
     for target in config.TARGETS:
@@ -209,6 +215,7 @@ def _markdown(items: list[dict]) -> str:
         ]
         for i, x in enumerate(mine, 1):
             flags = "n/a" if x["margin_flags"] < 0 else str(x["margin_flags"])
+            exit_ = x["exit_reason"] + (" (auto-freeze)" if x.get("freeze_source") == "auto" else "")
             if x["margin_override"]:
                 flags += " override"
             model = f" ({x['holdout_model']})" if x["holdout_model"] and "209M" not in x["holdout_model"] else ""
@@ -221,7 +228,7 @@ def _markdown(items: list[dict]) -> str:
                 f"| {', '.join(f'`{v}`' for v in x['frozen_vars']) or '∅ (history only)'} "
                 f"| {_f(x['val_score'])} ({_f(x['val_baseline'])}) | {_f(x['holdout_score'])}{model} "
                 f"| {_f(x['holdout_history_only'])} | {_f(x['holdout_naive'])} | {_f(x['holdout_gain'])} "
-                f"| {x['turns'] or '–'} | {_f(minutes, 1)} min | {cost} | {x['exit_reason']} | {flags} | {link} |"
+                f"| {x['turns'] or '–'} | {_f(minutes, 1)} min | {cost} | {exit_} | {flags} | {link} |"
             )
         md.append("")
     if not items:
@@ -234,7 +241,7 @@ def write(out_dir: Path | None = None) -> dict[str, Path]:
     db.init_schema()
     out_dir = Path(out_dir or report.reports_dir())
     out_dir.mkdir(parents=True, exist_ok=True)
-    items = ranked(rows())
+    items = ranked(rows(freeze_source=True))
     md_path, csv_path = out_dir / "leaderboard.md", out_dir / "leaderboard.csv"
     md_path.write_text(_markdown(items))
     frame = pd.DataFrame(items, columns=list(COLUMNS))

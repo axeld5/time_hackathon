@@ -11,7 +11,8 @@ Margin flags: kept variables or folds breaking the margin rule at the freeze (-1
 | 1 | 2026-12-05 11:57 (backfill) | 2023-01 | wape | `de_biscuit_index` | 0.0714 (0.0793) | 0.0567 | 0.0732 | 0.0278 | 0.0165 | 14 | 1.8 min | $0.05 | finished | 1 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/0a5afcb0979ab6943c468f3447e05a8c) |
 | 2 | 2026-12-05 13:18 (backfill) | 2015-01 | wape | `working_days_fr`, `de_biscuit_index` | 0.0579 (0.0653) | 0.0635 | 0.0543 | 0.0278 | -0.0092 | 11 | 2.6 min | $0.06 | finished | 1 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/5a126ea1d9c909e7f4dbb300d6c4c064) |
 | 3 | 2026-12-05 12:44 (backfill) | 2015-01 | wape | `working_days_fr` | 0.0587 (0.0653) | 0.0648 | 0.0543 | 0.0278 | -0.0105 | 9 | 1.4 min | $0.03 | finished | 1 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/7fd2549e1d743e2dda7b453677971ed1) |
-| 4 | 2026-12-05 10:57 (backfill) | 2023-01 | wape | `christmas_season`, `gms_promo` | 0.1088 (0.1409) | – | – | – | – | 15 | 2.7 min | $0.06 | turn_limit | 2 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/cbd01e2984b6bacd142222d82e251565) |
+| 4 | 2026-12-07 21:31 | 2015-01 | wape | ∅ (history only) | 0.0653 (0.0653) | – | – | – | – | 31 | 25.0 min | $0.13 | error | n/a | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/c4489717209eda617cc3a63d0eb0fe7d) |
+| 5 | 2026-12-05 10:57 (backfill) | 2023-01 | wape | `christmas_season`, `gms_promo` | 0.1088 (0.1409) | – | – | – | – | 15 | 2.7 min | $0.06 | turn_limit | 2 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/cbd01e2984b6bacd142222d82e251565) |
 
 ## price
 
@@ -20,6 +21,7 @@ Margin flags: kept variables or folds breaking the margin rule at the freeze (-1
 | 1 | 2026-12-05 13:18 (backfill) | 2015-01 | wape | `cocoa_price`, `hs6_total_imports`, `uv_151110_all@palm_oil`, `uv_180500_all@fat_reduced_cocoa`, `uv_040210_all@milk_powder` | 0.2063 (0.2104) | 0.2162 | 0.2184 | 0.3237 | 0.0022 | 12 | 3.4 min | $0.07 | turn_limit | 5 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6a668a99a8805f8f89921598102ac902) |
 | 2 | 2026-12-05 12:45 (backfill) | 2015-01 | wape | ∅ (history only) | 0.2104 (0.2104) | 0.2184 | 0.2184 | 0.3237 | 0.0000 | 15 | 3.0 min | $0.06 | finished | 0 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/f3593e87f482e6057997d491246da696) |
 | 3 | 2026-12-05 12:13 (backfill) | 2023-01 | wape | `cocoa_price`, `wheat_price`, `palm_oil_price` | 0.2105 (0.2146) | 0.2236 | 0.2260 | 0.3237 | 0.0023 | 9 | 2.0 min | $0.04 | finished | 3 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/3ae6c5600bf475705e297fbda2e5eadf) |
+| 4 | 2026-12-07 21:31 | 2015-01 | wape | ∅ (history only) | 0.2104 (0.2104) | – | – | – | – | 45 | 22.6 min | $0.39 | turn_limit | n/a | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/1bfa4362cf77c0bd5bb11cd733e7ab2e) |
 
 ## volume
 
@@ -28,5 +30,6 @@ Margin flags: kept variables or folds breaking the margin rule at the freeze (-1
 | 1 | 2026-12-05 12:33 (backfill) | 2023-01 | mase | `matched_sector_fr` | 0.9630 (0.9730) | 0.9025 | 0.8971 | 1.1498 | -0.0054 | 13 | 2.3 min | $0.06 | finished | 1 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/e286ce2314d65a83a5ebd9f9cff7db76) |
 | 2 | 2026-12-05 13:18 (backfill) | 2015-01 | mase | ∅ (history only) | 1.0610 (1.0610) | 0.9323 | 0.9323 | 1.2834 | 0.0000 | 12 | 6.6 min | $0.06 | turn_limit | 0 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/6c83db3ef2af32429043e0ba88f750e7) |
 | 3 | 2026-12-05 12:48 (backfill) | 2015-01 | mase | ∅ (history only) | 1.0610 (1.0610) | 0.9323 | 0.9323 | 1.2834 | 0.0000 | 13 | 2.9 min | $0.05 | finished | 0 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/8a19c227311995251c397f247fb8618e) |
-| 4 | 2026-12-05 12:15 (backfill) | 2023-01 | wape | ∅ (history only) | 0.2820 (0.2820) | 0.2564 | 0.2564 | 0.4087 | 0.0000 | 13 | 1.6 min | $0.04 | finished | 0 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/31d64c9f2fb3fbaec39c61b20c025ec2) |
+| 4 | 2026-12-07 21:31 | 2015-01 | mase | ∅ (history only) | 1.0613 (1.0613) | 0.9323 | 0.9323 | 1.2834 | 0.0000 | 11 | 4.1 min | $0.07 | finished | 0 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/bb78dc6fcf87b262dfdf79a5dd8d1c04) |
+| 5 | 2026-12-05 12:15 (backfill) | 2023-01 | wape | ∅ (history only) | 0.2820 (0.2820) | 0.2564 | 0.2564 | 0.4087 | 0.0000 | 13 | 1.6 min | $0.04 | finished | 0 | [↗](https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/31d64c9f2fb3fbaec39c61b20c025ec2) |
 
