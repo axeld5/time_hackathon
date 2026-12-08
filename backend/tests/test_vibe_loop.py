@@ -248,6 +248,7 @@ def test_margin_rule(monkeypatch):
     }
     monkeypatch.setattr(cli, "find_run", lambda t, vs, hs=None: runs.get(tuple(sorted(vs))))
     monkeypatch.setattr(cli, "baseline", lambda t, lf=None: {})
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.MARGIN)
     check = lambda vs: {(i.kind, i.variable) for i in cli.margin_check("demand", vs, "wape", 0.003)}  # noqa: E731
     assert check([]) == set()  # history only always passes
     assert check(["a"]) == set()  # 0.05 on every fold
@@ -256,6 +257,41 @@ def test_margin_rule(monkeypatch):
     c = check(["a", "c"])
     assert (cli.Violation.NO_ABLATION, "a") in c  # no run of {c} alone
     assert (cli.Violation.BELOW_MARGIN, "c") in c  # {a} is only 0.001 worse
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.POSITIVE)
+    assert (cli.Violation.BELOW_MARGIN, "c") not in check(["a", "c"])  # 0.001 worse is enough now
+
+
+def test_positive_drop_one_keeps_related_variables(monkeypatch):
+    """Two redundant signals (r1, r2) help together; under the strict rule each failed drop-one because the
+    other covers for it. Under DropOneRule.POSITIVE both stay; a passenger (p, removal changes nothing) and a
+    harmful variable (h, removal helps) are still refused."""
+    f1, f2, f3 = (str(d) for d in config.VALIDATION_DECISIONS)
+    flat = lambda s, vs: _fake_run({f1: s, f2: s, f3: s}, vs)  # noqa: E731
+    runs = {
+        (): flat(0.300, []),
+        ("r1",): flat(0.262, ["r1"]),
+        ("r2",): flat(0.261, ["r2"]),
+        ("r1", "r2"): flat(0.260, ["r1", "r2"]),
+        ("p", "r1", "r2"): flat(0.260, ["r1", "r2", "p"]),
+        ("p", "r1"): flat(0.262, ["r1", "p"]),
+        ("p", "r2"): flat(0.261, ["r2", "p"]),
+        ("h", "r1", "r2"): flat(0.265, ["r1", "r2", "h"]),
+        ("h", "r1"): flat(0.267, ["r1", "h"]),
+        ("h", "r2"): flat(0.266, ["r2", "h"]),
+    }
+    runs[("f", "r1", "r2")] = _fake_run({f1: 0.250, f2: 0.250, f3: 0.268}, ["r1", "r2", "f"])  # hurts fold 3
+    runs[("f", "r1")] = _fake_run({f1: 0.263, f2: 0.263, f3: 0.276}, ["r1", "f"])
+    runs[("f", "r2")] = _fake_run({f1: 0.262, f2: 0.262, f3: 0.275}, ["r2", "f"])
+    monkeypatch.setattr(cli, "find_run", lambda t, vs, hs=None: runs.get(tuple(sorted(vs))))
+    monkeypatch.setattr(cli, "baseline", lambda t, lf=None: {})
+    check = lambda vs: {(i.kind, i.variable) for i in cli.margin_check("price", vs, "wape", 0.003)}  # noqa: E731
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.MARGIN)
+    assert check(["r1", "r2"]) == {(cli.Violation.BELOW_MARGIN, "r1"), (cli.Violation.BELOW_MARGIN, "r2")}
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.POSITIVE)
+    assert check(["r1", "r2"]) == set()
+    assert check(["r1", "r2", "p"]) == {(cli.Violation.NO_GAIN, "p")}
+    assert check(["r1", "r2", "h"]) == {(cli.Violation.NO_GAIN, "h")}
+    assert check(["r1", "r2", "f"]) == {(cli.Violation.FOLD_LOSS, "f")}  # better mean, but fold 3 is 0.008 worse
 
 
 def test_freeze_refuses_then_accepts_an_override(loaded_db, capsys, monkeypatch):

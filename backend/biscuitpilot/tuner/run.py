@@ -200,8 +200,7 @@ Your tools (you are an explorer, not a selector in a short list):
 - `./bp derive --target {target} --name <n> --expr "<expr>"`: a new candidate from existing series
   (lag, diff, yoy, ratio, mul, sub, rolling_mean, zscore, mean{per_flow_help}), computed point-in-time; it
   becomes `dv_<n>`, usable everywhere like a catalogue series. `mean(zscore(a), zscore(b), ...)` builds a
-  composite index: when several variables help together but each fails its drop-one test (redundant
-  signals), one composite of them is one variable for the margin rule.
+  composite index of one hypothesis (e.g. the input costs of one material).
 - `./bp search --target {target} --from-search "<words>" | --material <id> | --vars a,b,c [--start a,b]
   [--budget 150]`: automated forward selection + pruning under the margin rule over a pool, hundreds of
   combinations in one job; returns the path, the best set and a `compliant` set ready to freeze.
@@ -220,12 +219,16 @@ Suggested workflow:
    the target, through which mechanism).
 4. Let `search` combine: give it a pool per hypothesis (a query, a material, your derived variables) and
    read its `path`, `best` and `compliant` sets. Several searches with different pools and starts are cheap.
-5. The margin rule: keep a variable only if it lowers the mean validation `{metric}` by at least {min_gain}
-   versus the best set without it AND the gain holds on every fold (`per_fold`): a gain on one fold that is
-   lost on another is noise. A high screening score never justifies keeping a variable.
+5. The margin rule: the SET must beat history only by at least {min_gain} `{metric}` on EVERY fold
+   (`per_fold`): a gain on one fold that is lost on another is noise. Inside the set, each variable must
+   still pull its weight: dropping it must worsen the mean `{metric}`, and no fold may be better without it
+   by {min_gain} or more (`./bp ablate`, verdict `keep`).
+   Related variables that help together may all stay, and there is no limit on the number of variables;
+   a variable whose removal changes nothing or helps is a passenger: drop it. A high screening score never
+   justifies keeping a variable.
 6. `./bp ablate --target {target} --vars <set>` on the set you want to keep, then freeze in its own shell
    command: `./bp freeze --target {target} --vars <final,set> --why "<rationale>"`. `freeze` checks the rule
-   itself (every fold beats history only by {min_gain}; every kept variable passes its drop-one test); when
+   itself (every fold beats history only by {min_gain}; dropping any kept variable worsens the mean); when
    it refuses it names the failing variables and folds and the compliant subset to freeze instead (or run
    `./bp search --prune`). The rationale lists the variables KEPT (with their `{metric}` gain and per-fold
    behaviour) AND the main ones tested but DROPPED (with why), and the final `{metric}` vs the baseline.

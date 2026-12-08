@@ -160,7 +160,8 @@ Each call takes a few seconds; several `experiment` calls can be chained in one 
 Scores the set and every drop-one subset (experiments already run with the same variables are reused, not
 re-run) and returns one table, `ablation`: per variable, `score_without` (the set without it), `gain`
 (= score without it minus the set's score; positive = it helps), `per_fold_gain` and a `verdict`: `keep` when
-the gain reaches the margin AND is positive on every fold, else `drop`. `keep` / `drop` list the verdicts.
+the gain is positive (dropping the variable worsens the mean) and no fold is better without it by the margin
+or more, else `drop`. `keep` / `drop` list the verdicts.
 
 ```sh
 ./bp history --target demand
@@ -175,17 +176,17 @@ Freezes the final variable set. It must be a set you already evaluated with `./b
 `--why` must list the variables kept AND dropped, with their effect on the tuning criterion.
 `freeze` checks the margin rule itself and refuses a set that breaks it, saying which part fails:
 - the set must beat the history-only baseline by at least the margin on EVERY validation fold;
-- with 2 or more variables, each one needs a drop-one result (`./bp ablate`) showing that dropping it costs
-  at least the margin on the mean and loses on every fold.
+- with 2 or more variables, each one needs a drop-one result (`./bp ablate`) showing that dropping it
+  worsens the mean and that no fold is better without it by the margin or more. Related variables that help together can all stay; there is no limit on how many
+  variables a set holds. A variable whose removal changes nothing (or helps) is a passenger: drop it.
 When it refuses, it names each failing variable and fold and, if one was already evaluated, the best subset
 that passes (freeze that one); else run `./bp search --target T --prune --vars <set>`, which returns one.
 The margin is set for your run: it cannot be lowered or overridden from here.
-When a set beats history only on every fold but its members fail drop-one, they usually carry the SAME
-signal (each one is redundant given the others). Put them into one composite variable instead of choosing:
-`./bp derive --name input_costs --expr "mean(zscore(a), zscore(b), zscore(c))"`, then test `dv_input_costs`
-alone and with the variables that are not redundant with it. A composite counts as one variable for the rule,
-so build it from ONE hypothesis decided before testing (e.g. "the cocoa-product input costs"), not by trying
-many mixes: each composite you test is another chance to fit noise. Inputs in different units (EUR/kg,
+When several variables carry the same signal (e.g. unit values of related inputs), a composite can be
+cleaner than keeping them all: `./bp derive --name input_costs --expr "mean(zscore(a), zscore(b), zscore(c))"`,
+then test `dv_input_costs` against the set of its members and keep whichever scores better. Build a composite
+from ONE hypothesis decided before testing (e.g. "the cocoa-product input costs"), not by trying many mixes:
+each composite you test is another chance to fit noise. Inputs in different units (EUR/kg,
 tonnes, indices) go through `zscore(...)` first; a term cannot be repeated to weight it.
 
 ## Rules

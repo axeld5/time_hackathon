@@ -22,6 +22,7 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from pathlib import Path
 
 import pandas as pd
@@ -481,6 +482,20 @@ TUNING_METRIC_BY_TARGET = {"volume": "mase"}
 # Minimum gain on the tuning metric to keep a variable. WAPE/WQL are ratios around 0.05-0.3 here
 # (0.003 ~ 1-5 % relative); MASE is ~1 (0.01 ~ 1 % relative).
 MIN_GAIN = {"wape": 0.003, "wql": 0.003, "mase": 0.01}
+
+
+class DropOneRule(StrEnum):
+    """What each kept variable of a 2+ variable set must show when it alone is dropped (the set itself must
+    always beat history only by the margin on every fold)."""
+
+    POSITIVE = "positive"  # dropping it worsens the mean at all, and it costs no fold the margin or more:
+    # related variables that help together stay, a variable that clearly hurts one fold does not
+    MARGIN = "margin"  # dropping it costs >= the margin on the mean AND loses on every fold (strict)
+
+
+# 2026-12-08: POSITIVE (was MARGIN). Under MARGIN, redundant signals that help together all failed drop-one
+# (each covers for the others), so price froze history only although such sets beat it on every fold.
+DROP_ONE_RULE = DropOneRule.POSITIVE
 
 
 def tuning_metric(target: str) -> str:

@@ -331,18 +331,22 @@ def test_search_finds_the_known_good_set(monkeypatch):
     monkeypatch.setattr(cli, "experiments_df", lambda *a, **k: pd.DataFrame())
     monkeypatch.setattr(cli, "_write_rows", lambda run_id, target, vs, res, note, agent, tid: written.append(note))
     res = search.run("demand", ["d", "c", "e", "a", "b"], budget=100, metric="wape")
-    assert sorted(res["compliant"]["vars"]) == ["a", "b"]
-    assert res["compliant"]["passes_margin_rule"] and res["compliant"]["delta_vs_baseline"] == pytest.approx(-0.04)
+    # c helps a little on every fold: kept (DropOneRule.POSITIVE); e costs fold 3 more than the margin: pruned
+    assert sorted(res["compliant"]["vars"]) == ["a", "b", "c"]
+    assert res["compliant"]["passes_margin_rule"] and res["compliant"]["delta_vs_baseline"] == pytest.approx(-0.0405)
     assert set(res["best"]["vars"]) >= {"a", "b"} and res["best"]["score"] <= res["compliant"]["score"]
     actions = [p["action"] for p in res["path"]]
-    assert actions[:2] == ["add a", "add b"] and any(a.startswith("drop") for a in actions)  # c / e pruned
+    assert actions[:2] == ["add a", "add b"] and "drop e" in actions
     assert res["evaluated"] == len(written) and all(n.startswith(f"search {res['search_id']}: ") for n in written)
     strict = search.run("demand", ["d", "c", "e", "a", "b"], budget=100, metric="wape", rule=search.ForwardRule.MARGIN)
     assert sorted(strict["compliant"]["vars"]) == ["a", "b"]
     small = search.run("demand", ["d", "c", "e", "a", "b"], budget=4, metric="wape")  # out of budget early
     assert small["evaluated"] <= 4 and small["stopped"] == "budget"
     pruned = search.run("demand", ["a", "b", "c", "d"], budget=100, metric="wape", prune_only=True)
-    assert sorted(pruned["compliant"]["vars"]) == ["a", "b"]
+    assert sorted(pruned["compliant"]["vars"]) == ["a", "b", "c"]
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.MARGIN)  # the strict rule drops c too
+    strict = search.run("demand", ["a", "b", "c", "d"], budget=100, metric="wape", prune_only=True)
+    assert sorted(strict["compliant"]["vars"]) == ["a", "b"]
 
 
 def test_search_on_fixture_data_records_its_experiments(loaded_db, capsys):
@@ -392,6 +396,7 @@ def test_freeze_refusal_names_the_failures_and_the_compliant_subset(monkeypatch)
 
     monkeypatch.setattr(cli, "RunIndex", Index)
     monkeypatch.setattr(cli, "find_run", lambda t, vs, hs=None: runs.get(frozenset(vs)))
+    monkeypatch.setattr(config, "DROP_ONE_RULE", config.DropOneRule.MARGIN)  # b helps by 0.0003 only
     issues = cli.margin_check("demand", ["a", "b"], "wape", 0.003)
     msg = cli.refusal("demand", ["a", "b"], issues, "wape", 0.003)
     assert "b: dropping it costs only" in msg and "Failing variables: b" in msg

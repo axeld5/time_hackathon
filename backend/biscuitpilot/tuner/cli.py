@@ -15,8 +15,11 @@ config.tuning_metric(target) (`mase` for volume, `wape` otherwise; see config.TU
 
 The margin rule, enforced by `freeze` (`margin_check`), against experiments with the same history start:
 - the frozen set beats the history-only baseline by at least the margin on EVERY validation fold;
-- with 2+ variables, each kept variable has a drop-one experiment (`bp ablate`) showing that dropping it
-  costs at least the margin on the mean and loses on every fold.
+- with 2+ variables, each kept variable has a drop-one experiment (`bp ablate`) passing config.DROP_ONE_RULE:
+  POSITIVE (default) = dropping it worsens the mean at all and no fold improves by the margin without it,
+  so related variables that help together stay;
+  MARGIN = dropping it costs at least the margin on the mean and loses on every fold.
+There is no limit on the number of variables.
 
 Output: JSON lines (tuner/output.py), the last one `{"event": "result", ...}` or `{"event": "error", ...}`.
 These commands can only ever evaluate on config.VALIDATION_DECISIONS: there is no option to choose a
@@ -43,6 +46,12 @@ AUTO_BASELINE = "auto-baseline"
 COMMANDS = ("vars", "experiment", "ablate", "history", "freeze")
 
 
+DROP_ONE_HELP = {
+    config.DropOneRule.POSITIVE: "gain > 0 (dropping it worsens the mean at all) AND no per-fold gain <= -min_gain",
+    config.DropOneRule.MARGIN: "gain >= min_gain AND positive on every fold",
+}
+
+
 class MarginError(ValueError):
     """`bp freeze` refused: the set breaks the margin rule (pass --override "<reason>" to freeze anyway)."""
 
@@ -50,8 +59,10 @@ class MarginError(ValueError):
 class Violation(StrEnum):
     FOLD_GAIN = "fold_gain_below_margin"  # set vs history-only baseline on one fold
     NO_ABLATION = "no_drop_one_experiment"  # a kept variable was never dropped
-    BELOW_MARGIN = "drop_one_gain_below_margin"  # dropping the variable costs less than the margin
-    INCONSISTENT = "drop_one_not_every_fold"  # the variable does not help on every fold
+    NO_GAIN = "drop_one_no_gain"  # dropping the variable does not worsen the mean (DropOneRule.POSITIVE)
+    FOLD_LOSS = "drop_one_hurts_a_fold"  # one fold is better by the margin without it (DropOneRule.POSITIVE)
+    BELOW_MARGIN = "drop_one_gain_below_margin"  # dropping it costs less than the margin (DropOneRule.MARGIN)
+    INCONSISTENT = "drop_one_not_every_fold"  # it does not help on every fold (DropOneRule.MARGIN)
 
 
 @dataclass(frozen=True)
@@ -443,6 +454,52 @@ def _fold_gains(worse: dict, better: dict, metric: str) -> dict[str, float]:
     return {f: worse["per_fold"][f][metric] - better["per_fold"][f][metric] for f in better["per_fold"]}
 
 
+def drop_one_issue(
+    variable: str,
+    gain: float,
+    per_fold: dict[str, float],
+    metric: str,
+    min_gain: float,
+    rule: config.DropOneRule | None = None,
+) -> MarginIssue | None:
+    """Why `variable` fails its drop-one test under `rule` (default config.DROP_ONE_RULE; None = it passes).
+    `gain` = the mean score without it minus the set's mean score (positive = it helps), `per_fold` the same
+    per fold."""
+    match rule or config.DROP_ONE_RULE:
+        case config.DropOneRule.POSITIVE:
+            if gain <= 0:
+                return MarginIssue(
+                    Violation.NO_GAIN,
+                    f"{variable}: dropping it does not worsen the mean ({gain:+.4f} {metric})",
+                    variable,
+                    gain=_r(gain),
+                )
+            if hurt := {f: _r(g) for f, g in per_fold.items() if g <= -min_gain}:
+                return MarginIssue(
+                    Violation.FOLD_LOSS,
+                    f"{variable}: the set is better without it by the margin or more on fold(s) {hurt}",
+                    variable,
+                    gain=_r(gain),
+                )
+        case config.DropOneRule.MARGIN:
+            if gain < min_gain:
+                return MarginIssue(
+                    Violation.BELOW_MARGIN,
+                    f"{variable}: dropping it costs only {gain:+.4f} {metric} on the mean (< {min_gain})",
+                    variable,
+                    gain=_r(gain),
+                )
+            if any(g <= 0 for g in per_fold.values()):
+                lost = {f: _r(g) for f, g in per_fold.items() if g <= 0}
+                return MarginIssue(
+                    Violation.INCONSISTENT,
+                    f"{variable}: does not help on fold(s) {lost} (gain <= 0)",
+                    variable,
+                    gain=_r(gain),
+                )
+    return None
+
+
 def ablate(
     target: str, variables: list[str], note: str = "", metric: str | None = None, min_gain: float | None = None
 ) -> dict:
@@ -472,7 +529,7 @@ def ablate(
         without, reused = ensure(rest, f"ablation: drop {v}" + (f" ({note})" if note else ""))
         gains = _fold_gains(without, full, metric)
         gain = without[f"mean_{metric}"] - full[f"mean_{metric}"]
-        keep = gain >= min_gain and all(g > 0 for g in gains.values())
+        keep = drop_one_issue(v, gain, gains, metric, min_gain) is None
         row = {
             "drop": v,
             "score_without": without[f"mean_{metric}"],
@@ -493,9 +550,10 @@ def ablate(
         "ablation": rows,
         "keep": keep,
         "drop": [r["drop"] for r in rows if r["verdict"] == "drop"],
-        "note": "gain = score without the variable minus score with the full set; keep = gain >= min_gain AND "
-        "positive on every fold. If you drop variables, run an experiment (or ablate) on the smaller set "
-        "before freezing it.",
+        "rule": config.DROP_ONE_RULE.value,
+        "note": "gain = score without the variable minus score with the full set; keep = "
+        + DROP_ONE_HELP[config.DROP_ONE_RULE]
+        + ". If you drop variables, run an experiment (or ablate) on the smaller set before freezing it.",
     }
 
 
@@ -542,24 +600,9 @@ def margin_check(
                 MarginIssue(Violation.NO_ABLATION, f"{v}: no experiment of the set without it (run `bp ablate`)", v)
             )
             continue
-        gains = _fold_gains(without, found, metric)
         gain = without[f"mean_{metric}"] - found[f"mean_{metric}"]
-        if gain < min_gain:
-            issues.append(
-                MarginIssue(
-                    Violation.BELOW_MARGIN,
-                    f"{v}: dropping it costs only {gain:+.4f} {metric} on the mean (< {min_gain})",
-                    v,
-                    gain=_r(gain),
-                )
-            )
-        elif any(g <= 0 for g in gains.values()):
-            lost = {f: _r(g) for f, g in gains.items() if g <= 0}
-            issues.append(
-                MarginIssue(
-                    Violation.INCONSISTENT, f"{v}: does not help on fold(s) {lost} (gain <= 0)", v, gain=_r(gain)
-                )
-            )
+        if (issue := drop_one_issue(v, gain, _fold_gains(without, found, metric), metric, min_gain)) is not None:
+            issues.append(issue)
     return issues
 
 
