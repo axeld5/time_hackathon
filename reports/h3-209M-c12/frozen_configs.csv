@@ -1,0 +1,3 @@
+target,config,frozen_at,metric,vars,experiments,h_calls,wape,wql,mase,tuner_trace
+demand,current,2026-12-08 13:52,wape,"prod_lv_c11,prod_de_c11,prod_de_c1073,prod_fr_c101,prod_tr_c1072",505,0,0.0606,0.0384,0.864,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/b0bdfa36984e13ade4f243f3e626d9d0
+price,current,2026-12-08 14:13,wape,,190,1,0.2104,0.1422,0.924,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/7c7f736e441ffd273d382e504dc2cf86

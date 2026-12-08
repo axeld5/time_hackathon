@@ -36,3 +36,23 @@ The 6-month horizon gives the same picture: 12 months of context vs full is dema
 3. **Seasonal naive wins demand at low data:** 0.053 vs 0.077 with 12 months.
    - For price and volume, Timestral beats seasonal naive by far even with 12 months (price 0.21 vs 0.28, volume 1.09 vs 1.28).
 4. **Not done:** re-tuning the variables at a short context, which would need a rolling-context protocol. The calendar result suggests a re-tune would choose different variables.
+
+## Re-tuned at 12 months: one Vibe round (`BP_CONTEXT=12`, 3-month horizon, 209M; $0.75)
+
+Protocol `h3-209M-c12`: the model sees only the last 12 months before each forecast. The agent was told so in its prompt. Leaderboard: `reports/h3-209M-c12/leaderboard.md`; log: `reports/loop_h3-209M-c12.log`.
+
+| target | frozen | validation: history only → set | holdout: history only → set | seasonal naive (holdout) |
+|---|---|---|---|---|
+| demand | `prod_lv_c11`, `prod_de_c11`, `prod_de_c1073`, `prod_fr_c101`, `prod_tr_c1072` | 0.0766 → **0.0606 (−21 %)** | 0.0908 → 0.0891 (−2 %) | **0.0280** |
+| price | ∅ (auto-freeze after the 45-turn limit) | 0.2104 | 0.2122 | 0.3231 |
+| volume | ∅ (auto-freeze; Vibe exited with an error after 26 turns) | 1.0928 | 0.9416 | 1.2690 |
+
+What-if holdout scores of sets that were **not** frozen (read after the run, never shown to the agent):
+- **Price:** the best set (6 own-price and cost year-on-year variables, plus the hazelnut frost signal) scores validation 0.2003, holdout 0.2172 (worse than history only). Its 7-variable version passed every fold but failed drop-one, because `cocoa_price_record_surge` adds +0.0000.
+- **Volume:** the best set scores validation 1.0695, holdout 0.9350 (−0.7 %). It never beat history on more than 4 of the 6 folds.
+- **Demand:** the best compliant set (the frozen five plus `working_days_fr` and a hazelnut lag) scores validation 0.0576 (−25 %), holdout 0.0872 (−4 %). `working_days_fr` alone scores holdout 0.0900 (−1 %).
+
+**Reading**
+- Re-tuning for the short context finds about 4× the validation gain of the sets tuned on the full history: demand −21 % vs −5 %. But only about a tenth of it shows on the holdout.
+- With 12 months of context, the variables mostly fit the validation folds. They don't make up for the missing history.
+- **Demand:** seasonal naive (0.028) is 3× better than any 12-month Timestral setup (about 0.09).
