@@ -1,5 +1,5 @@
 """
-Single source of truth for Riskstral: the period calendar and key dates, site, product, forecast
+Single source of truth for BiscuitPilot: the period calendar and key dates, site, product, forecast
 targets, the base variable registry and planning constants.
 
 Time is bucketed in periods of `PERIOD_FREQ` (default: months). A period is identified by the date

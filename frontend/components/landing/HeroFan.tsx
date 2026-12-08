@@ -53,7 +53,7 @@ export function HeroFan() {
       viewBox="0 0 640 380"
       className="h-auto w-full overflow-visible"
       role="img"
-      aria-label="Illustration: the three bars of the Riskstral logo turn into a six-month forecast fan; where the P90 need rises above the stock cover, an Act marker flags the month."
+      aria-label="Illustration: the three bars of the BiscuitPilot logo turn into a six-month forecast fan; where the P90 need rises above the stock cover, an Act marker flags the month."
     >
       {/* grid */}
       {[110, 170, 230, 290].map((y) => (

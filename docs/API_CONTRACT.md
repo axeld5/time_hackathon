@@ -1,4 +1,4 @@
-# Riskstral REST endpoints
+# BiscuitPilot REST endpoints
 
 Endpoint contract. Implemented in [`api/resources.py`](../backend/biscuitpilot/api/resources.py) under `/api/companies/{company_id}`. `bp propose` publishes a plan (`plan_id` = its run id) with its requirements, inventory projections and risks ([`prescribe/publish.py`](../backend/biscuitpilot/prescribe/publish.py), migration 0006); every human decision is kept in the `decisions` table. The legacy dashboard routes in [FastAPI handlers](../backend/biscuitpilot/api/main.py) stay until the frontend has moved. Pydantic models and enums in the backend code are the sole source of truth for payload schemas and allowed values. Companies live in the `companies` table (migration 0005, seed `master/companies.csv`); sites and suppliers carry a `company_id`. Plans carry a `company_id` too. The catalogue, forecasts, evaluations and proposals have no company column yet and belong to the company the database was seeded for. Further data-model changes need human approval before implementation.
 

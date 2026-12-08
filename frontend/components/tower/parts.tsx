@@ -1,6 +1,6 @@
 "use client";
 
-// Control Tower building blocks, Riskstral design system: rules instead of cards, square corners,
+// Control Tower building blocks, BiscuitPilot design system: rules instead of cards, square corners,
 // mono labels, big figures, and colour only for risk (Act / Watch; healthy stays neutral).
 
 import {

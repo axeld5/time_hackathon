@@ -132,7 +132,7 @@ push or to the drivers:
 
 ## Deploy: Railway (API) and Vercel (UI)
 
-The API service (Railway project `riskstral-api`) is configured by `railway.json` at the repo root: build
+The API service (Railway project `biscuitpilot-api`) is configured by `railway.json` at the repo root: build
 `docker/backend.Dockerfile`, start `bp serve --host 0.0.0.0` (port from `$PORT`), health check
 `/api/health`, restart on failure. It deploys with `railway up` from the repo root.
 
@@ -144,8 +144,8 @@ The UI has two Vercel projects (team `axel-darmouni-s-projects`):
 
 | Project | Env (Production) | Effect |
 | --- | --- | --- |
-| `riskstral` | `API_ORIGIN=https://riskstral-api-production.up.railway.app` | the browser calls the UI's own `/api`; `app/api/[...path]/route.ts` forwards to `API_ORIGIN` (no CORS) |
-| `riskstral-demo` | `NEXT_PUBLIC_USE_MOCKS=1` | in-memory mocks, no API |
+| `biscuitpilot` | `API_ORIGIN=https://biscuitpilot-api-production.up.railway.app` | the browser calls the UI's own `/api`; `app/api/[...path]/route.ts` forwards to `API_ORIGIN` (no CORS) |
+| `biscuitpilot-demo` | `NEXT_PUBLIC_USE_MOCKS=1` | in-memory mocks, no API |
 
 `NEXT_PUBLIC_API_URL` (the browser calls the API directly) still works as a fallback when `API_ORIGIN` is
 not set. All three are read at build time (`API_ORIGIN` also at run time by the proxy): redeploy after a

@@ -1,6 +1,6 @@
-# Riskstral — frontend
+# BiscuitPilot — frontend
 
-English UI for Riskstral: forecast demand, then prescribe raw-material purchases for a biscuit maker.
+English UI for BiscuitPilot: forecast demand, then prescribe raw-material purchases for a biscuit maker.
 Next.js (App Router, TypeScript, Tailwind v4), **recharts** charts, **react-leaflet** map with OpenStreetMap tiles.
 
 > Supply and national production data: Eurostat (public). Company sales, stocks and supplier terms are synthetic.
@@ -73,7 +73,7 @@ frontend origin (CORS) since calls are made from the browser.
 ## Vercel
 
 - Root directory: `frontend`, framework Next.js (auto-detected), command `npm run build`.
-- Set `API_ORIGIN` (public HTTPS origin of the API, e.g. `https://riskstral-api-production.up.railway.app`) in the
+- Set `API_ORIGIN` (public HTTPS origin of the API, e.g. `https://biscuitpilot-api-production.up.railway.app`) in the
   project variables, then redeploy: the browser calls the deployment's `/api`, proxied by a Vercel function. Put the
   functions in a region near the API (Project Settings, Functions). Without `API_ORIGIN` or `NEXT_PUBLIC_API_URL`, the
   deployment runs on mocks.

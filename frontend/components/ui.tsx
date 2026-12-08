@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { REASON_LABEL, RISK_LABEL, STATUS_LABEL } from "@/lib/reference";
 import type { ReasonCode, RiskLevel } from "@/lib/types";
 
-// Riskstral primitives: rules instead of cards, square corners, mono labels, colour only for risk.
+// BiscuitPilot primitives: rules instead of cards, square corners, mono labels, colour only for risk.
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");

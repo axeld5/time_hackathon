@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Riskstral UI (Next.js, `next start`). Build from the repo root:
+# BiscuitPilot UI (Next.js, `next start`). Build from the repo root:
 #   docker build -f docker/frontend.Dockerfile --build-arg API_ORIGIN=http://backend:8000 .
 # The browser calls the UI's own /api, which the Next server proxies to API_ORIGIN (frontend/app/api/).
 # API_ORIGIN at build time switches the bundle to the proxy; at run time it says where the API is, so the

@@ -1,4 +1,4 @@
-# Riskstral
+# BiscuitPilot
 
 @AGENTS.md
 

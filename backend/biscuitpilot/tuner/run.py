@@ -130,7 +130,7 @@ TOOLS = (
     "discover",
 )
 WRAPPER = """#!/bin/sh
-# Riskstral tuner tools for Mistral Vibe. Only these commands are exposed here:
+# BiscuitPilot tuner tools for Mistral Vibe. Only these commands are exposed here:
 # vars | search-vars | sql | derive | experiment | search | ablate | history | freeze (validation folds and
 # pre-holdout data only), fetch-series | discover (web agent: public data series / dated events, traced) and
 # job (status / result of the async commands search, fetch-series and discover).
@@ -159,7 +159,7 @@ METRIC_HELP = {
     "below 1 beats 'same month last year')",
 }
 
-SYSTEM_PROMPT = """You are the forecast tuner of Riskstral, a raw-material procurement assistant for a manufacturer.
+SYSTEM_PROMPT = """You are the forecast tuner of BiscuitPilot, a raw-material procurement assistant for a manufacturer.
 You choose which covariates Timestral, a time-series foundation model, reads to forecast one target, by testing
 economic hypotheses with the `./bp` tools of your working directory, then you freeze that choice.
 

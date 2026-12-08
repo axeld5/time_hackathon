@@ -40,7 +40,7 @@ export function Landing() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-1 px-8 py-6 font-mono text-[11px] text-muted sm:flex-row sm:justify-between sm:px-10">
           <p>{DISCLAIMER}</p>
-          <p>Riskstral · Mistral AI hackathon, December 2026</p>
+          <p>BiscuitPilot · Mistral AI hackathon, December 2026</p>
         </div>
       </footer>
     </div>
@@ -64,7 +64,7 @@ function Hero() {
             </span>
           </h1>
           <p className="rise mt-8 max-w-xl text-[17px] leading-relaxed text-ink-2" style={{ animationDelay: "420ms" }}>
-            Riskstral reads public supply data, lets Mistral agents choose what Timestral should look at, turns the forecast into purchase proposals through the
+            BiscuitPilot reads public supply data, lets Mistral agents choose what Timestral should look at, turns the forecast into purchase proposals through the
             recipe, and waits for a buyer to sign.
           </p>
           <div className="rise mt-9 flex flex-wrap items-center gap-3" style={{ animationDelay: "560ms" }}>

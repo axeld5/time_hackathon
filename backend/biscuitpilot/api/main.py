@@ -42,7 +42,7 @@ async def lifespan(_app: FastAPI):
 
 API_VERSION = "0.2.0"
 app = FastAPI(
-    title="Riskstral API",
+    title="BiscuitPilot API",
     version=API_VERSION,
     lifespan=lifespan,
     description="Forecast, then prescribe. " + config.DISCLAIMER + " Nothing is ordered without approval.",
@@ -274,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
             workers = 1
 
     print(
-        f"Riskstral API on http://{a.host}:{a.port}/api  "
+        f"BiscuitPilot API on http://{a.host}:{a.port}/api  "
         f"(database {config.DATABASE}, storage {db.STORAGE}, {workers} worker{'s' if workers > 1 else ''})"
     )
     if workers > 1:  # worker processes import the app themselves
