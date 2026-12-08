@@ -182,7 +182,7 @@ How you work:
 
 PROMPT = """Target: `{target}`, forecast {horizon} {period}s ahead. Find WHICH covariates help Timestral forecast
 `{target}` by exploring a large pool of public series and testing economic hypotheses, then freeze that choice.
-Experiments are scored on 3 validation folds only.{round_help}
+Experiments are scored on {n_folds} validation folds only.{round_help}
 
 Tuning criterion: `{metric}` = {metric_help}. Lower is better. Each experiment prints `score`
 (= `mean_{metric}`) and `delta_vs_baseline` on this criterion, plus mean_wape, mean_wql and mean_mase for
@@ -286,6 +286,7 @@ def build_prompt(
         min_gain=min_gain,
         freeze_by=max(3, max_turns - 3),
         horizon=config.HORIZON,
+        n_folds=len(config.VALIDATION_DECISIONS),
         period=config.PERIOD_NAME,
         metric=metric,
         metric_help=METRIC_HELP[metric],

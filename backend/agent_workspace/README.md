@@ -140,7 +140,7 @@ of the data shows it (e.g. a visible break in a series at a given month).
 ```sh
 ./bp experiment --target demand --vars weekdays,prod_de_c107 --note "hypothesis: ..."
 ```
-Forecasts the 3 validation folds (6-month horizons) with exactly these variables and returns
+Forecasts every validation fold (the task gives their number and horizon) with exactly these variables and returns
 `metric` (the tuning criterion), `score` (its mean over the folds, lower is better),
 `delta_vs_baseline` (score minus the history-only score; negative = better), `deltas_vs_baseline` and
 `baseline_history_only` for all three metrics, `per_fold`, `bias`, `coverage` (share of actuals inside

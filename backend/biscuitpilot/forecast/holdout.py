@@ -1,5 +1,6 @@
 """
-`bp eval`: score a variable set on the holdout window (config.HOLDOUT_DECISION, config.HORIZON periods), for
+`bp eval`: score a variable set on the holdout (config.TEST_DECISIONS: one 6-month window, or the same 6 months
+tiled by a shorter BP_HORIZON, the scores then averaged over the windows like the validation folds), for
 humans and for the tuning loop, never for the tuning agent.
 
     bp eval [--target T] [--vars a,b | --frozen] [--model 28M|209M] [--history-start YYYY-MM]
@@ -57,7 +58,7 @@ class Source(StrEnum):
     BACKFILL = "backfill"  # `bp eval --backfill`
 
 
-MODELS = {"28M": config.TIMESTRAL_TUNING_MODEL, "209M": config.TIMESTRAL_FINAL_MODEL}
+MODELS = config.TIMESTRAL_MODELS
 
 
 def model_id(name: str) -> str:
@@ -87,22 +88,32 @@ def _score(inputs: dict, preds: dict) -> Scores:
 def score(
     target: str, variables: list[str], model: str = config.TIMESTRAL_FINAL_MODEL, history_start: date | None = None
 ) -> dict[Method, Scores]:
-    """Holdout scores of the three methods (nothing written)."""
-    d = folds.assert_backtest_allowed(config.HOLDOUT_DECISION, config.HORIZON, [target])
+    """Holdout scores of the three methods, averaged over the holdout windows (nothing written)."""
     hs = as_date(history_start or config.HISTORY_START)
-    out: dict[Method, Scores] = {}
+    per_window: list[dict[Method, Scores]] = []
     with memo.active():
-        base = features.build_inputs(target, [], d, config.HORIZON, history_start=hs)
-        if base["actuals"] is None:
-            raise RuntimeError(f"no actuals over the holdout window from {d} for {target}")
-        out[Method.SEASONAL_NAIVE] = _score(base, backtest.seasonal_naive(base, target))
-        out[Method.HISTORY_ONLY] = _score(base, runner.predict(base, model))
-        if variables:
-            inputs = features.build_inputs(target, list(variables), d, config.HORIZON, history_start=hs)
-            out[Method.CONFIG] = _score(inputs, runner.predict(inputs, model))
-        else:
-            out[Method.CONFIG] = out[Method.HISTORY_ONLY]
-    return out
+        for decision in config.TEST_DECISIONS:
+            d = folds.assert_backtest_allowed(decision, config.HORIZON, [target])
+            base = features.build_inputs(target, [], d, config.HORIZON, history_start=hs)
+            if base["actuals"] is None:
+                raise RuntimeError(f"no actuals over the holdout window from {d} for {target}")
+            out = {
+                Method.SEASONAL_NAIVE: _score(base, backtest.seasonal_naive(base, target)),
+                Method.HISTORY_ONLY: _score(base, runner.predict(base, model)),
+            }
+            if variables:
+                inputs = features.build_inputs(target, list(variables), d, config.HORIZON, history_start=hs)
+                out[Method.CONFIG] = _score(inputs, runner.predict(inputs, model))
+            else:
+                out[Method.CONFIG] = out[Method.HISTORY_ONLY]
+            per_window.append(out)
+    return {m: _mean_scores([w[m] for w in per_window]) for m in Method}
+
+
+def _mean_scores(scores: list[Scores]) -> Scores:
+    if len(scores) == 1:
+        return scores[0]
+    return Scores(**{k: float(np.nanmean([getattr(s, k) for s in scores])) for k in Scores.__dataclass_fields__})
 
 
 def run(
@@ -133,6 +144,7 @@ def run(
                 "vars": list(variables),
                 "model": model,
                 "decision_period": str(config.HOLDOUT_DECISION),
+                "windows": [str(d) for d in config.TEST_DECISIONS],
                 "history_start": str(hs),
                 "source": source.value,
                 "tuning_session_id": tuning_session_id,

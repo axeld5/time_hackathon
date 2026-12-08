@@ -21,8 +21,8 @@ target. The pool may mix all of these.
    The result passes `freeze`'s margin rule by construction (checked with cli.margin_check).
 
 Every evaluated set is a `forecast_experiments` row (note `search <id>: <step>`), so `history`, `ablate` and
-`freeze` see them; sets already run are reused and cost nothing. `--budget` counts NEW experiments (3 folds
-each). Validation folds only: everything goes through cli.evaluate_many -> folds.assert_tuning_allowed.
+`freeze` see them; sets already run are reused and cost nothing. `--budget` counts NEW experiments (every
+validation fold each). Validation folds only: everything goes through cli.evaluate_many -> folds.assert_tuning_allowed.
 
 Output: `path` (each step), `best` (the lowest score seen, rule or not), `compliant` (the set to freeze, with
 the command), `top` (best 5 sets). Inside `bp tune` it runs as an async job of the worker (`./bp job <id>`).

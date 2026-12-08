@@ -88,6 +88,12 @@ LOOP_ARGS ?= --targets demand,price,volume --parallel --max-turns 45 --time-limi
 loop: ## Tuning loop (LLM cost!): screen-vars if stale, Vibe tune per target, holdout eval, reports (LOOP_ARGS=...)
 	$(BP) loop $(LOOP_ARGS)
 
+H ?= 6
+M ?= 28M
+protocol-loop: ## Tuning loop under another protocol on its own chDB copy (LLM cost!): make protocol-loop H=3 M=209M LOOP_ARGS=...
+	cd backend && export BP_HORIZON=$(H) BP_TUNING_MODEL=$(M) BP_CHDB_PATH=$(CURDIR)/backend/data/chdb-h$(H)-$(M) && \
+	  { test -d data/chdb-h$(H)-$(M) || uv run bp db protocol-copy; } && uv run bp loop $(LOOP_ARGS)
+
 eval: ## Holdout score of the frozen configs with Timestral-209M (ARGS="--target T --vars a,b --model 28M")
 	$(BP) eval $(ARGS)
 

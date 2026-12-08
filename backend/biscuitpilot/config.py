@@ -67,8 +67,13 @@ VIBE_MODEL_ALIAS = "mistral-large-4"
 MISTRAL_PRICE_INPUT_PER_MTOK = float(os.environ.get("MISTRAL_PRICE_INPUT_PER_MTOK") or 0.7)
 MISTRAL_PRICE_CACHED_INPUT_PER_MTOK = float(os.environ.get("MISTRAL_PRICE_CACHED_INPUT_PER_MTOK") or 0.07)
 MISTRAL_PRICE_OUTPUT_PER_MTOK = float(os.environ.get("MISTRAL_PRICE_OUTPUT_PER_MTOK") or 2.1)
-TIMESTRAL_TUNING_MODEL = "mistralai/Timestral-28M"  # fast, used in tuning loops
-TIMESTRAL_FINAL_MODEL = "mistralai/Timestral-209M"  # final live + backtest forecasts
+TIMESTRAL_MODELS = {"28M": "mistralai/Timestral-28M", "209M": "mistralai/Timestral-209M"}
+TIMESTRAL_FINAL_MODEL = TIMESTRAL_MODELS["209M"]  # final live + backtest forecasts
+# The model the tuning loop scores experiments with: 28M (default, ~4.5x faster) or 209M (BP_TUNING_MODEL=209M,
+# the model that is deployed: variable gains found on 28M did not carry over to 209M on the 2026 holdout).
+TIMESTRAL_TUNING_MODEL = TIMESTRAL_MODELS.get(
+    os.environ.get("BP_TUNING_MODEL", "28M"), os.environ.get("BP_TUNING_MODEL", "28M")
+)
 SEED = 42
 
 # --------------------------------------------------------------------------- periods
@@ -112,15 +117,37 @@ def periods_between(start, end) -> int:
 # - FR/C1072 (the demand anchor) ends 2026-10 -> company history ends 2026-10, the live plan starts 2026-11;
 # - Comext imports end 2026-08 (EU partners are published ~2-3 months late) -> the final holdout is the last
 #   HORIZON months observed for EVERY target: 2026-03..2026-08, never scored while tuning, backtested once;
-# - validation folds: the three HORIZON-long windows right before the holdout.
+# - validation folds: HORIZON-long windows tiling the 18 months right before the holdout.
+# The horizon is 6 months by default; BP_HORIZON=3 (or 1, 2) tiles the same 18 validation months and the same
+# 6 holdout months with shorter windows (3 months: 6 folds, 2 holdout windows). An experiment protocol: it runs
+# on its own database copy (db.py refuses the default one), its scores are not comparable with 6-month ones.
 DATA_START = date(2015, 1, 1)  # first month fetched from the public APIs
 HISTORY_START = DATA_START  # first period given to the models as context (targets + covariates)
 HISTORY_END = date(2026, 10, 1)  # last period of company data (sales, stock snapshot)
-HORIZON = 6  # forecast horizon in periods (6 months)
+DEFAULT_HORIZON = 6
+HORIZON = int(os.environ.get("BP_HORIZON") or DEFAULT_HORIZON)  # forecast horizon in periods (months)
 LIVE_DECISION = date(2026, 11, 1)  # first period of the live plan
-HOLDOUT_DECISION = date(2026, 3, 1)  # final holdout 2026-03..2026-08, never seen while tuning
-TEST_DECISIONS = [HOLDOUT_DECISION]  # windows no tuning fold may overlap (backtested once each)
-VALIDATION_DECISIONS = [date(2024, 9, 1), date(2025, 3, 1), date(2025, 9, 1)]  # tuning folds only
+VALIDATION_START = date(2024, 9, 1)  # first month scored by a validation fold
+HOLDOUT_START, HOLDOUT_MONTHS = date(2026, 3, 1), 6  # final holdout 2026-03..2026-08, never seen while tuning
+if HORIZON not in (1, 2, 3, 6):
+    raise ValueError(f"BP_HORIZON={HORIZON}: must divide the 18 validation and 6 holdout months (1, 2, 3 or 6)")
+# windows no tuning fold may overlap: the holdout tiled by HORIZON (one window at 6 months)
+TEST_DECISIONS = periods(HOLDOUT_START, HOLDOUT_MONTHS)[::HORIZON]
+HOLDOUT_DECISION = TEST_DECISIONS[0]
+VALIDATION_DECISIONS = periods(VALIDATION_START, periods_between(VALIDATION_START, HOLDOUT_START))[::HORIZON]
+
+
+def default_protocol() -> bool:
+    """True when tuning runs with the default horizon and tuning model (the main database's experiments)."""
+    return HORIZON == DEFAULT_HORIZON and TIMESTRAL_TUNING_MODEL == TIMESTRAL_MODELS["28M"]
+
+
+def protocol_name() -> str:
+    """E.g. 'h6-28M', 'h3-209M': the horizon and tuning model the experiments are scored with."""
+    size = next((k for k, v in TIMESTRAL_MODELS.items() if v == TIMESTRAL_TUNING_MODEL), TIMESTRAL_TUNING_MODEL)
+    return f"h{HORIZON}-{size}"
+
+
 # Business reference window, independent of the model context: the recent years (up to the holdout,
 # excluded) used to pick the suppliers (top origin countries of each material = the forecast series) and
 # a flow's "normal" monthly level (availability, prescription). Kept fixed when the context length changes.

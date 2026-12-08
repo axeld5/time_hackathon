@@ -231,3 +231,16 @@ make loop LOOP_ARGS="--targets demand,price,volume --parallel --rounds 2 --resum
 After: the last JSON line has `rounds` (per round and target: frozen set, `freeze_source`, validation,
 holdout, exit reason, audit labels); read `reports/leaderboard.md` (`(auto-freeze)` marks automatic freezes),
 check the Langfuse sessions, then commit the regenerated reports.
+
+## Experiment protocols: horizon and tuning model (2026-12-08)
+
+Experiments are scored by default at a 6-month horizon (3 validation folds, one holdout window) with Timestral-28M. Two environment variables change that for a whole run:
+- `BP_TUNING_MODEL=209M` tunes on the model that is deployed. Variable gains found on 28M did not carry over to 209M on the 2026 holdout.
+- `BP_HORIZON=3` (or 1, 2) tiles the same 18 validation months and the same 6 holdout months with shorter windows. At 3 months that gives 6 folds and 2 holdout windows, and `bp eval` averages the windows.
+
+A run under another protocol needs its own copy of the local database, because the experiment tables don't record the protocol:
+- `bp db protocol-copy` creates `backend/data/chdb-<protocol>` and empties its experiments, frozen configs, tuning runs and holdout evals.
+- `db.check_protocol` refuses to use the default database or Cloud under another protocol.
+- Its reports go to `reports/<protocol>/`.
+
+Shortcut: `make protocol-loop H=3 M=209M LOOP_ARGS="..."`.

@@ -447,3 +447,55 @@ def test_loop_end_to_end_in_parallel_on_one_worker(loaded_db, fake_vibe, capsys)
     board = Path(summary["leaderboard"]["markdown"]).read_text()
     assert all(r["session_id"] in {x["session_id"] for x in leaderboard.rows()} for r in summary["runs"])
     assert "## demand" in board and "## volume" in board
+
+
+# --------------------------------------------------------------------------- experiment protocols
+def _config_in_subprocess(env: dict) -> subprocess.CompletedProcess:
+    code = (
+        "from biscuitpilot import config as c; import json; print(json.dumps({'h': c.HORIZON, "
+        "'val': [str(d) for d in c.VALIDATION_DECISIONS], 'test': [str(d) for d in c.TEST_DECISIONS], "
+        "'model': c.TIMESTRAL_TUNING_MODEL, 'name': c.protocol_name()}))"
+    )
+    return subprocess.run(
+        [sys.executable, "-c", code], env={**os.environ, **env}, capture_output=True, text=True, check=False
+    )
+
+
+def test_horizon_tiles_the_same_validation_and_holdout_months():
+    six = json.loads(_config_in_subprocess({}).stdout)
+    assert six["val"] == ["2024-09-01", "2025-03-01", "2025-09-01"] and six["test"] == ["2026-03-01"]
+    assert six["name"] == "h6-28M"
+    three = json.loads(_config_in_subprocess({"BP_HORIZON": "3", "BP_TUNING_MODEL": "209M"}).stdout)
+    assert len(three["val"]) == 6 and three["val"][0] == "2024-09-01" and three["val"][-1] == "2025-12-01"
+    assert three["test"] == ["2026-03-01", "2026-06-01"]
+    assert three["model"] == config.TIMESTRAL_FINAL_MODEL and three["name"] == "h3-209M"
+    bad = _config_in_subprocess({"BP_HORIZON": "4"})
+    assert bad.returncode != 0 and "must divide" in bad.stderr
+
+
+def test_other_protocols_need_their_own_database(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "HORIZON", 3)
+    monkeypatch.setattr(db, "CHDB_PATH", db.DEFAULT_CHDB_PATH)
+    with pytest.raises(RuntimeError, match="own local database copy"):
+        db.check_protocol()
+    monkeypatch.setattr(db, "CHDB_PATH", tmp_path / "chdb-h3-28M")
+    db.check_protocol()
+    monkeypatch.setattr(db, "STORAGE", db.Storage.CLOUD)
+    with pytest.raises(RuntimeError):
+        db.check_protocol()
+
+
+def test_holdout_averages_its_windows(loaded_db, monkeypatch):
+    six = holdout.score("demand", [], config.TIMESTRAL_MODELS["28M"])
+    monkeypatch.setattr(config, "HORIZON", 3)
+    monkeypatch.setattr(config, "TEST_DECISIONS", [config.HOLDOUT_START, config.add_periods(config.HOLDOUT_START, 3)])
+    monkeypatch.setattr(config, "VALIDATION_DECISIONS", config.periods(config.VALIDATION_START, 18)[::3])
+    three = holdout.score("demand", [], config.TIMESTRAL_MODELS["28M"])
+    first = config.TEST_DECISIONS[0]
+    monkeypatch.setattr(config, "TEST_DECISIONS", [first])
+    one = holdout.score("demand", [], config.TIMESTRAL_MODELS["28M"])
+    monkeypatch.setattr(config, "TEST_DECISIONS", [config.add_periods(first, 3)])
+    two = holdout.score("demand", [], config.TIMESTRAL_MODELS["28M"])
+    for m in holdout.Method:
+        assert three[m].wape == pytest.approx((one[m].wape + two[m].wape) / 2)
+    assert three[holdout.Method.HISTORY_ONLY].wape != six[holdout.Method.HISTORY_ONLY].wape
