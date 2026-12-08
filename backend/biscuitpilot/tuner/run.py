@@ -395,14 +395,22 @@ def auto_freeze(target: str, session_id: str, since: str, metric: str, min_gain:
         index = cli.RunIndex(target)
         mine = [r for r in cli.runs(target) if r["agent"] in ("vibe", "auto") and r["ts"] >= since and r["vars"]]
         ranked = sorted(mine, key=lambda r: cli._score(r, metric))
-        chosen, how = None, ""
+        chosen, how, budget = None, "", AUTO_PRUNE_BUDGET
         for r in ranked[:AUTO_CANDIDATES]:
-            if not cli.margin_check(target, r["vars"], metric, min_gain, index):
+            issues = cli.margin_check(target, r["vars"], metric, min_gain, index)
+            missing = [i for i in issues if i.kind is cli.Violation.NO_ABLATION]
+            if issues and len(missing) == len(issues) and len(missing) <= budget:
+                # the set beats history on every fold but Vibe stopped before its drop-one runs finished
+                cli.ablate(target, r["vars"], "auto-freeze: missing drop-one runs", metric, min_gain)
+                budget -= len(missing)
+                index = cli.RunIndex(target)
+                issues = cli.margin_check(target, r["vars"], metric, min_gain, index)
+            if not issues:
                 chosen, how = r["vars"], "its best set that passes the margin rule"
                 break
         if chosen is None and ranked:
             best = ranked[0]["vars"]
-            res = search.run(target, best, budget=AUTO_PRUNE_BUDGET, metric=metric, prune_only=True, note="auto-freeze")
+            res = search.run(target, best, budget=max(budget, 1), metric=metric, prune_only=True, note="auto-freeze")
             chosen, how = res["compliant"]["vars"], f"its best set {','.join(best)} pruned to pass the margin rule"
         if not chosen:
             chosen, how = [], "history only: no set of the session passes the margin rule"

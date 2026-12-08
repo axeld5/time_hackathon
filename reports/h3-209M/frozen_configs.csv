@@ -1,0 +1,4 @@
+target,config,frozen_at,metric,vars,experiments,h_calls,wape,wql,mase,tuner_trace
+demand,current,2026-12-08 10:26,wape,"fr_bakery_index,fr_chocolate_index,imp_080222_all",365,0,0.0538,0.0366,0.765,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/4340370dc6935ca0de40ec56567df6cd
+price,current,2026-12-08 10:26,wape,,78,0,0.1941,0.1302,0.857,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/b3d9db007c8ddeb5f8356139cc5aa7ee
+volume,current,2026-12-08 10:20,mase,,114,0,0.2793,0.1829,1.042,https://cloud.langfuse.com/project/cmx9g3jus01tpad0e05ozlwcv/traces/45b0cf5efb2a927376070345f88f6d5c

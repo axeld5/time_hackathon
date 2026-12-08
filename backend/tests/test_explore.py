@@ -650,3 +650,69 @@ def test_memory_summary_reads_no_holdout_table(loaded_db, monkeypatch):
     memory.summary(info)
     assert seen and not any("holdout" in s or "tuning_runs" in s or "backtests" in s for s in seen)
     memo.clear()
+
+
+def test_auto_freeze_finishes_missing_drop_one_runs(monkeypatch):
+    """A session set that beats history on every fold but whose drop-one runs Vibe never finished is
+    ablated and frozen, rather than skipped (h3-209M price, 2026-12-08)."""
+    best, ok = ["a", "b"], ["c", "d"]
+    ablated: list[list[str]] = []
+    runs = [
+        {"agent": "vibe", "ts": "2", "vars": best, "mean_wape": 0.18},
+        {"agent": "vibe", "ts": "2", "vars": ok, "mean_wape": 0.19},
+    ]
+
+    def check(target, vs, metric, min_gain, index):
+        match vs:
+            case ["a", "b"]:
+                return [cli.MarginIssue(cli.Violation.FOLD_GAIN, "fold 4", fold="f4", gain=0.001)]
+            case ["c", "d"] if not ablated:
+                return [cli.MarginIssue(cli.Violation.NO_ABLATION, f"{v}: no run", v) for v in vs]
+        return []
+
+    class Index:
+        def __init__(self, target):
+            pass
+
+        def get(self, vs):
+            return {"mean_wape": 0.19}
+
+    monkeypatch.setattr(cli, "runs", lambda target: runs)
+    monkeypatch.setattr(cli, "margin_check", check)
+    monkeypatch.setattr(cli, "ablate", lambda target, vs, *a: ablated.append(vs))
+    monkeypatch.setattr(cli, "RunIndex", Index)
+    monkeypatch.setattr(cli, "baseline", lambda target: None)
+    monkeypatch.setattr(cli, "freeze", lambda target, vs, why, *a: {"vars": vs, "why": why})
+    out = run.auto_freeze("price", "s", "1", "wape", 0.003, "time_limit")
+    assert ablated == [ok] and out["vars"] == ok and "passes the margin rule" in out["why"]
+
+
+def test_deadline_stop_is_a_time_limit():
+    from biscuitpilot.tracing import ExitReason, exit_reason
+
+    assert exit_reason({}, 1, timed_out=True) is ExitReason.TIME_LIMIT
+    assert exit_reason({"outcome": "Stopped: deadline"}, 1) is ExitReason.TIME_LIMIT
+    assert exit_reason({}, 1) is ExitReason.ERROR and exit_reason({}, 0, timed_out=True) is ExitReason.FINISHED
+
+
+def test_worker_lock_is_first_come_first_served():
+    import threading
+    import time
+
+    from biscuitpilot.tuner.worker import FairLock
+
+    lock, order = FairLock(), []
+
+    def search():  # takes the lock again right after each step
+        for i in range(3):
+            with lock:
+                order.append(f"step{i}")
+                time.sleep(0.05)
+
+    t = threading.Thread(target=search)
+    t.start()
+    time.sleep(0.02)
+    with lock:  # queued during step0: served before step1
+        order.append("freeze")
+    t.join()
+    assert order.index("freeze") == 1

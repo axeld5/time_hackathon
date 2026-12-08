@@ -84,7 +84,28 @@ MAX_WAIT_S = 240  # below the agent shell's command timeout (300 s)
 PROGRESS_TAIL = 3
 NEXT_TICK_S = 0.5  # `job --next` re-checks every running job this often
 
-_STEP_LOCK: ContextVar[threading.Lock | None] = ContextVar("bp_step_lock", default=None)
+
+class FairLock:
+    """First come, first served: a command waiting behind a running `search` gets the lock before the
+    search's next step (a `threading.Lock` lets the releasing thread take it straight back, which starved
+    `freeze` past the agent shell's timeout when three 209M searches shared the worker)."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._next = self._serving = 0
+
+    def __enter__(self) -> None:
+        with self._cond:
+            ticket, self._next = self._next, self._next + 1
+            self._cond.wait_for(lambda: self._serving == ticket)
+
+    def __exit__(self, *exc) -> None:
+        with self._cond:
+            self._serving += 1
+            self._cond.notify_all()
+
+
+_STEP_LOCK: ContextVar[FairLock | None] = ContextVar("bp_step_lock", default=None)
 
 
 @contextmanager
@@ -188,7 +209,7 @@ class Worker:
         self.started = time.monotonic()
         self.requests = 0
         self.dropped_replies = 0
-        self.serial = threading.Lock()
+        self.serial = FairLock()
         self._stack = ExitStack()
         self._thread: threading.Thread | None = None
         worker = self
