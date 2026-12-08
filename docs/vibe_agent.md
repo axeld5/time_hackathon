@@ -244,3 +244,5 @@ A run under another protocol needs its own copy of the local database, because t
 - Its reports go to `reports/<protocol>/`.
 
 Shortcut: `make protocol-loop H=3 M=209M LOOP_ARGS="..."`.
+
+**Low-data protocol (`BP_CONTEXT`).** `BP_CONTEXT=12` gives Timestral at most the last 12 months of each series (target and covariates) before each forecast cut, rolling per fold, instead of everything since `HISTORY_START`. MASE keeps its full-history scale, so scores compare across context lengths, and the agent's prompt explains the setting. Run it with `make protocol-loop H=3 M=209M C=12 LOOP_ARGS=...`; its database is `data/chdb-h3-209M-c12` and its reports go to `reports/h3-209M-c12/`.

@@ -116,7 +116,10 @@ def summarize(actual, p10, p50, p90, history=None, season: int | None = None) ->
 
 
 def context_history(inputs: dict) -> np.ndarray | None:
-    """(B, T) history of the target from build_inputs' context (B, V, T), first variate."""
+    """(B, T) history of the target for the MASE scale: build_inputs' full-history `scale_history` when the
+    context was capped by BP_CONTEXT, else its context (B, V, T), first variate."""
+    if inputs.get("scale_history") is not None:
+        return np.asarray(inputs["scale_history"], dtype=float)
     ctx = inputs.get("context")
     if ctx is None:
         return None

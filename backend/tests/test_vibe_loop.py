@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from biscuitpilot import config, db, tracing
-from biscuitpilot.forecast import features, folds, holdout, memo, runner
+from biscuitpilot.forecast import features, folds, holdout, memo, metrics, runner
 from biscuitpilot.tuner import cli, leaderboard, loop, output, run, worker
 
 TESTS = Path(__file__).resolve().parent
@@ -499,3 +499,18 @@ def test_holdout_averages_its_windows(loaded_db, monkeypatch):
     for m in holdout.Method:
         assert three[m].wape == pytest.approx((one[m].wape + two[m].wape) / 2)
     assert three[holdout.Method.HISTORY_ONLY].wape != six[holdout.Method.HISTORY_ONLY].wape
+
+
+def test_context_cap_keeps_the_last_months_and_the_full_mase_scale(loaded_db, monkeypatch):
+    d = config.VALIDATION_DECISIONS[-1]
+    full = features.build_inputs("volume", ["weekdays"], d, config.HORIZON)
+    monkeypatch.setattr(config, "CONTEXT_MONTHS", 12)
+    capped = features.build_inputs("volume", ["weekdays"], d, config.HORIZON)
+    assert capped["context"].shape[-1] == 12 and capped["known_covariates"].shape[-1] == 12 + len(
+        capped["future_index"]
+    )
+    assert len(capped["history_index"]) == 12 and capped["history_index"][-1] == full["history_index"][-1]
+    assert np.allclose(metrics.context_history(capped), metrics.context_history(full), rtol=1e-6, equal_nan=True)
+    assert full["scale_history"] is None  # the full-context path is unchanged
+    assert config.protocol_name().endswith("-c12") and not config.default_protocol()
+    assert "last 12 months" in run.build_prompt("volume", 10)

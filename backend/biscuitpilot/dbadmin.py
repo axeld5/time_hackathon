@@ -305,7 +305,8 @@ def main(argv: list[str] | None = None) -> int:
         dest = protocol_copy(a.force)
         print(
             f"{config.protocol_name()}: {dest} (tuning results emptied). Run with "
-            f"BP_HORIZON={config.HORIZON} BP_TUNING_MODEL={config.protocol_name().split('-')[1]} BP_CHDB_PATH={dest}"
+            f"BP_HORIZON={config.HORIZON} BP_TUNING_MODEL={config.protocol_name().split('-')[1]} "
+            f"{f'BP_CONTEXT={config.CONTEXT_MONTHS} ' if config.CONTEXT_MONTHS else ''}BP_CHDB_PATH={dest}"
         )
         return 0
     if a.cmd == "migrate":

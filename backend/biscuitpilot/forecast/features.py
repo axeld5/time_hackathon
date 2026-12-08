@@ -439,6 +439,8 @@ def build_inputs(
         raise ValueError(f"decision {d} is not the first day of a {config.PERIOD_NAME}")
     lag = config.target_lag(target)
     cut = config.add_periods(d, -lag)
+    if config.CONTEXT_MONTHS:  # low-data protocol: at most the last CONTEXT_MONTHS before the cut
+        start = max(start, config.add_periods(cut, -config.CONTEXT_MONTHS))
     hist = history_index(cut, start)
     fut = config.period_index(cut, lag + horizon)  # nowcast (lag) + forecast (horizon)
     scored = fut[lag:]
@@ -449,6 +451,12 @@ def build_inputs(
     y = target_frame(target, start, cut)  # strictly before the cut
     y = y.reindex(index=hist, columns=ids) if not y.empty else pd.DataFrame(np.nan, index=hist, columns=ids)
     context = y.to_numpy(dtype=float).T[:, None, :]  # (B,1,T)
+    scale_history = None  # MASE scale from the full published history when BP_CONTEXT cut the context
+    if config.CONTEXT_MONTHS and start > as_date(config.HISTORY_START):
+        y_all = target_frame(target, config.HISTORY_START, cut)
+        if not y_all.empty:
+            all_hist = history_index(cut, config.HISTORY_START)
+            scale_history = y_all.reindex(index=all_hist, columns=ids).to_numpy(dtype=float).T
 
     act = target_frame(target, d, config.add_periods(d, horizon))
     actuals = None
@@ -519,4 +527,5 @@ def build_inputs(
         "scored_index": scored,  # the horizon periods from the decision on
         "n_nowcast": lag,
         "actuals": actuals,
+        "scale_history": scale_history,
     }

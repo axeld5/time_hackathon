@@ -137,15 +137,24 @@ HOLDOUT_DECISION = TEST_DECISIONS[0]
 VALIDATION_DECISIONS = periods(VALIDATION_START, periods_between(VALIDATION_START, HOLDOUT_START))[::HORIZON]
 
 
+# Low-data protocol: BP_CONTEXT=12 gives the model at most the last 12 months before each cut (rolling, per
+# forecast) instead of everything since HISTORY_START. The MASE scale still uses the full published history.
+CONTEXT_MONTHS: int | None = int(os.environ.get("BP_CONTEXT") or 0) or None
+if CONTEXT_MONTHS is not None and CONTEXT_MONTHS < SEASON_LENGTH:
+    raise ValueError(f"BP_CONTEXT={CONTEXT_MONTHS}: at least one season ({SEASON_LENGTH}) of context is needed")
+
+
 def default_protocol() -> bool:
-    """True when tuning runs with the default horizon and tuning model (the main database's experiments)."""
-    return HORIZON == DEFAULT_HORIZON and TIMESTRAL_TUNING_MODEL == TIMESTRAL_MODELS["28M"]
+    """True when tuning runs with the default horizon, tuning model and full context (the main database's
+    experiments)."""
+    return HORIZON == DEFAULT_HORIZON and TIMESTRAL_TUNING_MODEL == TIMESTRAL_MODELS["28M"] and not CONTEXT_MONTHS
 
 
 def protocol_name() -> str:
-    """E.g. 'h6-28M', 'h3-209M': the horizon and tuning model the experiments are scored with."""
+    """E.g. 'h6-28M', 'h3-209M', 'h3-209M-c12': the horizon, tuning model (and context cap) the experiments
+    are scored with."""
     size = next((k for k, v in TIMESTRAL_MODELS.items() if v == TIMESTRAL_TUNING_MODEL), TIMESTRAL_TUNING_MODEL)
-    return f"h{HORIZON}-{size}"
+    return f"h{HORIZON}-{size}" + (f"-c{CONTEXT_MONTHS}" if CONTEXT_MONTHS else "")
 
 
 # Business reference window, independent of the model context: the recent years (up to the holdout,
