@@ -10,7 +10,7 @@ API_URL ?= http://127.0.0.1:8000
 ARGS    ?=
 CLOUD   := BP_STORAGE=cloud
 # `make prod-check` target (read-only GETs): the prod API by default
-BASE    ?= https://riskstral-api-production.up.railway.app
+BASE    ?= https://biscuitpilot-api-production.up.railway.app
 # last commit of main that versioned the data files (real_data/*.csv); they stay in git history
 DATA_REF  ?= 195b38adead7f1f4840d1ca3b3feb482b9e6e3a9
 DATA_DIR  ?= analysis/eurostat_exploration

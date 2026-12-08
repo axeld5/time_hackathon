@@ -1,7 +1,7 @@
 """
 Read-only smoke and latency check of a deployed BiscuitPilot API (stdlib only: runs anywhere).
 
-    make prod-check BASE=https://riskstral-api-production.up.railway.app
+    make prod-check BASE=https://biscuitpilot-api-production.up.railway.app
     python3 scripts/prod_check.py --base http://127.0.0.1:8010 [--storage cloud] [--schema-version 6]
 
 1. /api/health: status ok, the expected storage, and the schema version of the repo's latest migration.
@@ -81,7 +81,7 @@ def row(h: Hit) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="prod_check", description=__doc__.split("\n\n")[0])
-    ap.add_argument("--base", required=True, help="API origin, e.g. https://riskstral-api-production.up.railway.app")
+    ap.add_argument("--base", required=True, help="API origin, e.g. https://biscuitpilot-api-production.up.railway.app")
     ap.add_argument("--storage", default="cloud", help="expected /api/health storage (default cloud)")
     ap.add_argument("--schema-version", type=int, default=latest_migration(), help="expected schema version")
     a = ap.parse_args(argv)

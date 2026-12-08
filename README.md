@@ -6,8 +6,8 @@ Supply and national production data: **Eurostat (public)**. Company sales, stock
 Demo product: a chocolate-hazelnut biscuit (600 kg of shell + 400 kg of filling per tonne).
 
 **Live:**
-- Deployed app: <https://riskstral.vercel.app>
-- Demo: <https://riskstral-demo.vercel.app>
+- Deployed app: <https://biscuitpilot.vercel.app>
+- Demo: <https://biscuitpilot-demo.vercel.app>
 
 - **Timestral** forecasts, monthly and 6 months ahead, the company's demand (anchored on the real French
   biscuit production index) and, per ingredient and origin country, the real import volumes and unit

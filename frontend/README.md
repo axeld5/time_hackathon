@@ -73,7 +73,7 @@ frontend origin (CORS) since calls are made from the browser.
 ## Vercel
 
 - Root directory: `frontend`, framework Next.js (auto-detected), command `npm run build`.
-- Set `API_ORIGIN` (public HTTPS origin of the API, e.g. `https://riskstral-api-production.up.railway.app`) in the
+- Set `API_ORIGIN` (public HTTPS origin of the API, e.g. `https://biscuitpilot-api-production.up.railway.app`) in the
   project variables, then redeploy: the browser calls the deployment's `/api`, proxied by a Vercel function. Put the
   functions in a region near the API (Project Settings, Functions). Without `API_ORIGIN` or `NEXT_PUBLIC_API_URL`, the
   deployment runs on mocks.
